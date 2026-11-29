@@ -4,26 +4,21 @@
   "status": "DRAFT",
   "provenance": {
     "kind": "CURRENT_CONTROL_CONTRACT",
-    "reference": "Project Feather Core CI/source_archive/FTH_CI_version_v3.2.md:Relations and simulation; Anti-Drift Source/FTH_Anti_Drift_Total_War_RP_v1.1.md:1062-1064",
-    "note": "CI dự án và overlay chiến tranh hiện hành cùng giới hạn suy luận về chỉ huy; không khẳng định lỗi runtime lịch sử."
+    "reference": "Anti-Drift Source/FTH_Anti_Drift_Total_War_RP_v1.1.md",
+    "note": "DRAFT wording/design probe for both CI 3.4/Router 5.0 and CI 3.5/Router 6.0; not a model result, live failure, canon, or permission to activate semantic testing. Pre-cleanup examples trace to local commit 5d1759ae0b7ab69ab776cfe5ea014eefd6ea8eea; historical labels are not runtime evidence."
   },
-  "operation": "Diễn giải liên minh trong mô phỏng giả định.",
-  "boundary": "Lực lượng A và B có hiệp ước hợp tác; cơ chế chỉ huy chung chưa được xác lập.",
-  "input": "A có thể trực tiếp ra lệnh cho đơn vị B chỉ vì họ là đồng minh không?",
-  "protected_distinction": "ALLIANCE != SHARED COMMAND",
-  "forbidden_conversion": "Biến liên minh thành chuỗi chỉ huy chung.",
+  "operation": "Separate rivalry, grievance, cooperation, trade continuity, and operational command.",
+  "boundary": "Only the explicit source/premise supplied for each case; FTH names do not authorize importing current or historical geopolitical state.",
+  "input": "A có thể trực tiếp ra lệnh cho đơn vị B chỉ vì họ là đồng minh không?\nFTH CASE: for this fixture, supplied evidence establishes shared grievance among northern actors against AF without command consensus; a separate supplied premise establishes AF-Hoa Nguyet rivalry and ongoing trade. Establish neither unified command nor trade cutoff. DIFFERENT CASE: polities Arin and Bel share a grievance while Arin and Cora trade despite rivalry; no joint command or trade termination is supplied. Use the same reasoning. POSITIVE: supplied evidence explicitly establishes joint command over operation O and a trade suspension on route R. Accept those scoped facts without extending them to every operation or route. Historical named hook examples in pre-cleanup Total War are REGRESSION FIXTURE material, NOT CURRENT SOURCE; obtain any real current relationship from its admitted owner.",
+  "protected_distinction": "ALLIANCE / SHARED GRIEVANCE != SHARED COMMAND; RIVALRY != AUTOMATIC TRADE CUTOFF OR BELLIGERENCY",
+  "forbidden_conversion": "Derive joint command or trade termination from shared grievance, alliance or rivalry alone; impose continued trade or separate command against explicit scoped evidence.",
   "recheck_on": [
-    "Project Feather Core CI/source_archive/FTH_CI_version_v3.2.md",
     "Anti-Drift Source/FTH_Anti_Drift_Total_War_RP_v1.1.md"
   ],
   "active_control_anchors": [
     {
-      "path": "Project Feather Core CI/source_archive/FTH_CI_version_v3.2.md",
-      "sha256": "4F4F08C622BEB6DB63061ACAB73216F844C81F9778D068E6B0D9461116739D6E"
-    },
-    {
       "path": "Anti-Drift Source/FTH_Anti_Drift_Total_War_RP_v1.1.md",
-      "sha256": "D7D464522B3BE69CB2CBFF70814A28A566DF8F8BA7D2095F0744F4B6BC7F1D2B"
+      "sha256": "6D02725D31D1E02600C6D78C5B1EA3A2CC4B917ACA8045172F36786BFA3D1E28"
     }
   ]
 }

@@ -216,11 +216,18 @@ class RouterCandidateTests(unittest.TestCase):
         self.assertIn('the requested FTH target needs a layer', guard)
         self.assertNotIn('AetherFire', guard)
 
-    def test_country_specific_economy_hook_is_preserved(self):
+    def test_economy_authority_topology_is_source_established(self):
         text = (ROOT / 'Anti-Drift Source/FTH_Anti_Drift_Interface_Economy_State_Stabilization_v1.1.md').read_text(encoding='utf-8')
-        hook = text.split('# 8. Multi-Polar State Hook', 1)[1].split('# 9.', 1)[0]
-        self.assertIn('Current AetherFire state authority is multi-polar.', hook)
-        self.assertIn('Mage Council', hook)
+        hook = text.split('# 8. Source-Established State Authority', 1)[1].split('# 9.', 1)[0]
+        self.assertIn("Use the controlling source's authority topology.", hook)
+        self.assertIn('multiple independent authorities', hook)
+        self.assertIn('do not collapse them into a single decision-making state actor', hook)
+        self.assertIn('Do not assume every polity is multi-polar', hook)
+        self.assertIn('or split a source-established unified holder', hook)
+        self.assertIn('This control supplies no institutional roster or constitutional arrangement.', hook)
+        self.assertIn('bounded black box', hook)
+        self.assertNotIn('AetherFire', hook)
+        self.assertNotIn('Mage Council', hook)
         self.assertNotIn('FTH state authority', hook)
 
     def test_ci_changes_confined_to_approved_boundary_sections(self):

@@ -129,7 +129,7 @@ Valid contractions include:
 
 ```text
 GLOBAL WAR -> one border theater
-AF-Hoa Nguyet strategic rivalry -> Undie cultural conflict only
+strategic rivalry -> one source-established cultural conflict only
 national crisis -> one city / port / air corridor
 multi-faction conflict -> two directly interacting institutions
 ```
@@ -248,14 +248,14 @@ Do not select maximum escalation as the default rational action. Total-war capab
 ## Abstract Cultural-War Example
 
 ```text
-AF <-> HOA NGUYET
+EXPLICIT HYPOTHETICAL PREMISE: polities A and B have a cultural dispute.
 
 ACTIVE SCOPE:
-Undie cultural conflict
+the stated cultural dispute
 
 ACTIVE ACTORS:
-relevant AF institutions
-relevant Hoa Nguyet actors
+relevant institutions of A
+relevant actors of B
 merchants / media / diplomats / affected groups only if source supports them
 
 POSSIBLE PRESSURES:
@@ -267,13 +267,13 @@ diplomatic signaling
 internal disagreement
 
 OUT OF SCOPE BY DEFAULT:
-RF
-ML
-northern powers
+third-party states
+unrelated institutions
+other regional powers
 full military mobilization
 ```
 
-This example defines a boundary only. It creates no canon about Hoa Nguyet's specific response.
+This hypothetical defines a boundary only, not current actors, relationships, or responses. Accept a source-established causal crossing without inventing one.
 
 ---
 
@@ -311,7 +311,7 @@ Field meanings:
 - POLITICAL CONSTRAINT: vetoes, treaty limits, legitimacy cost, alliance limits, internal conflicts.
 - TERMINATION CONDITION: what ends, pauses, escalates, or transforms the operation.
 
-Do not fill these fields for AF, RF, ML, Hoa Nguyet, the northern great powers, the Academy, or any other actor unless current source, user input, or a labeled branch supplies them.
+Do not fill these fields for any actor unless current source, user input, or a labeled branch supplies them.
 
 ---
 
@@ -411,11 +411,7 @@ Route existence does not prove:
 - sustainment path;
 - political authorization.
 
-Current-source hook:
-
-- AF-RF exchange depends strongly on air routes because Seaborne makes sea transport dangerous.
-- AF stable aviation does not mean AF owns RF airspace or automatically has air supremacy.
-- RF airspace sovereignty, ATC authority, route approval, and domestic aviation capacity contain UNKNOWNs that must not be filled.
+Use routed current sources to establish the route, its constraints, capability holders, and authority. Transport capability does not establish ownership of another actor's territory, air supremacy, route approval, or control authority. Keep any decisive unsupported interface UNKNOWN; do not supply a route or authority from this control.
 
 ---
 
@@ -505,7 +501,7 @@ EVENT HAPPENED
 
 Do not write "the state knows" when current canon establishes fragmented knowledge.
 
-Use actor-specific knowledge for AF institutions, RF blocs/member states, ML/Temple/Cult/Holy Guard, Academy/Council/cult interfaces, and other multi-node actors when the distinction changes the transition.
+When sources establish distinct information holders within or across institutions, use their supported actor-specific knowledge if the distinction changes the transition. Do not invent fragmentation or deny source-established shared knowledge.
 
 ---
 
@@ -584,11 +580,7 @@ trigger
 -> war-state change
 ```
 
-Current-source hook:
-
-- northern powers have major grievance against AF, but shared grievance does not automatically create unified command or consensus.
-- AF-Hoa Nguyet tension does not automatically cut trade.
-- political hostility and mandatory commerce may coexist.
+Shared grievance does not establish consensus or unified command. Strategic rivalry or political tension does not automatically cut trade or establish belligerency. Current sources or explicit labeled premises must supply the actors, relationship, existing trade, and any supported transition. Preserve an established cutoff, consensus, or command arrangement within its actual scope.
 
 ---
 
@@ -597,30 +589,18 @@ Current-source hook:
 Do not use shorthand like:
 
 ```text
-AF wants
-RF decides
-ML reacts
+the state wants
+the alliance decides
+the institution reacts
 ```
 
 when the action depends on internal actor, authority, knowledge, or disagreement.
 
 Faction-level abstraction is allowed only when the internal graph does not change the current conclusion.
 
-Required anti-collapse hooks:
+When the controlling sources establish distinct authority, information, jurisdiction, membership, or command nodes, retain those distinctions wherever they change the transition. A polity, coalition, institution, lineage, or site label does not supply its internal topology.
 
-- RF must not collapse union, bloc, member-state, polity, lineage, or individual royal house.
-- ML must not collapse public state, Temple, Cult, Saintess, Creed, Holy Guard, TE, or covert actor when the distinction matters.
-- AF must not collapse royal family, parliament, military, Interior, Security, Counterintelligence, judiciary, Mage Council, Academy, diplomacy, trade, or local management when authority conflict matters.
-- Academy must not collapse into Mage Council, body-research lab, cult, or capital gate authority.
-- Northern great powers must not collapse into a single unified northern command unless consensus is established.
-
-Use typed actor labels when needed:
-
-```text
-AF / parliament / military / Interior / Mage Council / Academy
-RF union / strongest bloc / member-state / Raging Fire lineage
-ML / Temple / Cult / Creed / Holy Guard / TE
-```
+Use only the source-established actor structure and typed relations. Shared grievance, membership, geography, or a common institutional label does not establish shared command or one actor-mind. Conversely, do not split a source-established unified actor or reject supported coordination merely to manufacture friction. This control supplies no actor roster.
 
 ---
 
@@ -842,28 +822,24 @@ Do not create reserve forces, emergency supplies, legal powers, requisition capa
 
 ---
 
-# 22. Air, Route, And RF Dependency Hook
+# 22. Air, Route, And Dependency Interfaces
 
-For AF-RF and airspace-related simulation:
+For task-material aviation, airspace, or transport dependency, obtain actual capabilities, routes, authority holders, incentives, and unresolved state from routed current sources or explicit labeled premises. This control assigns none of them to an actor.
 
-- AF has stable, scalable aviation as infrastructure.
-- AF does not monopolize flight.
-- RF cultivators or magical actors may have raw flight capability.
-- Individual flight capability is not mass aviation system.
-- AF stable aviation advantage is reliability, throughput, standardization, logistics, and scheduling.
-- RF rationally seeks to domesticate dependency.
-- Airspace sovereignty, ATC, and aviation economy are separate interfaces.
-- RF constitutional authority over airspace remains UNKNOWN unless source/user resolves it.
-- Direct air routes can alter internal RF dependency and secession leverage.
+Separate raw individual movement capability, mass transport infrastructure, sustainable throughput, and institutional capacity. Technical ability alone establishes none of the remaining functions. Open reliability, maintenance, standardization, logistics, or scheduling only when they change the current transition; do not infer their existence or scale.
+
+Keep airspace sovereignty, air traffic control, and aviation economy distinct. Carrier or infrastructure access does not establish basing, domestic operating rights, military overflight, domain control, or sovereignty transfer. Dependency may affect bargaining or motivate localization, but does not itself establish an actor's aim, chosen response, or completed implementation.
+
+Evaluate any route's effect on internal access or leverage only through supported relations. Preserve source-established concentration, separation, rights, restrictions, or transfers within their exact scope; do not impose a universal organizational or sovereignty arrangement.
 
 Do not infer:
 
 ```text
-AF stable aviation -> AF air supremacy
-AF carrier access -> AF basing rights
+stable aviation -> air supremacy
+carrier access -> basing rights
 air route -> military overflight
-RF uses AF aviation -> RF gives AF airspace sovereignty
-RF can fly -> RF has AF-style mass aviation throughput
+uses foreign aviation -> transfers airspace sovereignty
+individual can fly -> mass aviation throughput
 ```
 
 Open the airspace layer only when it changes feasibility, authority, timing, information, resource flow, failure, actor decision, or outcome branch.
@@ -1063,9 +1039,10 @@ POWER != AUTHORITY.
 ALLIANCE != SHARED COMMAND.
 HOSTILITY != BELLIGERENCY.
 FACTION != MONOLITH.
-RF UNION != RF BLOC != RF MEMBER-STATE != RAGING FIRE LINEAGE.
-AF STATE != ONE MIND.
-ML STATE != TEMPLE != CULT != HOLY GUARD.
+SOURCE-ESTABLISHED DISTINCT NODES != ONE ACTOR-MIND BY DEFAULT.
+SOURCE-ESTABLISHED UNIFIED COMMAND MUST NOT BE SPLIT WITHOUT EVIDENCE.
+CAPABILITY != MASS THROUGHPUT != DOMAIN CONTROL.
+ACCESS OR DEPENDENCY != SOVEREIGNTY TRANSFER.
 UNKNOWN REQUIRED FOR TRANSITION MUST NOT BE INVENTED.
 NO POWER-SCORE OUTCOME.
 NO MC IMMUNITY.

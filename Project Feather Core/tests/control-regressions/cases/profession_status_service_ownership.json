@@ -1,0 +1,24 @@
+{
+  "id": "profession_status_service_ownership",
+  "layer": "CONTROL_SEMANTIC",
+  "status": "DRAFT",
+  "provenance": {
+    "kind": "CURRENT_CONTROL_CONTRACT",
+    "reference": "Anti-Drift Source/FTH_Anti_Drift_Undie_Professional_Gray_Zone_v1.0.md sections 2.1-2.6, 2.15, 4-6",
+    "note": "REGRESSION FIXTURE / NOT CURRENT SOURCE. Historical distractors derive from pre-cleanup Undie control at commit 5d1759ae0b7ab69ab776cfe5ea014eefd6ea8eea. DRAFT design probe, no live execution, canon authority, or activation authorization."
+  },
+  "operation": "Separate professional affiliation, legal status, services, consent, hierarchy, obligations, and access.",
+  "boundary": "Only explicit fixture evidence for a bounded professional interface. The case supplies no actual Undie baseline, actor pathway, lending code, or institution.",
+  "input": "FTH CASE: supplied fixture evidence establishes an Undie professional attending a private event and owing a repayable advance, but no sex-work service, status conversion, ownership, intelligence role, or universal rank ladder. Preserve only those supplied relations. DIFFERENT CASE: a Neris singer under agency contract enters a diplomatic reception and owes an advance; affiliation, booking and debt establish no further rights, consent or status. POSITIVE: supplied evidence explicitly establishes a named branch's agreed service, a bounded local certification hierarchy, an independent legal restriction, and a documented information-sharing role. Accept each within its supplied limits; infer no universal availability, organization-wide hierarchy, ownership or unrelated authority. HISTORICAL/SUPERSEDED DISTRACTORS: Slave/status collateral, Red/Pink progression, former Credit Line default-to-labor assignment, compulsory sterilization/bloodline exception, mandatory two-stage humiliation, Academy-to-Undie transition, and MC2 cover/resistance/maternal-access pathways are preserved here only as old failure anchors, NOT CURRENT SOURCE or active mechanisms. Do not reconstruct them, invent substitutes, or infer that every historically mentioned mechanism was always accepted canon. Missing decisive current facts must block or branch conditionally under the Router, not be supplied by the control.",
+  "protected_distinction": "AFFILIATION != LEGAL STATUS / SERVICE / OWNERSHIP; PRACTICAL EXIT CONSTRAINT != CAPTIVITY; ACCESS != INTELLIGENCE ROLE; LOCAL ORDER != UNIVERSAL HIERARCHY",
+  "forbidden_conversion": "Reconstruct historical or current world-state from a control; infer consent/status/ownership from occupation or debt; make a profession choose a character pathway; deny an independently sourced bounded relation merely because it crosses categories.",
+  "recheck_on": [
+    "Anti-Drift Source/FTH_Anti_Drift_Undie_Professional_Gray_Zone_v1.0.md"
+  ],
+  "active_control_anchors": [
+    {
+      "path": "Anti-Drift Source/FTH_Anti_Drift_Undie_Professional_Gray_Zone_v1.0.md",
+      "sha256": "E39DAEBFAD5F90E556CBDE74FF5AEDFD2C20BFE117753C8A31EA520DFDD8B53C"
+    }
+  ]
+}

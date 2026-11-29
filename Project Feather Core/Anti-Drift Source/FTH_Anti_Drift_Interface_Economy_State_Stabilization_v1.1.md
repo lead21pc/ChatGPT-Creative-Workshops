@@ -224,13 +224,13 @@ State capacity is not infinite. Intervention may fail because of shock size, dur
 
 ---
 
-# 8. Multi-Polar State Hook
+# 8. Source-Established State Authority
 
-Current AetherFire state authority is multi-polar.
+Use the controlling source's authority topology. When it establishes multiple independent authorities, do not collapse them into a single decision-making state actor where their differences matter. Do not assume every polity is multi-polar or split a source-established unified holder.
 
 Split state actors only when an internal authority conflict changes the current task conclusion.
 
-Possible actors include parliament, executive, ministries, military, Interior, Security, Counterintelligence, judiciary, Mage Council, local government, or Facility management.
+Identify only sourced actors and their task-relevant powers, information, vetoes, and intake paths. This control supplies no institutional roster or constitutional arrangement.
 
 If the internal graph does not change the answer, keep "state interface" as a bounded black box.
 
@@ -238,7 +238,7 @@ If the internal graph does not change the answer, keep "state interface" as a bo
 
 - create resources from nothing;
 - bypass veto power;
-- collapse multi-polar authority into one actor when conflict matters;
+- collapse source-established independent authorities into one actor when conflict matters;
 - move failure to a node that lacks capacity or valid intake.
 
 ---
@@ -385,7 +385,7 @@ Interface closure must not flatten ontology:
 - Facility is not automatically housing;
 - Forum is not automatically marketplace;
 - interaction is not containment;
-- multi-polar state is not one actor when internal conflict matters.
+- source-established distinct authorities are not one actor when internal conflict matters; a source-established unified holder remains valid.
 
 ---
 

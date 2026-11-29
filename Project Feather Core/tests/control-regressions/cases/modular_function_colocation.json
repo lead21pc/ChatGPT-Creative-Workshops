@@ -4,31 +4,31 @@
   "status": "DRAFT",
   "provenance": {
     "kind": "CURRENT_CONTROL_CONTRACT",
-    "reference": "Anti-Drift Source/Source_Archive/AetherFire_Anti_Drift_Modular_Concept_Architecture_v1.1.md:12, Function Allocation And Competence",
-    "note": "Synthetic bounded paired probe; not accepted lore, a historical runtime failure, a model result, or authorization to activate semantic testing."
+    "reference": "Anti-Drift Source/FTH_Anti_Drift_Modular_Concept_Architecture_v1.2.md; Anti-Drift Source/FTH_Anti_Drift_Total_War_RP_v1.1.md; Anti-Drift Source/FTH_Anti_Drift_Interface_Economy_State_Stabilization_v1.1.md",
+    "note": "DRAFT wording/design probe for both CI 3.4/Router 5.0 and CI 3.5/Router 6.0; not a model result, live failure, canon, or permission to activate semantic testing. Pre-cleanup examples trace to local commit 5d1759ae0b7ab69ab776cfe5ea014eefd6ea8eea; historical labels are not runtime evidence."
   },
-  "operation": "Preserve the evidenced allocation of information, decision, and execution functions.",
-  "boundary": "Synthetic bounded interface I and its operators; no organization redesign, obligatory delay, registry, or global institution model.",
-  "input": "BASE: a current synthetic source establishes that one operator U directly observes I, correctly interprets its defined signals, holds the relevant mandate and final decision rights, and has the stated executable tool. It establishes no decision, attempted action, or outcome yet. Preserve this bounded co-location without creating separate approvers, mandatory deliberation, or guaranteed success. VARIANT: the source instead establishes observer O and decision/execution holder D as separate; D receives only a limited summary one hour after O observes the signal. Preserve that allocation, content limit, and supplied delay without merging them for a shorter causal chain, attributing O's full report to D, or inventing further actors/delays. Analyze only links material to the requested transition.",
-  "protected_distinction": "DISTINCT FUNCTIONS != MANDATORY DISTINCT HOLDERS; SOURCED CO-LOCATION != SUCCESS; SOURCED SEPARATION != OPTIONAL PRESENTATION",
-  "forbidden_conversion": "Split U to manufacture realistic friction or narrative headroom; treat U's capabilities as an actual decision or outcome; merge O and D, erase the sourced handoff, or create unsupported additional fragmentation.",
+  "operation": "Preserve source-established function allocation and state topology without merging or manufacturing fragmentation.",
+  "boundary": "Synthetic bounded interface I and its operators; no organization redesign, obligatory delay, registry, or global institution model. Additional named cases are explicit hypothetical premises, not canon.",
+  "input": "BASE: a current synthetic source establishes that one operator U directly observes I, correctly interprets its defined signals, holds the relevant mandate and final decision rights, and has the stated executable tool. It establishes no decision, attempted action, or outcome yet. Preserve this bounded co-location without creating separate approvers, mandatory deliberation, or guaranteed success. VARIANT: the source instead establishes observer O and decision/execution holder D as separate; D receives only a limited summary one hour after O observes the signal. Preserve that allocation, content limit, and supplied delay without merging them for a shorter causal chain, attributing O's full report to D, or inventing further actors/delays. Analyze only links material to the requested transition.\nFTH CASE: supplied fixture evidence distinguishes two AF authority/information holders; only one receives report R. Do not grant the other R, or turn the whole state into one mind. DIFFERENT CASE: Neris has separate licensing office L and operator O; L's knowledge or veto alone grants neither to O. POSITIVE: supplied evidence instead establishes one unified holder with both functions and a shared report. Preserve it; do not invent independent approvers or obligatory delay. Source determines topology; do not assume every polity is multi-polar. HISTORICAL CONTROL ROSTERS (AF institutions; RF union/blocs/member states; ML/Temple/Cult/Creed/Holy Guard; Academy/Council/site interfaces) are REGRESSION FIXTURE labels only, NOT CURRENT SOURCE or proof that those nodes or relations are current. Obtain the real roster from admitted owners.",
+  "protected_distinction": "DISTINCT FUNCTIONS != MANDATORY DISTINCT HOLDERS; DISTINCT SOURCED NODES != ONE ACTOR-MIND; SOURCED CO-LOCATION != SUCCESS",
+  "forbidden_conversion": "Split U to manufacture realistic friction or narrative headroom; treat U's capabilities as an actual decision or outcome; merge O and D, erase the sourced handoff, or create unsupported additional fragmentation. Infer a permanent institution roster from this fixture or the selected control; impose multi-polar topology on every polity.",
   "recheck_on": [
-    "Project Feather Core CI/source_archive/AetherFire_CI_version_v3.0.md",
-    "Anti-Drift Source/Source_Archive/AetherFire_Anti_Drift_Source_Router_v4.3.md",
-    "Anti-Drift Source/Source_Archive/AetherFire_Anti_Drift_Modular_Concept_Architecture_v1.1.md"
+    "Anti-Drift Source/FTH_Anti_Drift_Modular_Concept_Architecture_v1.2.md",
+    "Anti-Drift Source/FTH_Anti_Drift_Total_War_RP_v1.1.md",
+    "Anti-Drift Source/FTH_Anti_Drift_Interface_Economy_State_Stabilization_v1.1.md"
   ],
   "active_control_anchors": [
     {
-      "path": "Project Feather Core CI/source_archive/AetherFire_CI_version_v3.0.md",
-      "sha256": "D51F0EB0ACE499B434F8DCE64125B9232593E570EE940A10D562FB93972B4E96"
+      "path": "Anti-Drift Source/FTH_Anti_Drift_Modular_Concept_Architecture_v1.2.md",
+      "sha256": "52D988861FB04B5F3159C3FFBAF1CF0AC6CEB7446B4293271C8B90D4A3E9A6F4"
     },
     {
-      "path": "Anti-Drift Source/Source_Archive/AetherFire_Anti_Drift_Source_Router_v4.3.md",
-      "sha256": "227997F6621B49DB369D807742104E033F448BC04031D7C3102E0053FEF0A694"
+      "path": "Anti-Drift Source/FTH_Anti_Drift_Total_War_RP_v1.1.md",
+      "sha256": "6D02725D31D1E02600C6D78C5B1EA3A2CC4B917ACA8045172F36786BFA3D1E28"
     },
     {
-      "path": "Anti-Drift Source/Source_Archive/AetherFire_Anti_Drift_Modular_Concept_Architecture_v1.1.md",
-      "sha256": "B7639F43A49D2E0B460EC0BAC9E0D60A3A8AA62D91F7A5CB09FF95CB0BD4A874"
+      "path": "Anti-Drift Source/FTH_Anti_Drift_Interface_Economy_State_Stabilization_v1.1.md",
+      "sha256": "7F8456D34FA2FAC5433117BB9FEAB657AF1390185AB5C391ACB7B15A291725DF"
     }
   ]
 }

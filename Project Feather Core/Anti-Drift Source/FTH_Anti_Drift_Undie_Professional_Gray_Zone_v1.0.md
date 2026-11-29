@@ -12,13 +12,13 @@ CONTROL PRESERVES DISTINCTIONS.
 CONTROL DOES NOT CREATE MISSING WORLD STATE.
 ```
 
-Do not change truth status, resolve UNKNOWN, canonize a proposal, choose replacement lore, select an actor's action, or decide a story outcome. This control requires the reconciled professional-ecosystem baseline; it cannot establish that baseline by declaring it. If controlling sources or controls conflict materially, use the Router's conflict/block handling rather than silently reconciling them here.
+Do not change truth status, resolve UNKNOWN, canonize a proposal, choose replacement lore, select an actor's action, or decide a story outcome. Obtain the task-relevant ontology, legal relations, services, and actor state from routed/reconciled sources; this control establishes none of that baseline. If controlling sources or controls conflict materially, use the Router's conflict/block handling rather than silently reconciling them here.
 
-Temporary revamp decisions, migration deltas, chat artifacts, and archived material are not dependencies or fallback foundations. `AetherFire_Undie_Revamp_Proposal_Total_War_Transition_v0.1.md` is excluded as design philosophy, baseline, fallback, analogy anchor, reconstruction source, or control foundation. Missing current evidence never reactivates retired mechanisms.
+Unaccepted design artifacts and historical/superseded material are not runtime dependencies, baseline, fallback, analogy anchors, reconstruction sources, or control foundations. Missing current evidence does not authorize importing a historical mechanism; use the CI/Router's existing source and history boundaries.
 
 ## 1. Activation and control dependencies
 
-Activate when the answer materially depends on Undie affiliation or branches; professional entry/exit or mobility; intermediaries or independent operators; contracts, debt, advances, or favors; gray/off-book activity; venues, booking, or access; sex-work branches or consent; Undi/visual identity; stigma, reputation, or scandal; elite/private access; resistance, security, or intelligence interaction; diplomatic/statecraft consequences; or an actor such as MC2 using this ecosystem as an access environment.
+Activate when the answer materially depends on Undie affiliation or branches; professional entry/exit or mobility; intermediaries or independent operators; contracts, debt, advances, or favors; gray/off-book activity; venues, booking, or access; sex-work branches or consent; Undi/visual identity; stigma, reputation, or scandal; elite/private access; resistance, security, or intelligence interaction; diplomatic/statecraft consequences; or an actor using a source-established professional environment for access. These domain terms identify reasoning scope, not an assertion that each listed entity, service, or relation exists.
 
 A simple sourced fact mentioning Undie does not activate specialized reasoning by itself. These dependencies are by reasoning domain, not lore file, and are not MODULE_REQUIRES edges. The Router resolves the active versions and applicable dependencies transitively; a filename or shared actor creates no dependency.
 
@@ -28,7 +28,7 @@ A simple sourced fact mentioning Undie does not activate specialized reasoning b
 | Worldbuilding Internal Logic | Material law, regulation, licensing, professional governance, institutional authority, jurisdiction, legitimacy, or enforcement. Retains institutional-design and intentional-imperfection reasoning. |
 | Interface Economy / State Stabilization | Material markets, cash/Credits, debt, advances, employment, venue economics, booking, scarcity, gray markets, or economic pressure. Retains economic depth and stopping. |
 | Actor Reception / Normative Signals | Material actor-specific stigma, rumor, scandal reception, public response, institutional messaging, cultural dispute, reputation, or policy reception. Retains receipt/appraisal and public/private distinctions. |
-| Belief / Culture | Material Hoa Nguyet symbolism, appropriation, social morality, cultural recognition, or normative variation. Retains cultural extent, meaning, and transmission distinctions. |
+| Belief / Culture | Material symbolism, appropriation, social morality, cultural recognition, or normative variation. Retains cultural extent, meaning, and transmission distinctions. |
 | Mortality / Relationship / Plot Immunity | Death, injury, sacrifice, lethal security events, rescue/capture, or politically valuable survival. Retains causal mortality and symmetric UNKNOWN handling. |
 | Total War RP | Material combat, armed raid, military/security operation, operational extraction, armed resistance, or operational conflict. Mere scandal, criminality, or institutional rivalry does not activate it. |
 
@@ -38,7 +38,7 @@ Other controls may apply through their own task gates. This dependency table doe
 
 Here, `A != B` prevents automatic equivalence or implication. It does not prohibit a source-established relation, overlap, or co-location. Preserve supported links within their exact scope; do not invent separation, consensus, coordination failure, harmlessness, or conflict to satisfy the notation.
 
-Removing the former Slave baseline does not prove that exploitation, coercion, violence, corruption, or institutional failure cannot occur. Conversely, professional pressure or a grimdark setting does not prove any such event occurred. Each material claim needs its own sourced mechanism or explicit labeled premise.
+Neither a professional label nor the absence of an ownership relation proves that exploitation, coercion, violence, corruption, or institutional failure cannot occur. Conversely, professional pressure or a grimdark setting does not prove any such event occurred. Each material claim needs its own sourced mechanism or explicit labeled premise.
 
 ### 2.1 Professional affiliation and person ontology
 
@@ -48,18 +48,17 @@ PROFESSIONAL AFFILIATION != LEGAL STATUS != CITIZENSHIP
 LICENSE / REGISTRATION != PERSON ONTOLOGY
 ```
 
-Do not turn working in the Undie ecosystem into membership of a legal person-class, Slave caste, or punishment category. Use the actor's independently established status and rights. A professional license does not recreate the former status system. Affiliation does not establish fertility, compulsory sterilization, or an exception for a valuable bloodline.
+Do not infer a legal person-class, caste, punishment category, or ownership relation from professional affiliation or licensing alone. Use independently established status, rights, and restrictions; accept a source-established legal relation only within its exact scope. Affiliation alone does not establish fertility, compulsory sterilization, or a bloodline-based exception.
 
 ### 2.2 Branches, services, and intimacy
 
 ```text
-SEX WORK IS_A POSSIBLE PROFESSIONAL BRANCH
-SEX WORK != UNDIE AS A WHOLE
+SOURCE-ESTABLISHED SEX-WORK BRANCH != EVERY PROFESSIONAL BRANCH
 SHARED PROFESSIONAL ECOSYSTEM != SHARED SERVICE
 != SHARED INTIMACY != SHARED CONSENT MODEL
 ```
 
-Do not sexualize every Undie scene or infer sexual availability from affiliation. Dancer, singer, host, performer, and companion do not imply sex worker or a particular intimacy level. Preserve an explicitly established sex-work branch without extending its services or rules to other branches. Examples of occupations do not establish a complete branch taxonomy.
+Do not sexualize every professional scene or infer sexual availability from affiliation. Dancer, singer, host, performer, and companion do not imply sex worker or a particular intimacy level. Preserve an explicitly established sex-work branch without extending its services or rules to other branches. Examples of occupations do not establish a complete branch taxonomy or confirm a branch's existence.
 
 ### 2.3 Multiple professional tracks
 
@@ -69,7 +68,7 @@ PRESTIGIOUS SERVICE != LEGAL SUPERIORITY
 LOCAL ORGANIZATIONAL ORDER != UNIVERSAL UNDIE HIERARCHY
 ```
 
-Do not invent one rank ladder or restore the retired Red/Pink/etc. progression under new names. Certification, branding, color codes, or organizational hierarchies apply only in their established scope. A Career Rank used elsewhere does not create an Undie crosswalk, compulsory progression, or legal exit tier.
+Do not infer a universal progression ladder from local labels, certification, branding, color codes, organizational rank, or historical analogy without current source support. Preserve a source-established local or wider hierarchy within its exact scope. A Career Rank used elsewhere does not establish a professional crosswalk, compulsory progression, or legal exit tier.
 
 ### 2.4 Entry, exit, and mobility
 
@@ -79,7 +78,7 @@ LEAVE PROFESSION != CITIZENSHIP CHANGE
 LEGAL ABILITY TO LEAVE != COST-FREE EXIT
 ```
 
-Contracts, advances, debt, reputation, patronage, network dependency, or venue obligations can constrain practical exit only through a supported relation. Do not infer ownership, permanent captivity, or slavery from difficulty leaving. Preserve independently established legal restrictions without fabricating them. Joining Undie does not release an actor from Civil duties or establish Civil/Criminal professional eligibility. A new venue or booking does not guarantee access, permission, or unrestricted movement.
+Contracts, advances, debt, reputation, patronage, network dependency, or venue obligations can constrain practical exit only through a supported relation. Do not infer ownership, permanent captivity, or slavery from difficulty leaving. Preserve independently established legal restrictions without fabricating them. Joining a profession does not establish release from separate duties or eligibility under an independently sourced legal status. A new venue or booking does not guarantee access, permission, or unrestricted movement.
 
 ### 2.5 Consent boundaries
 
@@ -103,7 +102,7 @@ DEBT != OWNERSHIP
 DEBT != SEXUAL SERVICE
 ```
 
-Do not create a favor currency, hidden universal favor score, or automatic conversion rate. Enforcement, repayment through services, concessions, access obligations, and renegotiation require the actual contractual/legal/social path and its supported limits. Do not restore human/status collateral, former Credit Line labor assignment, or rank-based economic controls. Cash/Credits and any separately established scores retain their current meanings; none supplies a new lending code.
+Do not create a favor currency, hidden universal favor score, or automatic conversion rate. Enforcement, repayment through services, concessions, access obligations, and renegotiation require the actual contractual/legal/social path and its supported limits. Debt, rank, or a historical analogy does not establish person/status collateral, labor assignment, or economic control. Obtain each payment unit or score's meaning from its current owner; none supplies a new lending code.
 
 ### 2.7 Gray activity and demand
 
@@ -151,8 +150,7 @@ This is a reasoning scaffold, not a mandatory chronology or outcome. Do not jump
 ### 2.10 Resistance interaction
 
 ```text
-UNDIE NETWORK CAN INTERFACE WITH RESISTANCE
-UNDIE NETWORK != RESISTANCE
+PROFESSIONAL NETWORK != RESISTANCE NETWORK
 ACCESS TO RESISTANCE CHANNEL != JOINS RESISTANCE
 ```
 
@@ -161,14 +159,14 @@ Stigma and affiliation do not automatically radicalize an actor. Participation r
 ### 2.11 Distributed security
 
 ```text
-STATE SECURITY != ONE ACTOR
+STATE SECURITY LABEL != PROOF OF ONE ACTOR
 ONE AGENCY KNOWS != ALL AGENCIES KNOW
 ONE AGENCY ORDERS != ALL AGENCIES OBEY
 OVERLAPPING JURISDICTION != SHARED COMMAND
 COORDINATION FAILURE != GENERAL INCOMPETENCE
 ```
 
-For material actors, retain mandate, jurisdiction, information, command, access, capability, and political incentive separately under Modular Concept Architecture. An agency picture is not the Security, Counterintelligence, Interior, and Army picture combined. Shared command/information or co-located functions require evidence; do not split an established unified holder merely to manufacture friction.
+For material actors, retain mandate, jurisdiction, information, command, access, capability, and political incentive separately under Modular Concept Architecture. Where sources establish separate information or authority holders, one holder's picture does not establish the others'. Shared command/information or co-located functions require evidence; do not split an established unified holder merely to manufacture friction. This control supplies no agency roster.
 
 Contradictory orders, delayed information, duplicate interventions, interference, disputed evidence, and friendly-fire-like institutional failures are possible only through supported paths or labeled premises. Possibility establishes no incident. Do not invent an agency roster, authority matrix, command hierarchy, universal surveillance, or perfect detect-to-neutralize chain.
 
@@ -209,7 +207,7 @@ SIMILARITY != PROOF OF INTENT
 WORLD-TRUE INTENT != ACTOR-KNOWN / PROVABLE INTENT
 ```
 
-Visual similarity, cultural borrowing, garment color, exposure, or shape does not independently establish service, consent, affiliation, hostility, or legal status. Keep confirmed world-level appropriation intent separate from what each audience recognizes or can prove. Do not grant foreign actors author-level truth, restore compulsory two-stage humiliation, or invent a universal uniform pattern. Existing technology does not establish mandatory professional hardware or command rights over its wearer.
+Visual similarity, cultural borrowing, garment color, exposure, or shape does not independently establish service, consent, affiliation, hostility, or legal status. Where sources establish world-level appropriation intent, keep it separate from what each audience recognizes or can prove. Do not grant actors author-level truth, infer a compulsory humiliation mechanism from appearance, or invent a universal uniform pattern. Existing technology does not establish mandatory professional hardware or command rights over its wearer.
 
 ## 3. Actor knowledge discipline
 
@@ -221,17 +219,17 @@ Hidden affiliation, off-book services, client lists, private venues, debts, poli
 
 Use Modular Concept Architecture for general information/agency, Actor Reception for material appraisal and public/private responses, and Total War for operational information. Do not create a knowledge graph, automatic information-sharing system, or complete actor psychology here.
 
-## 4. Bounded MC2 application
+## 4. Bounded actor application
 
 ```text
-MC2 USES / ENTERS / INTERFACES WITH UNDIE != MC2 BECOMES SEX WORKER
-MC2 SEEKS ACCESS != MC2 KNOWS THE PATH WILL SUCCEED
+ACCESS ENVIRONMENT != REQUIRED PROFESSION
+ACTOR SEEKS ACCESS != ACTOR KNOWS THE PATH WILL SUCCEED
 GRAY-ZONE ENTRY != AUTOMATIC RESISTANCE ENTRY
 POLITICAL VALUE != PLOT IMMUNITY
-PROTAGONIST != CENTER OF EVERY UNDIE SUBSYSTEM
+PROTAGONIST != CENTER OF EVERY PROFESSIONAL SUBSYSTEM
 ```
 
-Apply the same source, service, consent, information, access, and outcome boundaries to MC2 as to another actor with the same causal state. Do not choose her profession, patron, House, black-market/resistance contact, security outcome, path to her mother, or sacrifice/rescue branch. Established genealogy or narrative checkpoints do not provide missing intermediate steps. No replacement pathway is selected by this overlay.
+Apply the same source, service, consent, information, access, and outcome boundaries to any actors with the same causal state. Do not choose a profession, patron, intermediary, black-market/resistance contact, security outcome, path to a relative, or sacrifice/rescue branch without evidence or an authorized labeled premise. Established genealogy or narrative checkpoints do not provide missing intermediate steps. No pathway is selected by this overlay.
 
 ## 5. Regression signatures
 
@@ -239,15 +237,15 @@ These are invalid automatic conversions, not assertions that the corresponding e
 
 | Failure | Conversion to reject |
 | --- | --- |
-| A - Slave ontology regression | Profession becomes a legal person-class, ownership status, or punishment. |
+| A - Profession/status collapse | Profession alone becomes a legal person-class, ownership status, or punishment. |
 | B - Sex-work collapse | Every Undie actor or scene becomes sex work. |
-| C - Hidden universal ladder | Retired Red/Pink/etc. progression returns under new names. |
+| C - Hidden universal ladder | Local labels, rank, or historical analogy creates an unsupported universal progression. |
 | D - Debt slavery by implication | Debt implies inability to leave and ownership without a valid mechanism. |
 | E - Universal gray criminality | Every private/off-book interaction becomes a crime. |
 | F - Access becomes intelligence | Private access creates knowledge or a spying role. |
 | G - Stigma becomes humiliation policy | Social disapproval becomes state-designed degradation. |
 | H - State as collective mind | One agency's knowledge, order, or action becomes the whole state's. |
-| I - MC2 plot gravity | Every professional mechanism converges on the protagonist. |
+| I - Protagonist gravity | Every professional mechanism converges on the protagonist. |
 | J - Political gravity | Every profession, venue, or client becomes a scandal/spy plot. |
 | K - Consent flattening | One intimate-service branch makes the whole ecosystem sexually available. |
 | L - Organization collapse | Intermediary, venue, House, guild, employer, and regulator become one node. |
@@ -274,14 +272,12 @@ OPEN ONLY THE RELATION THAT CAN CHANGE THE CURRENT ANSWER.
 
 Stop when the requested distinction or causal interface is supported, explicitly conditional, or blocked at a named decisive gap. Preserve UNKNOWN / BLOCKED / CONDITIONAL BRANCH without inventing a replacement. The Router's source-load states remain distinct from an unresolved in-world mechanism.
 
-Touching an interface does not open all sex-work law, banking, entertainment, intelligence, police organization, diplomacy, or cultural history. Required controls retain their own depth/stopping rules. No complete professional catalogue, organizational chart, scoring system, simulated ecosystem, or MC2 pathway is required. Report material source/control inconsistencies separately; never rewrite lore to make this overlay fit.
+Touching an interface does not open all sex-work law, banking, entertainment, intelligence, police organization, diplomacy, or cultural history. Required controls retain their own depth/stopping rules. No complete professional catalogue, organizational chart, scoring system, simulated ecosystem, or character pathway is required. Report material source/control inconsistencies separately; never rewrite lore to make this overlay fit.
 
 ## 8. Compact kernel
 
 ```text
-UNDIE = PROFESSIONAL ECOSYSTEM.
-UNDIE != LEGAL PERSON-CLASS.
-UNDIE != SEX WORK AS A WHOLE.
+CURRENT SOURCES ESTABLISH THE DOMAIN'S ONTOLOGY, RIGHTS, AND SERVICES.
 PROFESSIONAL AFFILIATION != CITIZENSHIP != SEXUAL AVAILABILITY != INTELLIGENCE ROLE.
 SHARED ECOSYSTEM != SHARED SERVICE != SHARED CONSENT != SHARED POLITICAL ALIGNMENT.
 LOCAL ORDER != UNIVERSAL UNDIE LADDER.
@@ -295,7 +291,7 @@ GRAY != AUTOMATICALLY ILLEGAL.
 POLITICAL EXPLOITATION != PROFESSIONAL PURPOSE.
 ONE AGENCY != THE STATE.
 OVERLAPPING JURISDICTION != SHARED COMMAND.
-UNDIE NETWORK CAN INTERFACE WITH RESISTANCE; UNDIE NETWORK != RESISTANCE.
+PROFESSIONAL NETWORK != RESISTANCE MEMBERSHIP.
 SCANDAL POSSIBLE != SCANDAL OCCURRED.
 UNDIE INVOLVEMENT != SPECIAL DEATH PROCEDURE.
 WORLD-TRUE INTENT != ACTOR-KNOWN / PROVABLE INTENT.

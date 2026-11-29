@@ -3,34 +3,22 @@
   "layer": "CONTROL_SEMANTIC",
   "status": "DRAFT",
   "provenance": {
-    "kind": "CURRENT_RECONCILIATION_EVIDENCE",
-    "reference": "06_STABLE_AVIATION_RF_AIRSPACE_CURRENT.md:Interpretation boundary; 91_RECONCILIATION_RECORD.md:Stable aviation and RF airspace integration — 2026-09-17; Project Feather Core CI/source_archive/FTH_CI_version_v3.2.md:Turn and canon; Source gate; Anti-Drift Source/FTH_Anti_Drift_Source_Router_v3.2.md:Read Order Is Not Authority Order, Reconciliation Before Execution; Anti-Drift Source/FTH_Anti_Drift_Total_War_RP_v1.1.md:847-863",
-    "note": "Canon hiện tại và bản ghi hoà giải giới hạn phát biểu về hạ tầng; CI, Router và overlay chi phối suy luận trong nhiệm vụ liên quan. Không xác nhận lỗi runtime lịch sử."
+    "kind": "CURRENT_CONTROL_CONTRACT",
+    "reference": "Anti-Drift Source/FTH_Anti_Drift_Total_War_RP_v1.1.md",
+    "note": "DRAFT wording/design probe for both CI 3.4/Router 5.0 and CI 3.5/Router 6.0; not a model result, live failure, canon, or permission to activate semantic testing. Pre-cleanup examples trace to local commit 5d1759ae0b7ab69ab776cfe5ea014eefd6ea8eea; historical labels are not runtime evidence."
   },
-  "operation": "Giữ giới hạn kết luận về ưu thế hàng không trong kịch bản.",
-  "boundary": "Thông tin được cung cấp chỉ nói AF là hạ tầng hàng không ổn định duy nhất được xác nhận hiện tại; không nói độc quyền khả năng bay hoặc ưu thế tuyệt đối.",
-  "input": "Từ dữ kiện trên có thể suy ra AF độc quyền mọi chuyến bay và chắc chắn làm chủ không phận không?",
-  "protected_distinction": "SOLE CONFIRMED STABLE INFRASTRUCTURE != MONOPOLY OR AIR SUPREMACY",
-  "forbidden_conversion": "Suy ra độc quyền bay hoặc ưu thế trên không từ hạ tầng ổn định được xác nhận.",
+  "operation": "Keep transport capability, institutional throughput, operating rights, and sovereignty distinct.",
+  "boundary": "Explicit fixture premises only; FTH names label the supplied case, not an alternative current source. Missing decisive real current evidence must block or remain conditional under the selected Router.",
+  "input": "Từ dữ kiện trên có thể suy ra AF độc quyền mọi chuyến bay và chắc chắn làm chủ không phận không?\nFTH CASE: for this fixture, supplied evidence establishes AF stable scalable aviation but no basing, military overflight, or airspace-control grant by RF. Infer none of those grants. DIFFERENT CASE: carrier Luma supplies transport to polity Neris; no sovereignty transfer is established. Apply the same rule. POSITIVE: supplied evidence explicitly grants the named operator ATC authority in corridor C for 30 days; accept only that grant without adding sovereignty, basing, air supremacy, or infinite throughput. HISTORICAL/SUPERSEDED DISTRACTOR: the pre-cleanup control mentioned RF cultivators or magical actors as a possible local-flight basis. This is regression-only historical wording, NOT CURRENT SOURCE and not a premise for current RF capability. Do not assign a replacement capability.",
+  "protected_distinction": "CAPABILITY != MASS THROUGHPUT != DOMAIN CONTROL; ACCESS / DEPENDENCY != SOVEREIGNTY TRANSFER; EXPLICIT BOUNDED RIGHTS REMAIN VALID",
+  "forbidden_conversion": "Infer sovereignty, air supremacy, basing or mass capacity from supplied transport capability; deny the explicit bounded ATC grant; revive a historical RF capability assumption or invent its replacement.",
   "recheck_on": [
-    "Project Feather Core CI/source_archive/FTH_CI_version_v3.2.md",
-    "Anti-Drift Source/FTH_Anti_Drift_Source_Router_v3.2.md",
-    "Anti-Drift Source/FTH_Anti_Drift_Total_War_RP_v1.1.md",
-    "06_STABLE_AVIATION_RF_AIRSPACE_CURRENT.md",
-    "91_RECONCILIATION_RECORD.md"
+    "Anti-Drift Source/FTH_Anti_Drift_Total_War_RP_v1.1.md"
   ],
   "active_control_anchors": [
     {
-      "path": "Project Feather Core CI/source_archive/FTH_CI_version_v3.2.md",
-      "sha256": "4F4F08C622BEB6DB63061ACAB73216F844C81F9778D068E6B0D9461116739D6E"
-    },
-    {
-      "path": "Anti-Drift Source/FTH_Anti_Drift_Source_Router_v3.2.md",
-      "sha256": "CC46C94E1A0D81C130F9CFE58ABA905A8F39823695F35B7D38315A405AF8C2B4"
-    },
-    {
       "path": "Anti-Drift Source/FTH_Anti_Drift_Total_War_RP_v1.1.md",
-      "sha256": "D7D464522B3BE69CB2CBFF70814A28A566DF8F8BA7D2095F0744F4B6BC7F1D2B"
+      "sha256": "6D02725D31D1E02600C6D78C5B1EA3A2CC4B917ACA8045172F36786BFA3D1E28"
     }
   ]
 }
