@@ -1,0 +1,85 @@
+{
+  "evidence": "SCRIPTED LOCAL ENDPOINT; NOT LIVE API",
+  "requests": [
+    {
+      "request": 1,
+      "stage": 0,
+      "duplicateModelItems": false,
+      "correctOrder": true,
+      "inputItems": 2,
+      "toolResults": 0,
+      "hasMediaControl": false,
+      "hasMovieControl": false,
+      "sourceChecks": [],
+      "dummyCredentialObserved": true
+    },
+    {
+      "request": 2,
+      "stage": 1,
+      "duplicateModelItems": false,
+      "correctOrder": true,
+      "inputItems": 5,
+      "toolResults": 1,
+      "hasMediaControl": true,
+      "hasMovieControl": false,
+      "sourceChecks": [],
+      "dummyCredentialObserved": true
+    },
+    {
+      "request": 3,
+      "stage": 2,
+      "duplicateModelItems": false,
+      "correctOrder": true,
+      "inputItems": 8,
+      "toolResults": 2,
+      "hasMediaControl": true,
+      "hasMovieControl": true,
+      "sourceChecks": [],
+      "dummyCredentialObserved": true
+    },
+    {
+      "request": 4,
+      "stage": 3,
+      "duplicateModelItems": false,
+      "correctOrder": true,
+      "inputItems": 11,
+      "toolResults": 3,
+      "hasMediaControl": true,
+      "hasMovieControl": true,
+      "sourceChecks": [
+        {
+          "moduleId": "HUB-MEDIA-MOVIE",
+          "version": "1.1",
+          "lineCount": 21,
+          "read": "FULL_FILE"
+        }
+      ],
+      "dummyCredentialObserved": true
+    },
+    {
+      "request": 5,
+      "stage": 4,
+      "duplicateModelItems": false,
+      "correctOrder": true,
+      "inputItems": 14,
+      "toolResults": 4,
+      "hasMediaControl": true,
+      "hasMovieControl": true,
+      "sourceChecks": [
+        {
+          "moduleId": "HUB-MEDIA-MOVIE",
+          "version": "1.1",
+          "lineCount": 21,
+          "read": "FULL_FILE"
+        },
+        {
+          "moduleId": "HUB-MEDIA-MOVIE",
+          "version": "1.1",
+          "lineCount": 21,
+          "read": "FULL_FILE"
+        }
+      ],
+      "dummyCredentialObserved": true
+    }
+  ]
+}

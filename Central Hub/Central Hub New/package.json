@@ -1,0 +1,32 @@
+{
+  "name": "central-hub-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node node_modules/vite/bin/vite.js --host 127.0.0.1 --configLoader native",
+    "build": "node scripts/compile-schemas.mjs && node node_modules/typescript/bin/tsc --noEmit && node node_modules/vite/bin/vite.js build --configLoader native",
+    "test": "node scripts/compile-schemas.mjs && node node_modules/vitest/vitest.mjs run --configLoader native",
+    "tauri": "node node_modules/@tauri-apps/cli/tauri.js",
+    "desktop:build": "powershell -NoProfile -File scripts/desktop.ps1 build",
+    "native:test": "powershell -NoProfile -File scripts/desktop.ps1 test",
+    "verify:scope": "python -B scripts/verify_scope.py"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.9.0",
+    "ajv": "^8.17.1",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "yaml": "^2.8.1"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.9.0",
+    "@types/node": "^24.10.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^5.1.0",
+    "typescript": "^5.9.3",
+    "vite": "^7.2.0",
+    "vitest": "^4.0.0"
+  }
+}

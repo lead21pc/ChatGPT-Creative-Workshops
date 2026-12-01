@@ -1,0 +1,15 @@
+{
+  "endpoint": {
+    "id": "openai-primary",
+    "configurationId": "responses-local-v1",
+    "baseUrl": "https://api.openai.com/v1/",
+    "allowedOrigins": ["https://api.openai.com"],
+    "apiKeyRef": "openai-primary",
+    "secretEnv": "OPENAI_API_KEY",
+    "model": "gpt-6.2-astra",
+    "streaming": true,
+    "toolCalls": true,
+    "structuredOutput": false,
+    "continuation": true
+  }
+}
