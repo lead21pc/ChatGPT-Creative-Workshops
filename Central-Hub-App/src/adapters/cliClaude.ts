@@ -1,0 +1,176 @@
+import type { ProviderProfile } from "../hub/types";
+import { formatMessagesForCli, type CliTransport } from "./cliShared";
+import type { ModelAdapter, ModelRequest, ModelResponse, TokenUsage } from "./types";
+
+function parseClaudeUsage(raw: unknown): TokenUsage | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const u = raw as Record<string, unknown>;
+  const input = typeof u.input_tokens === "number" ? u.input_tokens : 0;
+  const cacheCreate =
+    typeof u.cache_creation_input_tokens === "number" ? u.cache_creation_input_tokens : 0;
+  const cacheRead =
+    typeof u.cache_read_input_tokens === "number" ? u.cache_read_input_tokens : 0;
+  const output = typeof u.output_tokens === "number" ? u.output_tokens : 0;
+  const totalInput = input + cacheCreate + cacheRead;
+  if (totalInput === 0 && output === 0) return undefined;
+  return {
+    inputTokens: totalInput,
+    outputTokens: output,
+    totalTokens: totalInput + output,
+    ...(cacheRead > 0 ? { cachedTokens: cacheRead } : {}),
+  };
+}
+
+export class ClaudeCliAdapter implements ModelAdapter {
+  readonly profile: ProviderProfile;
+  private readonly transport: CliTransport;
+
+  constructor(profile: ProviderProfile, transport: CliTransport) {
+    this.profile = profile;
+    this.transport = transport;
+  }
+
+  private buildArgs(req: ModelRequest, stream: boolean): string[] {
+    const args: string[] = [
+      "-p",
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--tools",
+      "",
+      "--disable-slash-commands",
+      "--strict-mcp-config",
+      "--no-session-persistence",
+      "--system-prompt",
+      req.instructions,
+    ];
+    if (stream && this.profile.streaming) {
+      args.push("--include-partial-messages");
+    }
+    const model = this.profile.model.trim();
+    if (model) {
+      args.push("--model", model);
+    }
+    if (this.profile.supportsJsonMode && req.jsonMode && req.jsonSchema) {
+      args.push("--json-schema", JSON.stringify(req.jsonSchema));
+    }
+    return args;
+  }
+
+  private async runTurn(req: ModelRequest, onDelta?: (delta: string) => void): Promise<ModelResponse> {
+    let streamedText = "";
+    let resultText = "";
+    let structuredText = "";
+    let assistantText = "";
+    let usage: TokenUsage | undefined;
+    let errorFromResult = "";
+
+    const proc = await this.transport.runProcess(
+      {
+        tool: "claude",
+        args: this.buildArgs(req, Boolean(onDelta)),
+        stdinText: formatMessagesForCli(req.messages),
+        stripApiKeys: true,
+        timeoutSecs: 240,
+      },
+      (rawLine) => {
+        const line = rawLine.trim();
+        if (!line) return;
+        let evt: Record<string, unknown>;
+        try {
+          evt = JSON.parse(line) as Record<string, unknown>;
+        } catch {
+          return;
+        }
+
+        if (evt.type === "stream_event" && evt.event && typeof evt.event === "object") {
+          const inner = evt.event as Record<string, unknown>;
+          if (inner.type === "content_block_delta" && inner.delta && typeof inner.delta === "object") {
+            const d = inner.delta as Record<string, unknown>;
+            if (d.type === "text_delta" && typeof d.text === "string" && d.text.length > 0) {
+              streamedText += d.text;
+              onDelta?.(d.text);
+            }
+          }
+          return;
+        }
+
+        if (evt.type === "assistant" && evt.message && typeof evt.message === "object") {
+          const msg = evt.message as Record<string, unknown>;
+          if (Array.isArray(msg.content)) {
+            const parts: string[] = [];
+            for (const block of msg.content) {
+              if (block && typeof block === "object") {
+                const b = block as Record<string, unknown>;
+                if (b.type === "text" && typeof b.text === "string") {
+                  parts.push(b.text);
+                }
+              }
+            }
+            if (parts.length > 0) {
+              assistantText = parts.join("");
+            }
+          }
+          return;
+        }
+
+        if (evt.type === "result") {
+          if (evt.is_error === true && typeof evt.result === "string") {
+            errorFromResult = evt.result;
+          }
+          if (typeof evt.result === "string" && evt.result.trim()) {
+            resultText = evt.result;
+          }
+          if (evt.structured_output && typeof evt.structured_output === "object") {
+            structuredText = JSON.stringify(evt.structured_output);
+          }
+          const u = parseClaudeUsage(evt.usage);
+          if (u) usage = u;
+        }
+      }
+    );
+
+    if (errorFromResult) {
+      throw new Error(`Claude CLI báo lỗi: ${errorFromResult}`);
+    }
+    if (proc.exitCode !== 0) {
+      const detail = proc.stderr.trim().slice(0, 300);
+      throw new Error(
+        `Claude CLI thoát với mã ${proc.exitCode}${detail ? `: ${detail}` : ""}`
+      );
+    }
+
+    const finalText = (structuredText || resultText || streamedText || assistantText).trim();
+    if (!finalText) {
+      throw new Error("Claude CLI không trả về nội dung văn bản.");
+    }
+    if (onDelta && !streamedText) {
+      onDelta(finalText);
+    }
+
+    return {
+      text: finalText,
+      model: this.profile.model.trim() || "claude-default",
+      usage,
+    };
+  }
+
+  async complete(req: ModelRequest): Promise<ModelResponse> {
+    return this.runTurn(req);
+  }
+
+  async stream(req: ModelRequest, onDelta: (delta: string) => void): Promise<ModelResponse> {
+    return this.runTurn(req, onDelta);
+  }
+
+  async testConnection(): Promise<{ ok: boolean; detail: string }> {
+    const res = await this.transport.checkTool("claude");
+    if (res.available) {
+      return {
+        ok: true,
+        detail: `Claude CLI sẵn sàng (${res.version}) tại ${res.path}. Dùng gói thuê bao cục bộ.`,
+      };
+    }
+    return { ok: false, detail: res.error || "Không tìm thấy Claude CLI." };
+  }
+}

@@ -1,0 +1,808 @@
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use tauri::{AppHandle, Emitter};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::process::Command;
+
+#[cfg(target_os = "windows")]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+const ALLOWED_CLI_TOOLS: &[&str] = &["codex", "claude"];
+
+const STRIPPED_API_ENV_VARS: &[&str] = &[
+    "OPENAI_API_KEY",
+    "CODEX_API_KEY",
+    "ANTHROPIC_API_KEY",
+];
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CliCheckResult {
+    pub available: bool,
+    pub path: String,
+    pub version: String,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CliProcessRequest {
+    pub tool: String,
+    pub args: Vec<String>,
+    pub stdin_text: String,
+    pub system_prompt_file_content: Option<String>,
+    pub system_prompt_env_var: Option<String>,
+    pub strip_api_keys: Option<bool>,
+    pub timeout_secs: Option<u64>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CliProcessResult {
+    pub exit_code: i32,
+    pub stderr: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CodexTurnRequest {
+    pub model: Option<String>,
+    pub instructions: String,
+    pub user_text: String,
+    pub output_schema: Option<Value>,
+    pub enable_web_search: Option<bool>,
+    pub timeout_secs: Option<u64>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CodexUsage {
+    pub input_tokens: u64,
+    pub output_tokens: u64,
+    pub total_tokens: u64,
+    pub cached_tokens: Option<u64>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CodexTurnResult {
+    pub text: String,
+    pub usage: Option<CodexUsage>,
+    pub web_search_queries: Vec<String>,
+    pub observed_urls: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CliStreamLineEvent {
+    stream_id: String,
+    line: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CliStreamDeltaEvent {
+    stream_id: String,
+    delta: String,
+}
+
+struct TempDirGuard {
+    path: PathBuf,
+}
+
+impl TempDirGuard {
+    fn create(prefix: &str) -> Result<Self, String> {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!(
+            "central-hub-{prefix}-{}-{nanos}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&dir)
+            .map_err(|e| format!("Không thể tạo thư mục tạm cô lập cho CLI: {e}"))?;
+        Ok(Self { path: dir })
+    }
+
+    fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
+impl Drop for TempDirGuard {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.path);
+    }
+}
+
+pub fn validate_allowed_tool(tool: &str) -> Result<&'static str, String> {
+    let lower = tool.trim().to_ascii_lowercase();
+    for &allowed in ALLOWED_CLI_TOOLS {
+        if lower == allowed {
+            return Ok(allowed);
+        }
+    }
+    Err(format!(
+        "CLI '{tool}' không nằm trong danh sách được phép (chỉ hỗ trợ: codex, claude)."
+    ))
+}
+
+fn resolve_executable(tool: &str) -> Option<PathBuf> {
+    let path_env = std::env::var_os("PATH")?;
+    #[cfg(target_os = "windows")]
+    let candidates = [
+        format!("{tool}.exe"),
+        format!("{tool}.cmd"),
+        format!("{tool}.bat"),
+        tool.to_string(),
+    ];
+    #[cfg(not(target_os = "windows"))]
+    let candidates = [tool.to_string()];
+
+    for dir in std::env::split_paths(&path_env) {
+        for name in &candidates {
+            let full = dir.join(name);
+            if full.is_file() {
+                return Some(full);
+            }
+        }
+    }
+    None
+}
+
+fn build_tokio_command(exe: &Path, args: &[String]) -> Command {
+    #[cfg(target_os = "windows")]
+    let mut cmd = {
+        let is_batch = exe
+            .extension()
+            .and_then(|s| s.to_str())
+            .map(|ext| ext.eq_ignore_ascii_case("cmd") || ext.eq_ignore_ascii_case("bat"))
+            .unwrap_or(false);
+        if is_batch {
+            let mut c = Command::new("cmd.exe");
+            c.arg("/D").arg("/C").arg(exe);
+            c.args(args);
+            c
+        } else {
+            let mut c = Command::new(exe);
+            c.args(args);
+            c
+        }
+    };
+
+    #[cfg(not(target_os = "windows"))]
+    let mut cmd = {
+        let mut c = Command::new(exe);
+        c.args(args);
+        c
+    };
+
+    #[cfg(target_os = "windows")]
+    {
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+
+    cmd.kill_on_drop(true);
+    cmd
+}
+
+#[tauri::command]
+pub async fn check_cli_tool(tool: String) -> Result<CliCheckResult, String> {
+    let allowed = validate_allowed_tool(&tool)?;
+    let Some(exe) = resolve_executable(allowed) else {
+        return Ok(CliCheckResult {
+            available: false,
+            path: String::new(),
+            version: String::new(),
+            error: Some(format!("Không tìm thấy '{allowed}' trong PATH hệ thống.")),
+        });
+    };
+
+    let args = vec!["--version".to_string()];
+    let mut cmd = build_tokio_command(&exe, &args);
+    cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+
+    let output = tokio::time::timeout(Duration::from_secs(12), cmd.output())
+        .await
+        .map_err(|_| format!("Hết thời gian kiểm tra phiên bản '{allowed}'."))?
+        .map_err(|e| format!("Không thể chạy '{allowed} --version': {e}"))?;
+
+    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    let first_line = if !stdout.is_empty() {
+        stdout.lines().next().unwrap_or("").to_string()
+    } else {
+        stderr.lines().next().unwrap_or("").to_string()
+    };
+
+    Ok(CliCheckResult {
+        available: output.status.success(),
+        path: exe.to_string_lossy().to_string(),
+        version: first_line,
+        error: if output.status.success() {
+            None
+        } else {
+            Some(if stderr.is_empty() {
+                format!("Mã thoát {}", output.status.code().unwrap_or(-1))
+            } else {
+                stderr
+            })
+        },
+    })
+}
+
+#[tauri::command]
+pub async fn cli_run_process(
+    app: AppHandle,
+    stream_id: String,
+    req: CliProcessRequest,
+) -> Result<CliProcessResult, String> {
+    let allowed = validate_allowed_tool(&req.tool)?;
+    let exe = resolve_executable(allowed)
+        .ok_or_else(|| format!("Không tìm thấy CLI '{allowed}' trong PATH."))?;
+
+    let temp_dir = TempDirGuard::create(allowed)?;
+    let mut cmd = build_tokio_command(&exe, &req.args);
+    cmd.current_dir(temp_dir.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+
+    if req.strip_api_keys.unwrap_or(true) {
+        for var in STRIPPED_API_ENV_VARS {
+            cmd.env_remove(var);
+        }
+    }
+
+    if let (Some(content), Some(env_var)) = (
+        &req.system_prompt_file_content,
+        &req.system_prompt_env_var,
+    ) {
+        if !env_var.trim().is_empty() {
+            let sys_path = temp_dir.path().join("system.md");
+            fs::write(&sys_path, content.as_bytes())
+                .map_err(|e| format!("Lỗi ghi tệp system prompt tạm: {e}"))?;
+            cmd.env(env_var.trim(), &sys_path);
+        }
+    }
+
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("Không thể khởi chạy CLI '{allowed}': {e}"))?;
+
+    if let Some(mut stdin) = child.stdin.take() {
+        let input_bytes = req.stdin_text.into_bytes();
+        tokio::spawn(async move {
+            let _ = stdin.write_all(&input_bytes).await;
+            let _ = stdin.shutdown().await;
+        });
+    }
+
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| "Không mở được stdout của CLI.".to_string())?;
+    let mut stderr_pipe = child
+        .stderr
+        .take()
+        .ok_or_else(|| "Không mở được stderr của CLI.".to_string())?;
+
+    let stderr_task = tokio::spawn(async move {
+        let mut buf = Vec::new();
+        let _ = stderr_pipe.read_to_end(&mut buf).await;
+        String::from_utf8_lossy(&buf).to_string()
+    });
+
+    let timeout = Duration::from_secs(req.timeout_secs.unwrap_or(180).clamp(15, 600));
+    let app_clone = app.clone();
+    let sid_clone = stream_id.clone();
+
+    let read_fut = async move {
+        let mut lines = BufReader::new(stdout).lines();
+        while let Some(line) = lines
+            .next_line()
+            .await
+            .map_err(|e| format!("Lỗi đọc stdout từ CLI '{allowed}': {e}"))?
+        {
+            let _ = app_clone.emit(
+                "cli-stream-line",
+                CliStreamLineEvent {
+                    stream_id: sid_clone.clone(),
+                    line,
+                },
+            );
+        }
+        let status = child
+            .wait()
+            .await
+            .map_err(|e| format!("Lỗi chờ tiến trình CLI '{allowed}': {e}"))?;
+        let stderr = stderr_task.await.unwrap_or_default();
+        Ok::<CliProcessResult, String>(CliProcessResult {
+            exit_code: status.code().unwrap_or(-1),
+            stderr,
+        })
+    };
+
+    tokio::time::timeout(timeout, read_fut)
+        .await
+        .map_err(|_| format!("CLI '{allowed}' quá thời gian phản hồi ({}s).", timeout.as_secs()))?
+}
+
+async fn write_jsonrpc<W: AsyncWriteExt + Unpin>(stdin: &mut W, msg: &Value) -> Result<(), String> {
+    let mut line = serde_json::to_string(msg).map_err(|e| format!("Lỗi mã hóa JSON-RPC: {e}"))?;
+    line.push('\n');
+    stdin
+        .write_all(line.as_bytes())
+        .await
+        .map_err(|e| format!("Lỗi gửi JSON-RPC tới codex app-server: {e}"))?;
+    stdin
+        .flush()
+        .await
+        .map_err(|e| format!("Lỗi flush stdin codex app-server: {e}"))?;
+    Ok(())
+}
+
+async fn read_jsonrpc_message<R: AsyncBufReadExt + Unpin>(
+    lines: &mut tokio::io::Lines<R>,
+) -> Result<Value, String> {
+    while let Some(line) = lines
+        .next_line()
+        .await
+        .map_err(|e| format!("Lỗi đọc phản hồi từ codex app-server: {e}"))?
+    {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if let Ok(val) = serde_json::from_str::<Value>(trimmed) {
+            return Ok(val);
+        }
+    }
+    Err("codex app-server đã đóng kết nối trước khi hoàn tất lượt.".to_string())
+}
+
+async fn wait_jsonrpc_response<R: AsyncBufReadExt + Unpin>(
+    lines: &mut tokio::io::Lines<R>,
+    expected_id: u64,
+) -> Result<Value, String> {
+    loop {
+        let msg = read_jsonrpc_message(lines).await?;
+        if msg.get("id").and_then(|v| v.as_u64()) == Some(expected_id) {
+            if let Some(err) = msg.get("error") {
+                return Err(format!("codex app-server báo lỗi: {err}"));
+            }
+            return Ok(msg.get("result").cloned().unwrap_or(Value::Null));
+        }
+    }
+}
+
+fn parse_codex_usage(val: &Value) -> Option<CodexUsage> {
+    let obj = val.as_object()?;
+    let input = obj
+        .get("inputTokens")
+        .or_else(|| obj.get("input_tokens"))
+        .and_then(|v| v.as_u64())?;
+    let output = obj
+        .get("outputTokens")
+        .or_else(|| obj.get("output_tokens"))
+        .and_then(|v| v.as_u64())
+        .unwrap_or(0);
+    let total = obj
+        .get("totalTokens")
+        .or_else(|| obj.get("total_tokens"))
+        .and_then(|v| v.as_u64())
+        .unwrap_or(input + output);
+    let cached = obj
+        .get("cachedInputTokens")
+        .or_else(|| obj.get("cached_input_tokens"))
+        .and_then(|v| v.as_u64())
+        .filter(|&c| c > 0);
+    Some(CodexUsage {
+        input_tokens: input,
+        output_tokens: output,
+        total_tokens: total,
+        cached_tokens: cached,
+    })
+}
+
+fn extract_codex_mcp_server_names(toml_text: &str) -> Vec<String> {
+    let mut names = Vec::new();
+    for raw in toml_text.lines() {
+        let line = raw.trim();
+        if let Some(rest) = line.strip_prefix("[mcp_servers.") {
+            if let Some(inner) = rest.strip_suffix(']') {
+                let first_seg = inner.split('.').next().unwrap_or("").trim();
+                let unquoted = first_seg.trim_matches('"').trim_matches('\'');
+                if !unquoted.is_empty()
+                    && unquoted
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
+                    && !names.iter().any(|n| n == unquoted)
+                {
+                    names.push(unquoted.to_string());
+                }
+            }
+        }
+    }
+    names
+}
+
+fn discover_user_codex_mcp_servers() -> Vec<String> {
+    let codex_home = std::env::var_os("CODEX_HOME")
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("USERPROFILE")
+                .or_else(|| std::env::var_os("HOME"))
+                .map(|h| PathBuf::from(h).join(".codex"))
+        });
+    let Some(home) = codex_home else {
+        return Vec::new();
+    };
+    let cfg_path = home.join("config.toml");
+    let Ok(text) = fs::read_to_string(cfg_path) else {
+        return Vec::new();
+    };
+    extract_codex_mcp_server_names(&text)
+}
+
+#[tauri::command]
+pub async fn cli_codex_turn(
+    app: AppHandle,
+    stream_id: String,
+    req: CodexTurnRequest,
+) -> Result<CodexTurnResult, String> {
+    let exe = resolve_executable("codex")
+        .ok_or_else(|| "Không tìm thấy 'codex' trong PATH hệ thống.".to_string())?;
+    let temp_dir = TempDirGuard::create("codex")?;
+
+    let enable_ws = req.enable_web_search.unwrap_or(false);
+    let web_search_mode = if enable_ws {
+        "web_search=\"live\"".to_string()
+    } else {
+        "web_search=\"disabled\"".to_string()
+    };
+
+    let mut args = vec![
+        "app-server".to_string(),
+        "--stdio".to_string(),
+        "-c".to_string(),
+        "analytics.enabled=false".to_string(),
+        "-c".to_string(),
+        web_search_mode,
+        "-c".to_string(),
+        "project_doc_max_bytes=0".to_string(),
+        "-c".to_string(),
+        "memories.use_memories=false".to_string(),
+        "-c".to_string(),
+        "memories.generate_memories=false".to_string(),
+        "--enable".to_string(),
+        "skip_host_skill_discovery".to_string(),
+    ];
+
+    for feature in [
+        "plugins",
+        "memories",
+        "apps",
+        "browser_use",
+        "browser_use_external",
+        "browser_use_full_cdp_access",
+        "in_app_browser",
+        "computer_use",
+        "multi_agent",
+        "shell_tool",
+        "unified_exec",
+        "sleep_tool",
+        "image_generation",
+        "view_image",
+        "hooks",
+        "skill_search",
+        "tool_suggest",
+        "worktrees",
+    ] {
+        args.push("--disable".to_string());
+        args.push(feature.to_string());
+    }
+
+    // Keep code_mode_host enabled only when Codex live web_search is requested for AIS;
+    // Codex CLI requires code_mode_host to execute its built-in web search tool.
+    if !enable_ws {
+        args.push("--disable".to_string());
+        args.push("code_mode_host".to_string());
+    }
+
+    for mcp_name in discover_user_codex_mcp_servers() {
+        args.push("-c".to_string());
+        args.push(format!("mcp_servers.{mcp_name}.enabled=false"));
+    }
+
+    let mut cmd = build_tokio_command(&exe, &args);
+    cmd.current_dir(temp_dir.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+
+    for var in STRIPPED_API_ENV_VARS {
+        cmd.env_remove(var);
+    }
+
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("Không thể khởi chạy codex app-server: {e}"))?;
+
+    let mut stdin = child
+        .stdin
+        .take()
+        .ok_or_else(|| "Không mở được stdin của codex app-server.".to_string())?;
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| "Không mở được stdout của codex app-server.".to_string())?;
+    let mut stderr_pipe = child
+        .stderr
+        .take()
+        .ok_or_else(|| "Không mở được stderr của codex app-server.".to_string())?;
+
+    let stderr_task = tokio::spawn(async move {
+        let mut buf = Vec::new();
+        let _ = stderr_pipe.read_to_end(&mut buf).await;
+        String::from_utf8_lossy(&buf).to_string()
+    });
+
+    let timeout = Duration::from_secs(req.timeout_secs.unwrap_or(180).clamp(15, 600));
+    let work_dir_str = temp_dir.path().to_string_lossy().to_string();
+
+    let run_fut = async move {
+        let mut lines = BufReader::new(stdout).lines();
+
+        write_jsonrpc(
+            &mut stdin,
+            &json!({
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                    "clientInfo": {
+                        "name": "central-hub-app",
+                        "version": "0.1.0"
+                    },
+                    "capabilities": { "experimentalApi": true }
+                }
+            }),
+        )
+        .await?;
+        wait_jsonrpc_response(&mut lines, 1).await?;
+
+        write_jsonrpc(&mut stdin, &json!({ "method": "initialized", "params": {} })).await?;
+
+        let mut thread_params = json!({
+            "cwd": work_dir_str,
+            "sandbox": "read-only",
+            "approvalPolicy": "never",
+            "ephemeral": true,
+            "baseInstructions": req.instructions,
+            "dynamicTools": [],
+            "environments": [],
+            "runtimeWorkspaceRoots": [],
+            "allowProviderModelFallback": false
+        });
+        if let Some(model) = req.model.as_deref().map(str::trim).filter(|m| !m.is_empty()) {
+            thread_params["model"] = Value::String(model.to_string());
+        }
+
+        write_jsonrpc(
+            &mut stdin,
+            &json!({ "id": 2, "method": "thread/start", "params": thread_params }),
+        )
+        .await?;
+        let thread_result = wait_jsonrpc_response(&mut lines, 2).await?;
+        let thread_id = thread_result
+            .pointer("/thread/id")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| "codex app-server không trả về thread.id.".to_string())?
+            .to_string();
+
+        let mut turn_params = json!({
+            "threadId": thread_id,
+            "input": [{ "type": "text", "text": req.user_text }]
+        });
+        if let Some(schema) = req.output_schema {
+            turn_params["outputSchema"] = schema;
+        }
+
+        write_jsonrpc(
+            &mut stdin,
+            &json!({ "id": 3, "method": "turn/start", "params": turn_params }),
+        )
+        .await?;
+        wait_jsonrpc_response(&mut lines, 3).await?;
+
+        let mut final_parts: Vec<String> = Vec::new();
+        let mut streamed_text = String::new();
+        let mut usage: Option<CodexUsage> = None;
+        let mut web_search_queries: Vec<String> = Vec::new();
+        let mut observed_urls: Vec<String> = Vec::new();
+
+        loop {
+            let msg = read_jsonrpc_message(&mut lines).await?;
+            let method = msg.get("method").and_then(|v| v.as_str()).unwrap_or("");
+            let params = msg.get("params").unwrap_or(&Value::Null);
+
+            match method {
+                "agentMessage/delta" | "item/agentMessage/delta" => {
+                    if let Some(delta) = params
+                        .get("delta")
+                        .and_then(|v| v.as_str())
+                        .filter(|s| !s.is_empty())
+                    {
+                        streamed_text.push_str(delta);
+                        let _ = app.emit(
+                            "cli-stream-delta",
+                            CliStreamDeltaEvent {
+                                stream_id: stream_id.clone(),
+                                delta: delta.to_string(),
+                            },
+                        );
+                    }
+                }
+                "item/completed" => {
+                    if let Some(item) = params.get("item") {
+                        let item_type = item.get("type").and_then(|v| v.as_str()).unwrap_or("");
+                        if item_type == "agentMessage" {
+                            if let Some(text) = item
+                                .get("text")
+                                .and_then(|v| v.as_str())
+                                .filter(|s| !s.trim().is_empty())
+                            {
+                                final_parts.push(text.to_string());
+                            }
+                        } else if item_type == "webSearch" || item_type == "web_search_call" {
+                            if let Some(q) = item
+                                .get("query")
+                                .or_else(|| item.pointer("/action/query"))
+                                .and_then(|v| v.as_str())
+                                .filter(|s| !s.trim().is_empty())
+                            {
+                                if !web_search_queries.iter().any(|x| x == q) {
+                                    web_search_queries.push(q.to_string());
+                                }
+                            }
+                            if let Some(url) = item
+                                .get("url")
+                                .or_else(|| item.pointer("/action/url"))
+                                .and_then(|v| v.as_str())
+                                .filter(|s| s.starts_with("http"))
+                            {
+                                if !observed_urls.iter().any(|x| x == url) {
+                                    observed_urls.push(url.to_string());
+                                }
+                            }
+                            if let Some(sources) = item
+                                .pointer("/action/sources")
+                                .and_then(|v| v.as_array())
+                            {
+                                for s in sources {
+                                    if let Some(u) = s
+                                        .get("url")
+                                        .and_then(|v| v.as_str())
+                                        .filter(|u| u.starts_with("http"))
+                                    {
+                                        if !observed_urls.iter().any(|x| x == u) {
+                                            observed_urls.push(u.to_string());
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                "thread/tokenUsage/updated" => {
+                    if let Some(u) = params
+                        .pointer("/tokenUsage/last")
+                        .or_else(|| params.pointer("/tokenUsage/total"))
+                        .and_then(parse_codex_usage)
+                    {
+                        usage = Some(u);
+                    }
+                }
+                "turn/completed" => {
+                    if params.get("threadId").and_then(|v| v.as_str()) == Some(thread_id.as_str()) {
+                        let status = params
+                            .pointer("/turn/status")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("completed");
+                        if status != "completed" {
+                            let err_detail = params
+                                .pointer("/turn/error/message")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("");
+                            return Err(format!(
+                                "Codex CLI kết thúc với trạng thái '{status}'{}",
+                                if err_detail.is_empty() {
+                                    String::new()
+                                } else {
+                                    format!(": {err_detail}")
+                                }
+                            ));
+                        }
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        let _ = child.kill().await;
+        let final_text = if !final_parts.is_empty() {
+            final_parts.join("\n").trim().to_string()
+        } else {
+            streamed_text.trim().to_string()
+        };
+
+        if final_text.is_empty() {
+            let stderr = stderr_task.await.unwrap_or_default();
+            return Err(format!(
+                "Codex CLI không trả về nội dung trợ lý.{}",
+                if stderr.trim().is_empty() {
+                    String::new()
+                } else {
+                    format!(" Chi tiết stderr: {}", stderr.trim())
+                }
+            ));
+        }
+
+        Ok(CodexTurnResult {
+            text: final_text,
+            usage,
+            web_search_queries,
+            observed_urls,
+        })
+    };
+
+    tokio::time::timeout(timeout, run_fut)
+        .await
+        .map_err(|_| format!("Codex CLI quá thời gian phản hồi ({}s).", timeout.as_secs()))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn enforces_cli_tool_allowlist() {
+        assert_eq!(validate_allowed_tool("codex").unwrap(), "codex");
+        assert_eq!(validate_allowed_tool("CLAUDE").unwrap(), "claude");
+        assert!(validate_allowed_tool("gemini").is_err());
+        assert!(validate_allowed_tool("powershell").is_err());
+        assert!(validate_allowed_tool("cmd").is_err());
+    }
+
+    #[test]
+    fn temp_dir_guard_cleans_up_on_drop() {
+        let path = {
+            let guard = TempDirGuard::create("unit").unwrap();
+            assert!(guard.path().is_dir());
+            guard.path().to_path_buf()
+        };
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn extracts_codex_mcp_server_names_from_toml() {
+        let sample = r#"
+[mcp_servers.node_repl]
+command = "node"
+[mcp_servers.node_repl.env]
+FOO = "1"
+[mcp_servers.central-hub]
+command = "python"
+"#;
+        assert_eq!(
+            extract_codex_mcp_server_names(sample),
+            vec!["node_repl".to_string(), "central-hub".to_string()]
+        );
+    }
+}
