@@ -3,7 +3,7 @@ import { checkCancelled, HubError, type ExecutorTarget } from './contract';
 
 export type PublicConfig = {
   endpointId: string; configurationId: string; apiKeyRef: string; model: string;
-  keyAvailable: boolean; streaming: boolean; toolCalls: boolean;
+  keyAvailable: boolean; credentialSource: 'session' | 'environment' | 'unavailable'; streaming: boolean; toolCalls: boolean;
   structuredOutput: boolean; continuation: boolean;
 };
 export type NativeHttpRequest = {
@@ -13,6 +13,9 @@ export type Transport = (request: NativeHttpRequest, signal?: AbortSignal) => As
 type NativeEvent = { kind: 'chunk'; bytes: number[] } | { kind: 'error'; code: string; message: string } | { kind: 'end' };
 
 export const getPublicConfig = () => invoke<PublicConfig>('public_config');
+export type CredentialStatus = { available: boolean; source: PublicConfig['credentialSource'] };
+export const setSessionKey = (apiKeyRef: string, secret: string) => invoke<CredentialStatus>('set_session_api_key', { apiKeyRef, secret });
+export const clearSessionKey = (apiKeyRef: string) => invoke<CredentialStatus>('clear_session_api_key', { apiKeyRef });
 export const readSource = (relativePath: string) => invoke<string>('read_source', { relativePath });
 export const targetFor = (config: PublicConfig): ExecutorTarget => ({
   endpointId: config.endpointId, configurationId: config.configurationId, model: config.model,

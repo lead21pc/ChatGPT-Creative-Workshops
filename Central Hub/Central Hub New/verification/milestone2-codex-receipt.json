@@ -1,0 +1,90 @@
+{
+  "cli": "Codex CLI 0.160.1",
+  "mode": "app-server --stdio",
+  "isolatedDummyOnly": true,
+  "probes": [
+    {
+      "mode": "normal",
+      "completed": true,
+      "status": "completed",
+      "stopReason": "turn_terminal",
+      "processExit": {
+        "code": null,
+        "signal": "SIGTERM"
+      },
+      "stderrPresent": true,
+      "requests": [
+        {
+          "path": "/v1/responses",
+          "toolNames": [],
+          "authorizationMatchesDummy": true
+        }
+      ],
+      "loadedInstructionSources": []
+    },
+    {
+      "mode": "redirect",
+      "completed": true,
+      "status": "completed",
+      "stopReason": "turn_terminal",
+      "processExit": {
+        "code": null,
+        "signal": "SIGTERM"
+      },
+      "stderrPresent": true,
+      "requests": [
+        {
+          "path": "/v1/responses",
+          "toolNames": [],
+          "authorizationMatchesDummy": true
+        },
+        {
+          "path": "/redirect-sink",
+          "toolNames": [],
+          "authorizationMatchesDummy": true
+        }
+      ],
+      "loadedInstructionSources": []
+    },
+    {
+      "mode": "cancel",
+      "completed": false,
+      "stopReason": "cancel_requested",
+      "processExit": {
+        "code": null,
+        "signal": "SIGTERM"
+      },
+      "stderrPresent": true,
+      "requests": [
+        {
+          "path": "/v1/responses",
+          "toolNames": [],
+          "authorizationMatchesDummy": true
+        }
+      ],
+      "loadedInstructionSources": []
+    },
+    {
+      "mode": "malformed",
+      "completed": false,
+      "status": "failed",
+      "stopReason": "model_error",
+      "processExit": {
+        "code": null,
+        "signal": "SIGTERM"
+      },
+      "stderrPresent": true,
+      "requests": [
+        {
+          "path": "/v1/responses",
+          "toolNames": [],
+          "authorizationMatchesDummy": true
+        }
+      ],
+      "loadedInstructionSources": []
+    }
+  ],
+  "followedRedirectWithCredential": true,
+  "verdict": "BLOCKED",
+  "reason": "Codex follows HTTP 307 to another path with Authorization; Hub requires no redirects."
+}

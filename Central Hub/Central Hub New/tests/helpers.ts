@@ -8,7 +8,7 @@ import type { HubEvent, ToolResult } from '../src/contract';
 
 export const config: PublicConfig = {
   endpointId: 'test', configurationId: 'test-config', apiKeyRef: 'dummy-ref', model: 'fixture-model',
-  keyAvailable: true, streaming: true, toolCalls: true, structuredOutput: false, continuation: true,
+  keyAvailable: true, credentialSource: 'environment', streaming: true, toolCalls: true, structuredOutput: false, continuation: true,
 };
 export const target = { model: config.model, endpointId: config.endpointId, configurationId: config.configurationId };
 export const actualReader = (path: string) => readFile(resolve(process.cwd(), '..', path), 'utf-8');

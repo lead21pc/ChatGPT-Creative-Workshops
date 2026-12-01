@@ -1,4 +1,4 @@
-# Central Hub New — baseline desktop local
+# Central Hub New — desktop local, Milestone 2
 
 Ứng dụng Tauri + React + TypeScript cho Slice A/B của Model Executor Contract v0.3. Đây là triển khai mới, chưa thay thế hoặc được promotion thành Central Hub hiện hành.
 
@@ -25,11 +25,27 @@ Các script dùng đường dẫn Node trực tiếp để tránh lỗi shim npm
 
 Nếu chưa có `config.local.json`, native dùng `config.example.json`. Muốn thay đổi endpoint/model, sao chép example thành `config.local.json`, chỉnh cấu hình rồi khởi động lại ứng dụng. Tệp local được Git bỏ qua. Cấu hình phải tiếp tục nằm trong thư mục dự án này.
 
-Example khai báo endpoint `openai-primary`, model ví dụ `gpt-6.2-astra`, khóa tham chiếu `openai-primary` và tên biến môi trường `OPENAI_API_KEY`. Native đọc giá trị biến môi trường của chính tiến trình ứng dụng. Không lưu giá trị khóa vào cấu hình, source, React state, trường nhập UI hoặc log. Nếu chưa có khóa, ứng dụng vẫn mở và đọc nguồn; nút gửi bị vô hiệu hóa với thông báo rõ ràng.
+Trong ứng dụng, mở **Khóa API**, nhập khóa vào ô mật khẩu rồi chọn **Dùng cho phiên này**. Native kiểm binding `apiKeyRef`/endpoint trước khi nhận; ô nhập được xóa ngay sau khi native nhận thành công. Khóa chỉ tồn tại trong bộ nhớ tiến trình ứng dụng, không được ứng dụng lưu xuống cấu hình, browser storage, URL, log hay receipt. Đóng ứng dụng sẽ quên khóa nhập tay. **Quên khóa phiên** chỉ xóa override này.
+
+Thứ tự lấy khóa: khóa phiên → biến môi trường được cấu hình → chưa có khóa. Nếu biến môi trường vẫn có khóa, quên khóa phiên sẽ trở về nguồn môi trường; không xóa biến đó. `secretEnv` phải là **tên biến môi trường** (ví dụ `OPENAI_API_KEY`), không phải giá trị khóa. Tên không hợp lệ không được dùng làm inline credential. Nếu chưa có khóa, ứng dụng vẫn đọc nguồn nhưng không gửi tác vụ. Cấu hình example được đọc lúc chạy, không nhúng nội dung vào executable lúc build.
 
 Các cờ capability là khai báo cho đúng tổ hợp endpoint/model/configuration. Chúng không xác nhận quyền truy cập tài khoản hoặc chứng minh mọi endpoint khác hỗ trợ cùng giao thức. Chỉ bật khả năng đã được xác lập cho target đó. Baseline dùng function tools và self-managed continuation; không dùng hosted tools, `previous_response_id`, conversation phía provider, ảnh hoặc tệp đính kèm.
 
-Native chỉ cho phép thao tác `responses` dưới base URL được cấu hình, kiểm binding của `endpointId`/`apiKeyRef` và origin, rồi mới lấy khóa. Mọi chuyển hướng đều bị từ chối trong baseline. HTTPS là bắt buộc, ngoại trừ địa chỉ loopback dùng cho kiểm tích hợp local. Raw API key không đi qua WebView.
+Native chỉ cho phép thao tác `responses` dưới base URL được cấu hình, kiểm binding của `endpointId`/`apiKeyRef` và origin, rồi mới lấy khóa. Mọi chuyển hướng đều bị từ chối, với cả khóa phiên và khóa môi trường. HTTPS là bắt buộc, ngoại trừ loopback dùng cho kiểm tích hợp local. Khóa do người dùng nhập có mặt tạm thời trong ô nhập/WebView và qua IPC khi gửi; sau khi nhận, việc giữ và dùng khóa thuộc native. Không tuyên bố khóa chưa từng ở WebView hay mọi bản sao trong bộ nhớ JavaScript đều được zeroize.
+
+## Trạng thái Codex CLI
+
+Đã kiểm **Codex CLI 0.160.1**, chế độ `app-server --stdio`, bằng endpoint giả lập local và khóa giả trong môi trường con cô lập. Có thể tắt các công cụ tự hành quan sát được (`tools: []`, không tải instruction source), nhận terminal hoàn tất, dừng tiến trình và phân biệt luồng lỗi. Tuy nhiên CLI **tự theo HTTP 307 sang đường dẫn khác và gửi lại Authorization**. Schema cấu hình của đúng phiên bản không có tùy chọn tắt HTTP redirect cho model provider. Hành vi này xung đột với binding hiện tại của Hub.
+
+Vì vậy CLI hiện là **BLOCKED**; tùy chọn CLI bị vô hiệu hóa trong UI. Chưa có `CliExecutor`, chưa có chuyển executor hoặc kiểm tiếp nối CLI/cross-executor. Không dựng executor giả hay thêm proxy/server local để che giới hạn này. API, Hub runtime và canonical history vẫn dùng đường hiện hành.
+
+Tái hiện bằng khóa giả, không dùng tài khoản/API thật:
+
+```powershell
+node scripts/probe-codex.mjs
+```
+
+Script tìm native binary của bản npm Windows chuẩn; nếu cài ở nơi khác, đặt `HUB_CODEX_PROBE_EXE` tới `codex.exe`. Nó kiểm đúng phiên bản, dùng `CODEX_HOME`/thư mục người dùng con trong `.local/milestone2`, không kế thừa credential/proxy từ môi trường người dùng, không dùng shell shim. Receipt nằm trong `.local/milestone2/codex-contract-receipt.json`. Kết quả `BLOCKED` xác nhận blocker đã tái hiện, không có nghĩa Hub đã hỗ trợ CLI. Xem kết quả chi tiết tại `verification/MILESTONE_2.md`.
 
 ## Nguồn và trách nhiệm
 
@@ -71,4 +87,4 @@ Xem `verification/RESULTS.md` để phân biệt kiểm unit, tích hợp local 
 
 `scripts/mock-endpoint.mjs` chỉ là fixture kiểm tích hợp. Nó không được app tự khởi động hoặc tự chọn. Khi chạy có chủ ý, script tạo `.local/fixture-config.json`; muốn kiểm desktop phải dùng cấu hình đó tạm thời, biến môi trường native `HUB_FIXTURE_KEY` có giá trị giả `local-fixture-nonsecret`, và hoàn nguyên cấu hình sau phép thử. Không đưa khóa thật vào fixture. Fixture ghi receipt cấu trúc tại `verification/desktop-fixture-receipt.json`, không lưu prompt, giá trị khóa hoặc nội dung reasoning.
 
-`verification/baseline.json` và `scripts/verify_scope.py` kiểm hash nguồn repository bên ngoài thư mục mới cùng mọi tệp Central Hub cũ đã có, kể cả tệp bị Git bỏ qua. Không stage, commit hoặc sửa lịch sử trong tác vụ này.
+`verification/baseline.json`, `verification/RESULTS.md` và receipt baseline giữ bằng chứng của lần triển khai trước. `scripts/verify_scope.py` vẫn so với HEAD lịch sử đó: sau commit baseline, `head_unchanged` sẽ là false dù nguồn ngoài phạm vi không đổi. Milestone 2 kiểm thêm hash tại thời điểm bắt đầu và ghi kết quả riêng; không diễn giải lỗi HEAD lịch sử thành thay đổi nguồn. Milestone 2 chỉ commit local, không push.

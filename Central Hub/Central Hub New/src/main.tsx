@@ -5,6 +5,7 @@ import { getPublicConfig, nativeTransport, readSource, targetFor, type PublicCon
 import { ResponsesApiExecutor } from './responses';
 import { SourceStore } from './sources';
 import './style.css';
+import { CredentialSettings } from './CredentialSettings';
 
 const statusLabel: Record<TaskState['status'], string> = {
   running: 'Đang xử lý', completed: 'Đã hoàn tất', cancelled: 'Đã hủy', failed: 'Bị chặn hoặc thất bại', incomplete: 'Chưa hoàn tất',
@@ -82,8 +83,11 @@ function App() {
         <div><strong>{config ? config.model : 'Đang khởi tạo'}</strong><small>{config ? `${config.endpointId} · Responses API · tiếp nối tự quản lý` : 'Đọc cấu hình native và nguồn Hub'}</small></div>
         <span>{config ? config.keyAvailable ? 'Có khóa ở native' : 'Chưa có khóa API' : 'Đang kiểm tra'}</span>
       </section>
+      <div className="executor-settings"><label htmlFor="executor">Chế độ mô hình</label><select id="executor" defaultValue="api" disabled={running}>
+        <option value="api">API · Responses</option><option value="cli" disabled>CLI · Codex 0.160.1 — bị chặn</option>
+      </select><p>Codex CLI chưa đáp ứng giới hạn đích gửi khóa của Hub nên chưa được bật.</p></div>
       {startupError && <div className="notice error" role="alert">{startupError}</div>}
-      {config && !config.keyAvailable && <div className="notice" role="status">Chưa có khóa API trong môi trường native. Xem README của ứng dụng để cấu hình và khởi động lại. Khóa không được nhập hoặc hiển thị tại đây.</div>}
+      {config && <CredentialSettings config={config} onConfig={setConfig} disabled={running} />}
       <section className="conversation" aria-live="polite" aria-label="Hội thoại">
         {!replies.length && <div className="welcome"><div className="welcome-symbol">↗</div><h2>Bắt đầu từ một câu hỏi.</h2><p>Nêu mục tiêu, dữ liệu bạn có và điều cần giữ nguyên. Hub sẽ đọc nguồn phù hợp với từng phần việc.</p><div className="examples"><button onClick={() => setPrompt('Phân tích cơ chế khiến một ứng dụng bị treo khi xử lý tác vụ dài. Nêu các giả thuyết và cách phân biệt.')}>Phân tích một cơ chế</button><button onClick={() => setPrompt('Phân tích cách dựng phim tạo cảm giác căng thẳng. Kiểm tra phiên bản và số dòng của nguồn chuyên môn bạn dùng qua công cụ local.')}>Kiểm tra nguồn chuyên môn</button></div></div>}
         {replies.map((reply, i) => <article className="exchange" key={i}>

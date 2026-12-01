@@ -119,11 +119,87 @@ where F: FnMut(StreamEvent) -> Result<(), NetworkError> {
     }
 }
 
+pub async fn stream_authenticated<F>(endpoint: &Endpoint, request: &NativeRequest, credentials: &crate::credentials::Credentials,
+    environment: impl Fn(&str) -> Option<String>, cancel: CancellationToken, emit: F) -> Result<(), NetworkError>
+where F: FnMut(StreamEvent) -> Result<(), NetworkError> {
+    endpoint.validate_request(request)?;
+    let secret = credentials.resolve(endpoint, &request.api_key_ref, environment)
+        .map_err(|_| NetworkError::new("AUTH_FAILED", "Không truy xuất được khóa cho binding này"))?
+        .ok_or_else(|| NetworkError::new("AUTH_FAILED", "Chưa có khóa API cho endpoint này"))?;
+    stream(endpoint, request, &secret, cancel, emit).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::{io::{Read, Write}, net::TcpListener, sync::{Arc, atomic::{AtomicUsize, Ordering}}, thread};
     use serde_json::json;
+
+    fn test_credentials(e: &Endpoint, session: bool) -> crate::credentials::Credentials {
+        let credentials = crate::credentials::Credentials::default();
+        if session { credentials.set(e, &e.api_key_ref, "dummy-bound-key".into()).unwrap(); }
+        credentials
+    }
+    #[tokio::test]
+    async fn session_and_environment_keys_reach_only_bound_native_http() {
+        for session in [false, true] {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let e = endpoint(&format!("http://{}/v1/", listener.local_addr().unwrap()));
+            let credentials = test_credentials(&e, session);
+            let server = thread::spawn(move || {
+                let (mut socket, _) = listener.accept().unwrap(); socket.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+                let mut buffer = [0; 8192]; let n = socket.read(&mut buffer).unwrap();
+                let headers = String::from_utf8_lossy(&buffer[..n]).to_lowercase();
+                assert!(headers.starts_with("post /v1/responses ")); assert!(headers.contains("authorization: bearer dummy-bound-key"));
+                let body = "data: {\"type\":\"response.completed\"}\n\n";
+                write!(socket, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body).unwrap();
+            });
+            let mut events = vec![];
+            stream_authenticated(&e, &request(), &credentials, |_| Some("dummy-bound-key".into()), CancellationToken::new(), |event| {
+                events.push(serde_json::to_string(&event).unwrap()); Ok(())
+            }).await.unwrap();
+            server.join().unwrap(); assert!(!events.join("").contains("dummy-bound-key"));
+        }
+    }
+    #[tokio::test]
+    async fn both_credential_sources_reject_wrong_origin_path_endpoint_and_key_before_dispatch() {
+        for session in [false, true] {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap(); listener.set_nonblocking(true).unwrap();
+            let e = endpoint(&format!("http://{}/v1/", listener.local_addr().unwrap()));
+            let credentials = test_credentials(&e, session);
+            for case in 0..4 {
+                let mut r = request(); let mut bound = e.clone();
+                match case { 0 => r.path = "https://other.invalid/responses".into(), 1 => r.endpoint_id = "other".into(),
+                    2 => r.api_key_ref = "other".into(), _ => bound.allowed_origins = vec!["https://other.invalid".into()] }
+                let error = stream_authenticated(&bound, &r, &credentials, |_| panic!("Binding must precede credential retrieval"), CancellationToken::new(), |_| Ok(())).await.unwrap_err();
+                assert_eq!(error.code, "DESTINATION_DENIED");
+            }
+            assert_eq!(listener.accept().unwrap_err().kind(), std::io::ErrorKind::WouldBlock);
+        }
+    }
+    #[tokio::test]
+    async fn both_credential_sources_refuse_same_origin_and_cross_origin_redirects() {
+        for session in [false, true] { for same_origin in [false, true] {
+            let sink = TcpListener::bind("127.0.0.1:0").unwrap(); sink.set_nonblocking(true).unwrap();
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let e = endpoint(&format!("http://{}/v1/", listener.local_addr().unwrap()));
+            let credentials = test_credentials(&e, session);
+            let location = if same_origin { "/redirect-sink".into() } else { format!("http://{}/steal", sink.local_addr().unwrap()) };
+            let server = thread::spawn(move || {
+                let (mut socket, _) = listener.accept().unwrap(); socket.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+                let mut buffer = [0; 8192]; let n = socket.read(&mut buffer).unwrap();
+                assert!(String::from_utf8_lossy(&buffer[..n]).to_lowercase().contains("authorization: bearer dummy-bound-key"));
+                write!(socket, "HTTP/1.1 307 Temporary Redirect\r\nLocation: {location}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
+                socket.flush().unwrap(); listener.set_nonblocking(true).unwrap();
+                listener
+            });
+            let error = stream_authenticated(&e, &request(), &credentials, |_| Some("dummy-bound-key".into()), CancellationToken::new(), |_| Ok(())).await.unwrap_err();
+            assert_eq!(error.code, "DESTINATION_DENIED");
+            let original = server.join().unwrap();
+            assert_eq!(sink.accept().unwrap_err().kind(), std::io::ErrorKind::WouldBlock);
+            assert_eq!(original.accept().unwrap_err().kind(), std::io::ErrorKind::WouldBlock);
+        } }
+    }
 
     fn endpoint(base: &str) -> Endpoint {
         Endpoint { id: "test".into(), configuration_id: "test".into(), base_url: base.into(), allowed_origins: vec![Url::parse(base).unwrap().origin().ascii_serialization()], api_key_ref: "test-key".into(), secret_env: "UNUSED_TEST_KEY".into(), model: "test-model".into(), streaming: true, tool_calls: true, structured_output: false, continuation: true }

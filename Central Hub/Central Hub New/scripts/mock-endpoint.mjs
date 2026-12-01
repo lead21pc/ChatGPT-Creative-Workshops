@@ -4,6 +4,7 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 const taskRoot = resolve(import.meta.dirname, '..');
+const receiptPath = resolve(taskRoot, process.argv[2] ?? 'verification/desktop-fixture-receipt.json');
 const entry = (id, name, args) => ({ id: `fixture-${id}`, type: 'function_call', status: 'completed', call_id: id, name, arguments: JSON.stringify(args) });
 let count = 0;
 const summaries = [];
@@ -44,7 +45,7 @@ const server = createServer(async (request, response) => {
         const content = JSON.parse(data.result.content);
         return content.moduleId ? [{ moduleId: content.moduleId, version: content.version, lineCount: content.lineCount, read: content.read }] : [];
       }), dummyCredentialObserved: request.headers.authorization === 'Bearer local-fixture-nonsecret' });
-    await writeFile(resolve(taskRoot, 'verification/desktop-fixture-receipt.json'), JSON.stringify({ evidence: 'SCRIPTED LOCAL ENDPOINT; NOT LIVE API', requests: summaries }, null, 2));
+    await writeFile(receiptPath, JSON.stringify({ evidence: 'SCRIPTED LOCAL ENDPOINT; NOT LIVE API', requests: summaries }, null, 2));
     response.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
     const event = value => response.write(`data: ${JSON.stringify(value)}\n\n`);
     if (output[0].type === 'message') for (const text of output[0].content[0].text.match(/.{1,18}/gs) ?? []) {
