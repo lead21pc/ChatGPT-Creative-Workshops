@@ -148,7 +148,7 @@ describe("AIS 8 ai-search bug fixes", () => {
 });
 
 describe("AIS Core Service modes (Local Pipeline, Local Tool Loop, CLI Native + 5h Fallback)", () => {
-  it("Local Pipeline honors bypassCache for /SEARCH and labels search_snippet_only honestly", async () => {
+  it("Local Pipeline honors bypassCache for /SEARCH and rejects search_snippet_only from supportedFindings", async () => {
     let cacheReadCalls = 0;
     const transport: AisTransport = {
       async hasBraveKey() {
@@ -198,6 +198,8 @@ describe("AIS Core Service modes (Local Pipeline, Local Tool Loop, CLI Native + 
 
     expect(cacheReadCalls).toBe(0); // bypassCache skipped cache reads completely
     expect(packet.sources[0].readLevel).toBe("search_snippet_only");
+    expect(packet.supportedFindings).toEqual([]); // SEARCH HIT / snippet NEVER supports factual findings
+    expect(packet.status).toBe("PARTIAL");
     expect(packet.decisiveGaps.some((g) => g.includes("search_snippet_only"))).toBe(true);
   });
 

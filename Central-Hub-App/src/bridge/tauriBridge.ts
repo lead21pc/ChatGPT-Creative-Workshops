@@ -66,6 +66,10 @@ export interface CodexTurnResult {
     cachedTokens?: number | null;
   } | null;
   webSearchQueries?: string[];
+  observedSearchQueries?: string[];
+  observedSearchUrls?: string[];
+  observedReadUrls?: string[];
+  /** @deprecated Legacy alias */
   observedUrls?: string[];
 }
 

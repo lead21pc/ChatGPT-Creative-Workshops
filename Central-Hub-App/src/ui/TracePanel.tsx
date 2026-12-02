@@ -18,10 +18,16 @@ function readLevelLabel(level: AisReadLevel): string {
   switch (level) {
     case "extracted_page":
       return "Đã đọc trang";
+    case "verified_cli_read":
+      return "Đã đọc (CLI)";
     case "search_snippet_only":
       return "Chỉ snippet";
+    case "cli_search_hit":
+      return "Hit tìm kiếm (chưa đọc)";
     case "fetch_failed":
       return "Lỗi tải";
+    case "model_self_reported":
+      return "Model tự nêu (chưa xác minh)";
     case "cli_observed":
       return "Nguồn CLI";
   }
@@ -147,11 +153,43 @@ export function TracePanel({ trace }: Props) {
               >
                 AIS: {trace.ais.status}
               </span>
+              {trace.ais.contract && (
+                <span className="chip">
+                  {trace.ais.contract.mode} / {trace.ais.contract.depth}
+                </span>
+              )}
+              {trace.ais.observedExecutor && (
+                <span className="chip">Observed: {trace.ais.observedExecutor}</span>
+              )}
               {trace.ais.reason}
+              {trace.ais.achievedCoverage && (
+                <div>
+                  <strong>Bao phủ đạt được:</strong> {trace.ais.achievedCoverage}
+                </div>
+              )}
               {trace.ais.queries.length > 0 && (
                 <div>
                   <strong>Truy vấn:</strong> {trace.ais.queries.join(" | ")}
                   {` (bypass_cache=${trace.ais.bypassCache ? "true" : "false"}, cache_hits=${trace.ais.cacheHits})`}
+                </div>
+              )}
+              {trace.ais.actionsPerformed && trace.ais.actionsPerformed.length > 0 && (
+                <div>
+                  <strong>Hành động quan sát được ({trace.ais.actionsPerformed.length}):</strong>
+                  {trace.ais.actionsPerformed.map((a, idx) => (
+                    <div key={`${a.action}-${idx}`}>
+                      <span className={`chip ${a.status === "EXECUTED" ? "" : "chip-warn"}`}>
+                        {a.action}: {a.status}
+                      </span>{" "}
+                      <code>{a.target}</code> — {a.evidenceBasis}
+                    </div>
+                  ))}
+                </div>
+              )}
+              {trace.ais.toolAccessLimits && trace.ais.toolAccessLimits.length > 0 && (
+                <div style={{ color: "#fde68a" }}>
+                  <strong>Giới hạn công cụ/truy cập:</strong>{" "}
+                  {trace.ais.toolAccessLimits.join(" | ")}
                 </div>
               )}
               {trace.ais.sources.length > 0 && (

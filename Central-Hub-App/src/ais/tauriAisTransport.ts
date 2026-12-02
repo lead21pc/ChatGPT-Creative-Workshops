@@ -25,6 +25,73 @@ function parseBraveJson(body: string): BraveSearchHit[] {
     }));
 }
 
+export interface ClaudeTraceAccumulator {
+  observedSearchQueries: string[];
+  observedSearchUrls: string[];
+  observedReadUrls: string[];
+}
+
+function pushUnique(arr: string[], val: string) {
+  const trimmed = val.trim();
+  if (trimmed && !arr.includes(trimmed)) {
+    arr.push(trimmed);
+  }
+}
+
+/**
+ * Strictly separate Claude CLI WebSearch (search query / discovery hits) from
+ * WebFetch (actual source read). Unclassified tool inputs never promote to observedReadUrls.
+ */
+export function collectClaudeStreamTraceEvent(
+  evt: Record<string, unknown>,
+  trace: ClaudeTraceAccumulator
+): void {
+  if (evt.type === "assistant" && evt.message && typeof evt.message === "object") {
+    const msg = evt.message as Record<string, unknown>;
+    if (Array.isArray(msg.content)) {
+      for (const b of msg.content) {
+        if (!b || typeof b !== "object") continue;
+        const block = b as Record<string, unknown>;
+        if (block.type !== "tool_use" || !block.input || typeof block.input !== "object") continue;
+        const name = typeof block.name === "string" ? block.name.trim() : "";
+        const inp = block.input as Record<string, unknown>;
+
+        if (name === "WebSearch" || (!name && typeof inp.query === "string")) {
+          if (typeof inp.query === "string") {
+            pushUnique(trace.observedSearchQueries, inp.query);
+          }
+        } else if (name === "WebFetch") {
+          if (typeof inp.url === "string" && inp.url.startsWith("http")) {
+            pushUnique(trace.observedReadUrls, inp.url);
+          }
+        } else if (typeof inp.url === "string" && inp.url.startsWith("http")) {
+          // Unknown tool with URL: record only as discovery URL, never promote to read
+          pushUnique(trace.observedSearchUrls, inp.url);
+        }
+      }
+    }
+  }
+
+  // Extract discovered search result URLs from tool_result payloads if present (discovery only)
+  if (evt.type === "user" && evt.message && typeof evt.message === "object") {
+    const msg = evt.message as Record<string, unknown>;
+    if (Array.isArray(msg.content)) {
+      for (const b of msg.content) {
+        if (!b || typeof b !== "object") continue;
+        const block = b as Record<string, unknown>;
+        if (block.type === "tool_result" && typeof block.content === "string") {
+          const urls = block.content.match(/https?:\/\/[^\s"'<>)\]]+/g) ?? [];
+          for (const u of urls) {
+            if (!trace.observedReadUrls.includes(u)) {
+              pushUnique(trace.observedSearchUrls, u);
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
 export function createTauriAisTransport(): AisTransport {
   return {
     async hasBraveKey(secretRef: string): Promise<boolean> {
@@ -87,8 +154,11 @@ export function createTauriAisTransport(): AisTransport {
       let structuredText = "";
       let errorFromResult = "";
       let usage: TokenUsage | undefined;
-      const observedQueries: string[] = [];
-      const observedUrls: string[] = [];
+      const trace: ClaudeTraceAccumulator = {
+        observedSearchQueries: [],
+        observedSearchUrls: [],
+        observedReadUrls: [],
+      };
 
       const proc = await cliRunProcess(
         {
@@ -108,26 +178,7 @@ export function createTauriAisTransport(): AisTransport {
             return;
           }
 
-          // Observe WebSearch / WebFetch tool uses emitted in assistant messages
-          if (evt.type === "assistant" && evt.message && typeof evt.message === "object") {
-            const msg = evt.message as Record<string, unknown>;
-            if (Array.isArray(msg.content)) {
-              for (const b of msg.content) {
-                if (b && typeof b === "object") {
-                  const block = b as Record<string, unknown>;
-                  if (block.type === "tool_use" && block.input && typeof block.input === "object") {
-                    const inp = block.input as Record<string, unknown>;
-                    if (typeof inp.query === "string" && inp.query.trim()) {
-                      observedQueries.push(inp.query.trim());
-                    }
-                    if (typeof inp.url === "string" && inp.url.startsWith("http")) {
-                      observedUrls.push(inp.url.trim());
-                    }
-                  }
-                }
-              }
-            }
-          }
+          collectClaudeStreamTraceEvent(evt, trace);
 
           if (evt.type === "result") {
             if (evt.is_error === true && typeof evt.result === "string") {
@@ -175,7 +226,13 @@ export function createTauriAisTransport(): AisTransport {
       if (!text) {
         throw new Error("Claude CLI AIS không trả về EvidencePacket.");
       }
-      return { text, usage, observedQueries, observedUrls };
+      return {
+        text,
+        usage,
+        observedSearchQueries: trace.observedSearchQueries,
+        observedSearchUrls: trace.observedSearchUrls,
+        observedReadUrls: trace.observedReadUrls,
+      };
     },
   };
 }

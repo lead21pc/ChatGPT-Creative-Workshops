@@ -3,11 +3,71 @@ import type { AisCacheReadResult, CodexTurnResult, SafeFetchResult } from "../br
 
 export type AisMode = "cli_native" | "local_pipeline" | "local_tool_loop";
 export type LocalAisMode = "local_pipeline" | "local_tool_loop";
+
+export type AisResearchMode = "VERIFY" | "RESEARCH" | "EXPLORE";
+export type AisResearchDepth = "NORMAL" | "THOROUGH" | "EXTENSIVE";
+
+/**
+ * Per-action AIS 2.0 execution status (distinct from generic M1 ExecutionState).
+ */
+export type AisActionStatus = "EXECUTED" | "NOT_EXECUTED" | "UNKNOWN" | "CONFLICTED";
+export type AisActionType = "SEARCH" | "READ" | "EXTRACT" | "CACHE_READ";
+
 export type AisReadLevel =
   | "extracted_page"
+  | "verified_cli_read"
   | "search_snippet_only"
+  | "cli_search_hit"
   | "fetch_failed"
+  | "model_self_reported"
   | "cli_observed";
+
+export interface AisSearchContract {
+  delegatedOperation: string;
+  delegatedStage: string;
+  evidencePurpose: string;
+  mode: AisResearchMode;
+  depth: AisResearchDepth;
+  question: {
+    target: string;
+    timeVersion: string;
+    conditions: string[];
+    inclusions: string[];
+    exclusions: string[];
+  };
+  known: {
+    roles: string[];
+    facts: string[];
+    definitions: string[];
+    assumptions: string[];
+    suppliedSources: string[];
+  };
+  decisiveUnknowns: string[];
+  sourceAuthority: {
+    requiredType: string;
+    evidentiaryScope: string;
+  };
+  updateScope: {
+    allowed: string[];
+    protected: string[];
+  };
+  stopCondition: string;
+  researchStrategy: {
+    qualityTarget: string;
+    coverageExpectations: string;
+  };
+  freshExecutionRequired: boolean;
+  explicitReuseAllowed: boolean;
+  requestedSpans: string[];
+}
+
+export interface AisActionRecord {
+  action: AisActionType;
+  target: string;
+  executor: string;
+  status: AisActionStatus;
+  evidenceBasis: string;
+}
 
 export interface AisSettings {
   preferredMode: AisMode;
@@ -44,10 +104,27 @@ export interface EvidenceSource {
   error?: string;
 }
 
+/**
+ * Partial valid evidence retained across executor downgrade (TOOL DOWNGRADE != RESEARCH RESET).
+ */
+export interface PartialAisEvidence {
+  queries: string[];
+  sources: EvidenceSource[];
+  supportedFindings: string[];
+  conflicts: string[];
+  decisiveGaps: string[];
+  materialInferences: string[];
+  actionsPerformed: AisActionRecord[];
+  toolAccessLimits: string[];
+  usage?: TokenUsage;
+}
+
 export interface EvidencePacket {
   status: "NOT_NEEDED" | "EXECUTED" | "PARTIAL" | "NOT_EXECUTED";
   executor: string;
+  observedExecutor?: string;
   reason: string;
+  contract?: AisSearchContract;
   requestedSpans: string[];
   semanticScope: string;
   queries: string[];
@@ -55,9 +132,28 @@ export interface EvidencePacket {
   bypassCache: boolean;
   supportedFindings: string[];
   sources: EvidenceSource[];
+  actualReads?: EvidenceSource[];
+  applicability?: string;
+  materialInferences?: string[];
   conflicts: string[];
   decisiveGaps: string[];
+  qualityTarget?: string;
+  achievedCoverage?: string;
+  toolAccessLimits?: string[];
+  actionsPerformed?: AisActionRecord[];
   usage?: TokenUsage;
+}
+
+export interface ClaudeSearchTurnResult {
+  text: string;
+  usage?: TokenUsage;
+  observedSearchQueries: string[];
+  observedSearchUrls: string[];
+  observedReadUrls: string[];
+  /** @deprecated Legacy alias kept only for test/caller migration; never implies source read. */
+  observedQueries?: string[];
+  /** @deprecated Legacy alias kept only for test/caller migration; never implies source read. */
+  observedUrls?: string[];
 }
 
 export interface AisTransport {
@@ -77,10 +173,5 @@ export interface AisTransport {
     instructions: string;
     userText: string;
     jsonSchema?: Record<string, unknown>;
-  }): Promise<{
-    text: string;
-    usage?: TokenUsage;
-    observedQueries: string[];
-    observedUrls: string[];
-  }>;
+  }): Promise<ClaudeSearchTurnResult>;
 }

@@ -17,17 +17,30 @@ export function sanitizeUntrustedContent(content: string, nonce: string): string
     .replace(/SOURCE\s+\d+\s+(?:BEGIN|END)/gi, "[redacted-source-marker]");
 }
 
+/**
+ * Strict AIS 2.0 claim-support eligibility boundary:
+ * SEARCH HIT != SOURCE READ.
+ * Only actually read readable sources (extracted_page or host-verified CLI read)
+ * qualify as candidate support for factual findings.
+ * search_snippet_only, cli_search_hit, fetch_failed, model_self_reported, and legacy cli_observed
+ * NEVER qualify for claim support.
+ */
+export function isClaimSupportEligible(source: EvidenceSource): boolean {
+  return source.readLevel === "extracted_page" || source.readLevel === "verified_cli_read";
+}
+
 export function wrapUntrustedSource(source: EvidenceSource, nonce: string): string {
   const safeContent = sanitizeUntrustedContent(source.content || source.snippet || "", nonce);
   const beginTag = `<<<AIS_SRC_${nonce}_S${source.index}_BEGIN>>>`;
   const endTag = `<<<AIS_SRC_${nonce}_S${source.index}_END>>>`;
+  const eligible = isClaimSupportEligible(source);
   return [
     beginTag,
     `Source ID: S${source.index}`,
     `Read level: ${source.readLevel} (${
-      source.readLevel === "extracted_page"
-        ? "FULL_PAGE_READ"
-        : "SNIPPET_ONLY_NOT_FULL_SOURCE_READ"
+      eligible
+        ? "ACTUAL_SOURCE_READ_ELIGIBLE_CANDIDATE"
+        : "DISCOVERY_OR_SNIPPET_ONLY_NOT_ELIGIBLE_FOR_CLAIM_SUPPORT"
     })`,
     `Title: ${sanitizeUntrustedContent(source.title, nonce)}`,
     `URL: ${source.url}`,
@@ -61,25 +74,49 @@ export function extractCitedSourceIds(text: string): number[] {
   return ids;
 }
 
+export interface ClaimSupportCheck {
+  claim: string;
+  sourceIds: number[];
+  supportedByEvidence: boolean;
+}
+
 export interface ExtractedEvidencePayload {
   supportedFindings: string[];
+  materialInferences?: string[];
+  applicability?: string;
   conflicts: string[];
   decisiveGaps: string[];
   followUpQuery?: string;
+  sufficient?: boolean;
+  claimChecks?: ClaimSupportCheck[];
 }
 
 /**
  * Validates model-extracted evidence against strict AIS 2.0 rules:
  * - Every factual finding MUST cite at least one valid [Sn] present in sources.
- * - Unknown source IDs (e.g. [S99]) are rejected.
+ * - Every cited source MUST be claim-support eligible (actual read: extracted_page or verified_cli_read).
+ *   search_snippet_only, cli_search_hit, fetch_failed, model_self_reported are strictly REJECTED.
+ * - For extracted_page sources with attached text, empty content is rejected.
+ * - If claimChecks explicitly marks a finding as supportedByEvidence=false, it is rejected.
  * - Empty supportedFindings is VALID when decisiveGaps explains why sources were insufficient.
  */
 export function validateEvidenceExtraction(
   payload: ExtractedEvidencePayload,
   sources: EvidenceSource[]
 ): { ok: true; usedSourceIds: number[] } | { ok: false; error: string } {
-  const validIds = new Set(sources.map((s) => s.index));
+  const sourceById = new Map(sources.map((s) => [s.index, s]));
   const usedOrder: number[] = [];
+
+  if (payload.claimChecks) {
+    for (const check of payload.claimChecks) {
+      if (!check.supportedByEvidence) {
+        return {
+          ok: false,
+          error: `Nguồn đã đọc không đủ bằng chứng hỗ trợ khẳng định: "${check.claim.slice(0, 90)}"`,
+        };
+      }
+    }
+  }
 
   if (payload.supportedFindings.length === 0) {
     if (payload.decisiveGaps.length === 0) {
@@ -100,10 +137,23 @@ export function validateEvidenceExtraction(
       };
     }
     for (const id of cited) {
-      if (!validIds.has(id)) {
+      const src = sourceById.get(id);
+      if (!src) {
         return {
           ok: false,
           error: `Phát hiện trích dẫn nguồn không tồn tại: [S${id}].`,
+        };
+      }
+      if (!isClaimSupportEligible(src)) {
+        return {
+          ok: false,
+          error: `Nguồn [S${id}] ở mức '${src.readLevel}' (không phải actual source read), không đủ tư cách hỗ trợ supportedFindings.`,
+        };
+      }
+      if (src.readLevel === "extracted_page" && src.content !== undefined && !src.content.trim()) {
+        return {
+          ok: false,
+          error: `Nguồn [S${id}] không có nội dung đã đọc để hỗ trợ khẳng định.`,
         };
       }
       if (!usedOrder.includes(id)) {

@@ -7,17 +7,21 @@ import {
   type TokenUsage,
 } from "../adapters/types";
 import {
+  AisPartialFailureError,
   formatEvidenceForHub,
   runCliNativeAis,
   runLocalPipelineAis,
   runLocalToolLoopAis,
 } from "../ais/aisEngine";
+import { buildAisSearchContract, createMinimalAisContract } from "../ais/contract";
 import type {
+  AisSearchContract,
   AisSettings,
   AisTransport,
   EvidencePacket,
   FallbackRecord,
   FallbackSettings,
+  PartialAisEvidence,
 } from "../ais/types";
 import { parseUserDirectives } from "./directiveParser";
 import {
@@ -126,23 +130,43 @@ function makeNotNeededPacket(): EvidencePacket {
 
 function makeNotExecutedPacket(params: {
   reason: string;
+  contract?: AisSearchContract;
   requestedSpans: string[];
   semanticScope: string;
   bypassCache: boolean;
+  priorEvidence?: PartialAisEvidence;
 }): EvidencePacket {
   return {
     status: "NOT_EXECUTED",
     executor: "none",
+    observedExecutor: "UNKNOWN",
     reason: params.reason,
+    ...(params.contract ? { contract: params.contract } : {}),
     requestedSpans: params.requestedSpans,
     semanticScope: params.semanticScope,
-    queries: [],
+    queries: [...(params.priorEvidence?.queries ?? [])],
     cacheHits: 0,
     bypassCache: params.bypassCache,
-    supportedFindings: [],
-    sources: [],
-    conflicts: [],
-    decisiveGaps: [params.reason],
+    supportedFindings: [...(params.priorEvidence?.supportedFindings ?? [])],
+    sources: [...(params.priorEvidence?.sources ?? [])],
+    actualReads: [],
+    materialInferences: [...(params.priorEvidence?.materialInferences ?? [])],
+    conflicts: [...(params.priorEvidence?.conflicts ?? [])],
+    decisiveGaps: [...(params.priorEvidence?.decisiveGaps ?? []), params.reason],
+    qualityTarget: params.contract?.researchStrategy.qualityTarget,
+    achievedCoverage: "Chưa thực thi công cụ tìm kiếm/đọc ngoài.",
+    toolAccessLimits: [...(params.priorEvidence?.toolAccessLimits ?? []), params.reason],
+    actionsPerformed: [
+      ...(params.priorEvidence?.actionsPerformed ?? []),
+      {
+        action: "SEARCH",
+        target: params.contract?.question.target ?? params.semanticScope,
+        executor: "none",
+        status: "NOT_EXECUTED",
+        evidenceBasis: params.reason,
+      },
+    ],
+    usage: params.priorEvidence?.usage,
   };
 }
 
@@ -217,10 +241,7 @@ function buildFinalInstructions(params: {
 async function executeAisCoreService(params: {
   aisContent: string | null;
   aisError?: string;
-  question: string;
-  requestedSpans: string[];
-  semanticScope: string;
-  bypassCache: boolean;
+  contract: AisSearchContract;
   aisSettings: AisSettings;
   fallbackSettings: FallbackSettings;
   aisCliProfile: ProviderProfile | null;
@@ -230,46 +251,52 @@ async function executeAisCoreService(params: {
   fallbacks: FallbackRecord[];
   onPhase?: (phase: TurnPhase, detail: string) => void;
 }): Promise<EvidencePacket> {
+  const { contract } = params;
+  const bypassCache = contract.freshExecutionRequired && !contract.explicitReuseAllowed;
+
   if (!params.transport) {
     return makeNotExecutedPacket({
       reason: "Chưa kết nối tầng thực thi AIS trên môi trường chạy hiện tại.",
-      requestedSpans: params.requestedSpans,
-      semanticScope: params.semanticScope,
-      bypassCache: params.bypassCache,
+      contract,
+      requestedSpans: contract.requestedSpans,
+      semanticScope: contract.evidencePurpose,
+      bypassCache,
     });
   }
 
   if (!params.aisContent) {
     return makeNotExecutedPacket({
       reason: `Không đọc được hợp đồng AIS (${params.aisError ?? "thiếu tệp hoặc sai binding"}).`,
-      requestedSpans: params.requestedSpans,
-      semanticScope: params.semanticScope,
-      bypassCache: params.bypassCache,
+      contract,
+      requestedSpans: contract.requestedSpans,
+      semanticScope: contract.evidencePurpose,
+      bypassCache,
     });
   }
 
   const runLocalMode = async (
     localMode: "local_pipeline" | "local_tool_loop",
-    modelAdapter: ModelAdapter
+    modelAdapter: ModelAdapter,
+    priorEvidence?: PartialAisEvidence
   ): Promise<EvidencePacket> => {
     const hasKey = await params.transport!.hasBraveKey(params.aisSettings.braveSecretRef);
     if (!hasKey) {
       return makeNotExecutedPacket({
         reason:
           "Chưa cấu hình Brave Search API key trong Cài đặt (không thể chạy Local AIS Engine).",
-        requestedSpans: params.requestedSpans,
-        semanticScope: params.semanticScope,
-        bypassCache: params.bypassCache,
+        contract,
+        requestedSpans: contract.requestedSpans,
+        semanticScope: contract.evidencePurpose,
+        bypassCache,
+        priorEvidence,
       });
     }
 
     if (localMode === "local_tool_loop") {
       return runLocalToolLoopAis({
         aisPipelineContract: params.aisContent!,
-        question: params.question,
-        requestedSpans: params.requestedSpans,
-        semanticScope: params.semanticScope,
-        bypassCache: params.bypassCache,
+        contract,
+        priorEvidence,
         braveSecretRef: params.aisSettings.braveSecretRef,
         modelAdapter,
         transport: params.transport!,
@@ -278,10 +305,8 @@ async function executeAisCoreService(params: {
     }
 
     return runLocalPipelineAis({
-      question: params.question,
-      requestedSpans: params.requestedSpans,
-      semanticScope: params.semanticScope,
-      bypassCache: params.bypassCache,
+      contract,
+      priorEvidence,
       braveSecretRef: params.aisSettings.braveSecretRef,
       modelAdapter,
       transport: params.transport!,
@@ -292,23 +317,26 @@ async function executeAisCoreService(params: {
   if (params.aisSettings.preferredMode === "cli_native") {
     const cli = params.aisCliProfile;
     const cliCaps = cli ? getExecutorCapabilities(cli) : null;
-    if (cli && cliCaps?.supportsNativeWebSearch && (cli.kind === "cli-codex" || cli.kind === "cli-claude")) {
+    if (
+      cli &&
+      cliCaps?.supportsNativeWebSearch &&
+      (cli.kind === "cli-codex" || cli.kind === "cli-claude")
+    ) {
       try {
         return await runCliNativeAis({
           cliKind: cli.kind,
           cliModel: cli.model,
           cliProfileName: cli.name,
           aisPipelineContract: params.aisContent,
-          question: params.question,
-          requestedSpans: params.requestedSpans,
-          semanticScope: params.semanticScope,
-          bypassCache: params.bypassCache,
+          contract,
           transport: params.transport,
           onStatus: (msg) => params.onPhase?.("ais_running", msg),
         });
       } catch (err) {
         if (params.fallbackSettings.enabled && isQuotaOrRateLimitError(err)) {
           const reason = err instanceof Error ? err.message : String(err);
+          const priorEvidence =
+            err instanceof AisPartialFailureError ? err.partialEvidence : undefined;
           const localAdapter = params.fallbackApiAdapter ?? params.localModelAdapter;
           const hasBrave = await params.transport.hasBraveKey(params.aisSettings.braveSecretRef);
 
@@ -324,14 +352,17 @@ async function executeAisCoreService(params: {
               "ais_running",
               `AIS Fallback: ${rec.fromProfile} → ${rec.toProfile}…`
             );
-            return runLocalMode(params.aisSettings.fallbackLocalMode, localAdapter);
+            // Preserve the EXACT SAME AisSearchContract and any completed valid partialEvidence
+            return runLocalMode(params.aisSettings.fallbackLocalMode, localAdapter, priorEvidence);
           }
 
           return makeNotExecutedPacket({
             reason: `CLI ${cli.name} đã hết hạn mức tìm kiếm và chưa có Brave Search API key dự phòng.`,
-            requestedSpans: params.requestedSpans,
-            semanticScope: params.semanticScope,
-            bypassCache: params.bypassCache,
+            contract,
+            requestedSpans: contract.requestedSpans,
+            semanticScope: contract.evidencePurpose,
+            bypassCache,
+            priorEvidence,
           });
         }
         throw err;
@@ -353,9 +384,10 @@ async function executeAisCoreService(params: {
     return makeNotExecutedPacket({
       reason:
         "AIS đang chọn chế độ CLI Native nhưng chưa có profile Codex/Claude CLI và chưa nhập Brave Search API key dự phòng.",
-      requestedSpans: params.requestedSpans,
-      semanticScope: params.semanticScope,
-      bypassCache: params.bypassCache,
+      contract,
+      requestedSpans: contract.requestedSpans,
+      semanticScope: contract.evidencePurpose,
+      bypassCache,
     });
   }
 
@@ -738,14 +770,35 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
       addReadEvidence(aisContractRes.evidence);
     }
 
+    // Build ONE shared AisSearchContract BEFORE choosing any AIS executor
+    let searchContract: AisSearchContract;
+    let contractUsage: TokenUsage | undefined;
+    if (input.aisTransport && aisContractRes.ok) {
+      input.onPhase?.("ais_running", "AIS 2.0: đang khóa hợp đồng tìm kiếm (search_contract)…");
+      const built = await buildAisSearchContract({
+        classifierAdapter: usedRouterAdapter,
+        userText: input.userText,
+        delegatedQuestion: question,
+        requestedSpans,
+        semanticScope,
+        portionScopes: activeAisPortions.map((p) => p.scope),
+      });
+      searchContract = built.contract;
+      contractUsage = built.usage;
+    } else {
+      searchContract = createMinimalAisContract({
+        target: question,
+        requestedSpans,
+        semanticScope,
+        freshExecutionRequired: hasExplicitSearch,
+      });
+    }
+
     try {
       aisPacket = await executeAisCoreService({
         aisContent: aisContractRes.ok ? aisContractRes.content : null,
         aisError: aisContractRes.ok ? undefined : aisContractRes.error,
-        question,
-        requestedSpans,
-        semanticScope,
-        bypassCache: hasExplicitSearch,
+        contract: searchContract,
         aisSettings,
         fallbackSettings,
         aisCliProfile: input.aisCliProfile ?? null,
@@ -755,13 +808,19 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
         fallbacks,
         onPhase: input.onPhase,
       });
+      if (contractUsage) {
+        aisPacket = {
+          ...aisPacket,
+          usage: combineUsages(contractUsage, aisPacket.usage),
+        };
+      }
       aisStep.state =
         aisPacket.status === "NOT_EXECUTED"
           ? "not_executed"
           : aisPacket.status === "EXECUTED" || aisPacket.status === "PARTIAL"
           ? "executed_success"
           : "not_executed";
-      aisStep.detail = `${aisPacket.executor} (${aisPacket.status})`;
+      aisStep.detail = `${aisPacket.executor} (${aisPacket.status} · ${searchContract.mode}/${searchContract.depth})`;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       const errState = classifyExecutionError(err);
@@ -770,9 +829,10 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
       warnings.push(`AIS gặp lỗi thực thi (${errState}): ${msg}`);
       aisPacket = makeNotExecutedPacket({
         reason: `Lỗi khi thực thi AIS (${errState}): ${msg}`,
+        contract: searchContract,
         requestedSpans,
         semanticScope,
-        bypassCache: hasExplicitSearch,
+        bypassCache: searchContract.freshExecutionRequired && !searchContract.explicitReuseAllowed,
       });
     }
   }
