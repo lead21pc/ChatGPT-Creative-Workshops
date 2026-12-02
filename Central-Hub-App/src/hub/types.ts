@@ -207,6 +207,8 @@ export interface ChatMessage {
   createdAt: string;
   trace?: TurnTrace;
   error?: string;
+  retryText?: string;
+  executionState?: ExecutionState;
 }
 
 export interface ChatSession {

@@ -1,7 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
-import { PanelLeftOpen, RefreshCw, Send, Settings } from "lucide-react";
+import {
+  AlertTriangle,
+  Check,
+  Copy,
+  CornerUpLeft,
+  PanelLeftOpen,
+  RefreshCw,
+  RotateCcw,
+  Send,
+  Settings,
+  X,
+} from "lucide-react";
 import { createModelAdapter, isCliProfileKind, providerKindBadge } from "./adapters/factory";
 import { classifyExecutionError, type ModelMessage } from "./adapters/types";
 import { createTauriAisTransport } from "./ais/tauriAisTransport";
@@ -14,6 +23,7 @@ import {
   httpStreamRequest,
   loadSessionsEnvelope,
   loadSettingsEnvelope,
+  openExternalUrl,
   pickExportFile,
   pickImportJsonFile,
   readHubFile,
@@ -22,6 +32,24 @@ import {
   saveSettings,
   writeExportFile,
 } from "./bridge/tauriBridge";
+import {
+  applyTurnFailureToSessions,
+  applyTurnSuccessToSessions,
+  clearSessionDraft,
+  COMPOSER_MAX_HEIGHT_PX,
+  COMPOSER_MIN_HEIGHT_PX,
+  computeAutoGrowHeight,
+  copyTextToClipboard,
+  dismissErrorMessageFromSession,
+  getSessionDraft,
+  isViewportNearBottom,
+  resolveRetryPromptForError,
+  setSessionDraft,
+  shouldAutoFocusComposer,
+  shouldSendOnComposerKeyDown,
+  validateExternalUrl,
+  type PendingUserMessage,
+} from "./hub/chatInteraction";
 import { loadHubSnapshot } from "./hub/loader";
 import {
   DEFAULT_AIS_SETTINGS,
@@ -29,7 +57,6 @@ import {
   runCentralHubTurn,
 } from "./hub/orchestrator";
 import {
-  computeSessionTitleOnFirstMessage,
   createNewSession,
   DEFAULT_APP_SETTINGS,
   deleteSessionFromList,
@@ -43,6 +70,7 @@ import {
   sortSessionsByUpdatedAtDesc,
 } from "./hub/persistence";
 import type { AppSettings, ChatMessage, ChatSession, HubSnapshot, TurnPhase } from "./hub/types";
+import { MarkdownContent } from "./ui/MarkdownContent";
 import { PersistenceBanner, type IoStatusNotice } from "./ui/PersistenceBanner";
 import { SessionSidebar } from "./ui/SessionSidebar";
 import { SettingsModal } from "./ui/SettingsModal";
@@ -62,15 +90,20 @@ export function App() {
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string>("");
+  const [initialLoaded, setInitialLoaded] = useState(false);
   const [hubSnapshot, setHubSnapshot] = useState<HubSnapshot | null>(null);
   const [hubError, setHubError] = useState<string | null>(null);
   const [loadingHub, setLoadingHub] = useState(false);
 
-  const [input, setInput] = useState("");
+  const [draftsBySession, setDraftsBySession] = useState<Record<string, string>>({});
+  const [pendingUserMessage, setPendingUserMessage] = useState<PendingUserMessage | null>(null);
   const [busy, setBusy] = useState(false);
   const [phaseText, setPhaseText] = useState("");
   const [streamingText, setStreamingText] = useState("");
   const [showSettings, setShowSettings] = useState(false);
+
+  const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
+  const [linkOpenError, setLinkOpenError] = useState<string | null>(null);
 
   const [sidebarFilter, setSidebarFilter] = useState("");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -84,9 +117,16 @@ export function App() {
   const [recoveryNotices, setRecoveryNotices] = useState<string[]>([]);
   const [ioStatus, setIoStatus] = useState<IoStatusNotice | null>(null);
 
-  const bottomRef = useRef<HTMLDivElement | null>(null);
+  const messagesContainerRef = useRef<HTMLElement | null>(null);
+  const composerRef = useRef<HTMLTextAreaElement | null>(null);
+  const autoFollowRef = useRef<boolean>(true);
+  const isComposingRef = useRef<boolean>(false);
+  const prevBusyRef = useRef<boolean>(false);
+  const copyTimerRef = useRef<number | null>(null);
+
   const sessionsRef = useRef<ChatSession[]>([]);
   const settingsRef = useRef<AppSettings>(DEFAULT_APP_SETTINGS);
+  const draftsRef = useRef<Record<string, string>>({});
   const saveTrackerRef = useRef<PersistenceSaveTracker>(
     new PersistenceSaveTracker([], DEFAULT_APP_SETTINGS)
   );
@@ -101,6 +141,37 @@ export function App() {
     () => filterSessionsByTitle(sessions, sidebarFilter),
     [sessions, sidebarFilter]
   );
+
+  const currentDraft = getSessionDraft(draftsBySession, activeSessionId);
+
+  const updateDrafts = (updater: (prev: Record<string, string>) => Record<string, string>) => {
+    const next = updater(draftsRef.current);
+    draftsRef.current = next;
+    setDraftsBySession(next);
+  };
+
+  const focusComposerIfSafe = (forceExplicit = false) => {
+    if (!composerRef.current) return;
+    if (!forceExplicit) {
+      const hasSel =
+        typeof window !== "undefined" && Boolean(window.getSelection()?.toString().trim());
+      const activeTag =
+        typeof document !== "undefined" ? document.activeElement?.tagName ?? null : null;
+      if (
+        !shouldAutoFocusComposer({
+          showSettings,
+          busy,
+          renamingSessionId,
+          deleteConfirmId,
+          activeTagName: activeTag,
+          hasTextSelection: hasSel,
+        })
+      ) {
+        return;
+      }
+    }
+    composerRef.current.focus();
+  };
 
   const commitSessionsState = async (nextSorted: ChatSession[]) => {
     sessionsRef.current = nextSorted;
@@ -136,6 +207,14 @@ export function App() {
   };
 
   useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     let active = true;
     (async () => {
       const loaded = await loadInitialAppState({
@@ -158,6 +237,7 @@ export function App() {
       setActiveSessionId(loaded.activeSessionId);
       setRecoveryNotices(loaded.recoveryNotices);
       setSaveError(saveTrackerRef.current.state.errorMessage);
+      setInitialLoaded(true);
 
       if (loaded.settings.hubDir) {
         await refreshHub(loaded.settings.hubDir);
@@ -170,9 +250,59 @@ export function App() {
     };
   }, []);
 
+  // Smart auto-scroll: reset follow when switching sessions
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [activeSession?.messages.length, streamingText, phaseText]);
+    autoFollowRef.current = true;
+    const el = messagesContainerRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [activeSessionId]);
+
+  // Smart auto-scroll: follow streaming / new messages ONLY when user is near bottom
+  useEffect(() => {
+    const el = messagesContainerRef.current;
+    if (!el || !autoFollowRef.current) return;
+    el.scrollTop = el.scrollHeight;
+  }, [activeSession?.messages.length, pendingUserMessage, streamingText, phaseText]);
+
+  // Composer auto-grow bounded between min and max height
+  useEffect(() => {
+    const el = composerRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    const { heightPx, overflowY } = computeAutoGrowHeight(
+      el.scrollHeight,
+      COMPOSER_MIN_HEIGHT_PX,
+      COMPOSER_MAX_HEIGHT_PX
+    );
+    el.style.height = `${heightPx}px`;
+    el.style.overflowY = overflowY;
+  }, [currentDraft, activeSessionId]);
+
+  // Scoped auto-focus on initial load complete & session switch/create
+  useEffect(() => {
+    if (!initialLoaded || !activeSessionId) return;
+    focusComposerIfSafe(false);
+  }, [initialLoaded, activeSessionId]);
+
+  // Scoped auto-focus when a turn finishes (busy true -> false)
+  useEffect(() => {
+    if (prevBusyRef.current && !busy) {
+      focusComposerIfSafe(false);
+    }
+    prevBusyRef.current = busy;
+  }, [busy]);
+
+  const handleMessagesScroll = () => {
+    const el = messagesContainerRef.current;
+    if (!el) return;
+    autoFollowRef.current = isViewportNearBottom({
+      scrollTop: el.scrollTop,
+      clientHeight: el.clientHeight,
+      scrollHeight: el.scrollHeight,
+    });
+  };
 
   const handleSaveSettings = async (next: AppSettings) => {
     await saveSettings(next);
@@ -218,7 +348,10 @@ export function App() {
     const current = sessionsRef.current;
     const existingEmpty = current.find((s) => s.messages.length === 0);
     if (existingEmpty) {
-      if (sidebarFilter && !existingEmpty.title.toLowerCase().includes(sidebarFilter.trim().toLowerCase())) {
+      if (
+        sidebarFilter &&
+        !existingEmpty.title.toLowerCase().includes(sidebarFilter.trim().toLowerCase())
+      ) {
         setSidebarFilter("");
       }
       setActiveSessionId(existingEmpty.id);
@@ -275,6 +408,7 @@ export function App() {
   const handleConfirmDelete = (id: string) => {
     setDeleteConfirmId(null);
     manuallyRenamedIdsRef.current.delete(id);
+    updateDrafts((prev) => clearSessionDraft(prev, id));
     const res = deleteSessionFromList(sessionsRef.current, id, activeSessionId);
     setActiveSessionId(res.activeSessionId);
     void commitSessionsState(res.sessions);
@@ -345,10 +479,7 @@ export function App() {
       if (!path) return;
       const rawText = await readImportFile(path);
       const merged = parseAndMergeImportedSessions(sessionsRef.current, rawText);
-      if (
-        !activeSessionId ||
-        !merged.sessions.some((s) => s.id === activeSessionId)
-      ) {
+      if (!activeSessionId || !merged.sessions.some((s) => s.id === activeSessionId)) {
         setActiveSessionId(merged.sessions[0]?.id ?? "");
       }
       await commitSessionsState(merged.sessions);
@@ -365,9 +496,70 @@ export function App() {
     }
   };
 
-  const handleSend = async () => {
-    const trimmed = input.trim();
-    if (!trimmed || busy || !activeSession) return;
+  const handleCopyAssistantMessage = async (msg: ChatMessage) => {
+    const res = await copyTextToClipboard(msg.content);
+    if (!res.ok) {
+      setLinkOpenError(`Không thể sao chép nội dung: ${res.error}`);
+      return;
+    }
+    setCopiedMessageId(msg.id);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopiedMessageId(null);
+      copyTimerRef.current = null;
+    }, 1800);
+  };
+
+  const handleReusePrompt = (promptText: string) => {
+    if (!activeSessionId) return;
+    updateDrafts((prev) => setSessionDraft(prev, activeSessionId, promptText));
+    window.requestAnimationFrame(() => {
+      focusComposerIfSafe(true);
+      const el = composerRef.current;
+      if (el) {
+        const len = el.value.length;
+        el.setSelectionRange(len, len);
+      }
+    });
+  };
+
+  const handleDismissErrorMessage = (msgId: string) => {
+    if (!activeSessionId || busy) return;
+    const res = dismissErrorMessageFromSession(
+      sessionsRef.current,
+      activeSessionId,
+      msgId,
+      new Date().toISOString()
+    );
+    if (res.changed) {
+      void commitSessionsState(res.sessions);
+    }
+  };
+
+  const handleOpenExternalLink = async (rawHref: string) => {
+    const check = validateExternalUrl(rawHref);
+    if (!check.ok) {
+      setLinkOpenError(check.error);
+      return;
+    }
+    try {
+      setLinkOpenError(null);
+      await openExternalUrl(check.url);
+    } catch (err) {
+      setLinkOpenError(
+        `Không thể mở liên kết ngoài (${check.url}): ${err instanceof Error ? err.message : String(err)}`
+      );
+    }
+  };
+
+  const handleSend = async (overridePrompt?: string) => {
+    if (busy || !activeSession) return;
+    const targetSessionId = activeSession.id;
+    const rawPrompt = overridePrompt ?? getSessionDraft(draftsRef.current, targetSessionId);
+    const trimmed = rawPrompt.trim();
+    if (!trimmed) return;
     if (!settings.hubDir.trim()) {
       setShowSettings(true);
       return;
@@ -418,18 +610,29 @@ export function App() {
       settings.profiles.find((p) => isCliProfileKind(p.kind)) ??
       null;
 
-    const targetSessionId = activeSession.id;
     const priorHistory: ModelMessage[] = activeSession.messages
       .filter((m) => !m.error)
       .map((m) => ({ role: m.role, content: m.content }));
 
+    const startedIso = new Date().toISOString();
     const userMsg: ChatMessage = {
       id: `m_${Date.now()}_u`,
       role: "user",
-      content: input,
-      createdAt: new Date().toISOString(),
+      content: rawPrompt,
+      createdAt: startedIso,
     };
 
+    // Show user prompt immediately as ephemeral pending bubble and avoid duplicate text in composer
+    const existingDraft = getSessionDraft(draftsRef.current, targetSessionId);
+    if (overridePrompt === undefined || existingDraft.trim() === trimmed) {
+      updateDrafts((prev) => clearSessionDraft(prev, targetSessionId));
+    }
+    autoFollowRef.current = true;
+    setPendingUserMessage({
+      sessionId: targetSessionId,
+      content: rawPrompt,
+      createdAt: startedIso,
+    });
     setBusy(true);
     setStreamingText("");
     setPhaseText("Đang khởi chạy lượt Central Hub…");
@@ -439,7 +642,7 @@ export function App() {
         readFile: (rel) => readHubFile(settings.hubDir, rel),
         cachedSnapshot: hubSnapshot,
         history: priorHistory,
-        userText: input,
+        userText: rawPrompt,
         routerAdapter,
         mainAdapter,
         fallbackApiAdapter,
@@ -454,58 +657,38 @@ export function App() {
       setHubSnapshot(result.snapshot);
       setHubError(null);
 
-      const nowIso = new Date().toISOString();
-      const assistantMsg: ChatMessage = {
-        id: `m_${Date.now()}_a`,
-        role: "assistant",
-        content: result.answer,
-        createdAt: nowIso,
-        trace: result.trace,
-      };
-
-      setInput("");
+      setPendingUserMessage(null);
       setStreamingText("");
       setPhaseText("");
 
       await mutateAndPersistSessions((prev) =>
-        prev.map((s) =>
-          s.id === targetSessionId
-            ? {
-                ...s,
-                title: computeSessionTitleOnFirstMessage({
-                  session: s,
-                  userText: userMsg.content,
-                  wasManuallyRenamed: manuallyRenamedIdsRef.current.has(s.id),
-                }),
-                updatedAt: nowIso,
-                messages: [...s.messages, userMsg, assistantMsg],
-              }
-            : s
-        )
+        applyTurnSuccessToSessions({
+          sessions: prev,
+          targetSessionId,
+          userMsg,
+          assistantAnswer: result.answer,
+          trace: result.trace,
+          wasManuallyRenamed: manuallyRenamedIdsRef.current.has(targetSessionId),
+        })
       );
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : String(err);
       const execState = classifyExecutionError(err);
-      const stateNote =
-        execState === "execution_unknown"
-          ? "Trạng thái thực thi: UNKNOWN (yêu cầu có thể đã được gửi lên provider nhưng không quan sát được kết thúc hợp lệ)."
-          : `Trạng thái thực thi: ${execState}.`;
-      const nowIso = new Date().toISOString();
-      const failureNotice: ChatMessage = {
-        id: `m_${Date.now()}_err`,
-        role: "assistant",
-        content: `Không thể hoàn tất lượt chạy (lịch sử hội thoại và nội dung nhập của bạn được giữ nguyên).\n\n${stateNote}\n\n${errMsg}`,
-        createdAt: nowIso,
-        error: errMsg,
-      };
+
+      setPendingUserMessage(null);
       setStreamingText("");
       setPhaseText("");
+      // Restore failed prompt to that session's composer draft so user can edit/resend immediately
+      updateDrafts((prev) => setSessionDraft(prev, targetSessionId, rawPrompt));
+
       await mutateAndPersistSessions((prev) =>
-        prev.map((s) =>
-          s.id === targetSessionId
-            ? { ...s, updatedAt: nowIso, messages: [...s.messages, failureNotice] }
-            : s
-        )
+        applyTurnFailureToSessions({
+          sessions: prev,
+          targetSessionId,
+          sentPrompt: rawPrompt,
+          errMsg,
+          executionState: execState,
+        })
       );
     } finally {
       setBusy(false);
@@ -517,6 +700,9 @@ export function App() {
       ? "dot-ok"
       : "dot-warn"
     : "dot-err";
+
+  const showPendingHere =
+    pendingUserMessage !== null && pendingUserMessage.sessionId === activeSessionId;
 
   return (
     <div className={`layout ${sidebarCollapsed ? "layout-collapsed" : ""}`}>
@@ -658,81 +844,207 @@ export function App() {
           onDismissIoStatus={() => setIoStatus(null)}
         />
 
-        <section className="messages">
+        {linkOpenError && (
+          <div className="persistence-banners">
+            <div className="p-banner p-banner-err" role="alert">
+              <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 2 }} />
+              <div style={{ flex: 1 }}>{linkOpenError}</div>
+              <button
+                type="button"
+                className="icon-btn"
+                title="Đóng thông báo"
+                onClick={() => setLinkOpenError(null)}
+              >
+                <X size={14} />
+              </button>
+            </div>
+          </div>
+        )}
+
+        <section
+          className="messages"
+          ref={messagesContainerRef}
+          onScroll={handleMessagesScroll}
+        >
           {hubError && (
             <div className="msg-wrap">
               <div className="msg-assistant msg-error">{hubError}</div>
             </div>
           )}
 
-          {activeSession && activeSession.messages.length === 0 && !busy && (
-            <div className="empty-state">
-              <h2>Central Hub Desktop (v2.2)</h2>
-              <p>
-                Đọc động bộ quy tắc từ ổ đĩa, định tuyến gọn theo từng lượt và giữ hành vi trung
-                tính trên mọi nhà cung cấp OpenAI-compatible.
-              </p>
-              <div className="hint-grid">
-                <div className="hint-card">
-                  <strong>Chat thường & chuyên miền</strong>
-                  Hỏi tự nhiên — Router tự chọn Technical, Shopping, Food, Media hoặc Baseline.
-                </div>
-                <div className="hint-card">
-                  <strong>Authoring (/AT)</strong>
-                  Đặt <code>/AT</code>, <code>/AT P1</code> hoặc <code>/AT P2</code> ở dòng đầu để
-                  viết prompt bàn giao (0 token định tuyến).
-                </div>
-                <div className="hint-card">
-                  <strong>Tìm kiếm (/SEARCH & AIS 2.0)</strong>
-                  Ưu tiên gói thuê bao CLI (0đ phí Brave), hỗ trợ Local AIS (Pipeline / Tool Loop)
-                  và tự động fallback sang API khi CLI hết hạn mức 5h.
-                </div>
-                <div className="hint-card">
-                  <strong>An toàn Monorepo</strong>
-                  API key lưu trong Windows Credential Manager; lịch sử lưu ngoài thư mục Git.
+          {activeSession &&
+            activeSession.messages.length === 0 &&
+            !busy &&
+            !showPendingHere && (
+              <div className="empty-state">
+                <h2>Central Hub Desktop (v2.2)</h2>
+                <p>
+                  Đọc động bộ quy tắc từ ổ đĩa, định tuyến gọn theo từng lượt và giữ hành vi trung
+                  tính trên các nhà cung cấp OpenAI-compatible API và CLI gói thuê bao (Codex /
+                  Claude).
+                </p>
+                <div className="hint-grid">
+                  <div className="hint-card">
+                    <strong>Chat thường & chuyên miền</strong>
+                    Hỏi tự nhiên — Router tự chọn Technical, Shopping, Food, Media hoặc Baseline.
+                  </div>
+                  <div className="hint-card">
+                    <strong>Authoring (/AT)</strong>
+                    Đặt <code>/AT</code>, <code>/AT P1</code> hoặc <code>/AT P2</code> ở dòng đầu để
+                    viết prompt bàn giao (0 token định tuyến).
+                  </div>
+                  <div className="hint-card">
+                    <strong>Tìm kiếm (/SEARCH & AIS 2.0)</strong>
+                    Ưu tiên gói thuê bao CLI (0đ phí Brave), hỗ trợ Local AIS (Pipeline / Tool Loop)
+                    và tự động fallback sang API khi CLI hết hạn mức 5h.
+                  </div>
+                  <div className="hint-card">
+                    <strong>An toàn Monorepo</strong>
+                    API key lưu trong Windows Credential Manager; lịch sử lưu ngoài thư mục Git.
+                  </div>
                 </div>
               </div>
+            )}
+
+          {activeSession?.messages.map((m) => {
+            if (m.role === "user") {
+              return (
+                <div key={m.id} className="msg-wrap msg-wrap-user">
+                  <div className="msg-user">{m.content}</div>
+                  <div className="msg-actions msg-actions-user">
+                    <button
+                      type="button"
+                      className="msg-action-btn"
+                      disabled={busy}
+                      onClick={() => handleReusePrompt(m.content)}
+                      title="Đưa nội dung yêu cầu này lại vào ô nhập (không tự gửi)"
+                    >
+                      <CornerUpLeft size={12} /> Đưa lại vào ô nhập
+                    </button>
+                  </div>
+                </div>
+              );
+            }
+
+            const retryPrompt = m.error
+              ? resolveRetryPromptForError(activeSession.messages, m)
+              : null;
+
+            return (
+              <div key={m.id} className="msg-wrap msg-wrap-assistant">
+                <div className={`msg-assistant ${m.error ? "msg-error" : ""}`}>
+                  <MarkdownContent
+                    content={m.content}
+                    onOpenExternalLink={(href) => void handleOpenExternalLink(href)}
+                    onCopyError={(err) => setLinkOpenError(`Không thể sao chép mã: ${err}`)}
+                  />
+                  {m.trace && <TracePanel trace={m.trace} />}
+
+                  {!m.error ? (
+                    <div className="msg-actions msg-actions-assistant">
+                      <button
+                        type="button"
+                        className="msg-action-btn"
+                        onClick={() => void handleCopyAssistantMessage(m)}
+                        title="Sao chép toàn bộ nội dung gốc của câu trả lời"
+                      >
+                        {copiedMessageId === m.id ? (
+                          <>
+                            <Check size={12} style={{ color: "var(--ok)" }} /> Đã sao chép
+                          </>
+                        ) : (
+                          <>
+                            <Copy size={12} /> Sao chép
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="msg-actions msg-actions-error">
+                      {retryPrompt && (
+                        <>
+                          <button
+                            type="button"
+                            className="msg-action-btn"
+                            disabled={busy}
+                            onClick={() => void handleSend(retryPrompt)}
+                            title="Thực hiện một lượt chạy mới với yêu cầu này (không ghi đè bản ghi lỗi cũ)"
+                          >
+                            <RotateCcw size={12} /> Thử lại
+                          </button>
+                          <button
+                            type="button"
+                            className="msg-action-btn"
+                            disabled={busy}
+                            onClick={() => handleReusePrompt(retryPrompt)}
+                            title="Đưa yêu cầu gây lỗi lại vào ô nhập để chỉnh sửa"
+                          >
+                            <CornerUpLeft size={12} /> Đưa lại vào ô nhập
+                          </button>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        className="msg-action-btn msg-action-btn-danger"
+                        disabled={busy}
+                        onClick={() => handleDismissErrorMessage(m.id)}
+                        title="Xóa thông báo lỗi này khỏi cuộc trò chuyện"
+                      >
+                        <X size={12} /> Xóa thông báo
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+
+          {showPendingHere && pendingUserMessage && (
+            <div className="msg-wrap msg-wrap-user">
+              <div className="msg-user msg-pending">{pendingUserMessage.content}</div>
             </div>
           )}
-
-          {activeSession?.messages.map((m) => (
-            <div key={m.id} className="msg-wrap">
-              {m.role === "user" ? (
-                <div className="msg-user">{m.content}</div>
-              ) : (
-                <div className={`msg-assistant ${m.error ? "msg-error" : ""}`}>
-                  <div className="markdown">
-                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.content}</ReactMarkdown>
-                  </div>
-                  {m.trace && <TracePanel trace={m.trace} />}
-                </div>
-              )}
-            </div>
-          ))}
 
           {busy && phaseText && <div className="phase-banner">{phaseText}</div>}
 
           {busy && streamingText && (
-            <div className="msg-wrap">
+            <div className="msg-wrap msg-wrap-assistant">
               <div className="msg-assistant">
-                <div className="markdown">
-                  <ReactMarkdown remarkPlugins={[remarkGfm]}>{streamingText}</ReactMarkdown>
-                </div>
+                <MarkdownContent
+                  content={streamingText}
+                  onOpenExternalLink={(href) => void handleOpenExternalLink(href)}
+                  onCopyError={(err) => setLinkOpenError(`Không thể sao chép mã: ${err}`)}
+                />
               </div>
             </div>
           )}
-
-          <div ref={bottomRef} />
         </section>
 
         <footer className="composer">
           <div className="composer-inner">
             <textarea
-              value={input}
+              ref={composerRef}
+              value={currentDraft}
               disabled={busy}
-              onChange={(e) => setInput(e.target.value)}
+              onChange={(e) => {
+                const val = e.target.value;
+                updateDrafts((prev) => setSessionDraft(prev, activeSessionId, val));
+              }}
+              onCompositionStart={() => {
+                isComposingRef.current = true;
+              }}
+              onCompositionEnd={() => {
+                isComposingRef.current = false;
+              }}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
+                if (
+                  shouldSendOnComposerKeyDown({
+                    key: e.key,
+                    shiftKey: e.shiftKey,
+                    isComposing: e.nativeEvent.isComposing || isComposingRef.current,
+                    keyCode: e.keyCode,
+                  })
+                ) {
                   e.preventDefault();
                   void handleSend();
                 }
@@ -743,7 +1055,7 @@ export function App() {
             <button
               type="button"
               className="btn btn-primary"
-              disabled={busy || !input.trim()}
+              disabled={busy || !currentDraft.trim()}
               onClick={() => void handleSend()}
               style={{ height: 46 }}
             >

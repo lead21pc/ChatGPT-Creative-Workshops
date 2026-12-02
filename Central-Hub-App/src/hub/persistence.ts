@@ -308,6 +308,18 @@ export function normalizeChatMessage(raw: unknown): ChatMessage | null {
   if (typeof raw.error === "string" && raw.error.length > 0) {
     msg.error = raw.error;
   }
+  if (typeof raw.retryText === "string" && raw.retryText.length > 0) {
+    msg.retryText = raw.retryText;
+  }
+  if (
+    raw.executionState === "not_executed" ||
+    raw.executionState === "execution_started" ||
+    raw.executionState === "executed_success" ||
+    raw.executionState === "executed_failed" ||
+    raw.executionState === "execution_unknown"
+  ) {
+    msg.executionState = raw.executionState;
+  }
   return msg;
 }
 
@@ -638,6 +650,8 @@ function sanitizeSessionForExport(session: ChatSession): ChatSession {
       createdAt: m.createdAt,
       ...(m.trace ? { trace: m.trace } : {}),
       ...(m.error ? { error: m.error } : {}),
+      ...(m.retryText ? { retryText: m.retryText } : {}),
+      ...(m.executionState ? { executionState: m.executionState } : {}),
     })),
   };
 }

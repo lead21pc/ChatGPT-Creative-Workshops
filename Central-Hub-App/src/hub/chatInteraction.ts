@@ -1,0 +1,299 @@
+import { computeSessionTitleOnFirstMessage, sortSessionsByUpdatedAtDesc } from "./persistence";
+import type { ChatMessage, ChatSession, ExecutionState, TurnTrace } from "./types";
+
+export const DEFAULT_SCROLL_BOTTOM_THRESHOLD_PX = 120;
+export const COMPOSER_MIN_HEIGHT_PX = 46;
+export const COMPOSER_MAX_HEIGHT_PX = 220;
+
+export interface PendingUserMessage {
+  sessionId: string;
+  content: string;
+  createdAt: string;
+}
+
+export interface ScrollMetrics {
+  scrollTop: number;
+  clientHeight: number;
+  scrollHeight: number;
+}
+
+export function isViewportNearBottom(
+  metrics: ScrollMetrics,
+  thresholdPx: number = DEFAULT_SCROLL_BOTTOM_THRESHOLD_PX
+): boolean {
+  const distanceFromBottom = metrics.scrollHeight - (metrics.scrollTop + metrics.clientHeight);
+  return distanceFromBottom <= thresholdPx;
+}
+
+export function shouldSendOnComposerKeyDown(evt: {
+  key: string;
+  shiftKey: boolean;
+  isComposing?: boolean;
+  keyCode?: number;
+}): boolean {
+  if (evt.isComposing === true || evt.keyCode === 229) {
+    return false;
+  }
+  return evt.key === "Enter" && !evt.shiftKey;
+}
+
+export function computeAutoGrowHeight(
+  scrollHeight: number,
+  minPx: number = COMPOSER_MIN_HEIGHT_PX,
+  maxPx: number = COMPOSER_MAX_HEIGHT_PX
+): { heightPx: number; overflowY: "hidden" | "auto" } {
+  const safeScroll = Number.isFinite(scrollHeight) ? scrollHeight : minPx;
+  if (safeScroll <= minPx) {
+    return { heightPx: minPx, overflowY: "hidden" };
+  }
+  if (safeScroll > maxPx) {
+    return { heightPx: maxPx, overflowY: "auto" };
+  }
+  return { heightPx: Math.ceil(safeScroll), overflowY: "hidden" };
+}
+
+export function getSessionDraft(
+  drafts: Readonly<Record<string, string>>,
+  sessionId: string
+): string {
+  if (!sessionId) return "";
+  return drafts[sessionId] ?? "";
+}
+
+export function setSessionDraft(
+  drafts: Readonly<Record<string, string>>,
+  sessionId: string,
+  value: string
+): Record<string, string> {
+  if (!sessionId) return { ...drafts };
+  if (value === "") {
+    if (!(sessionId in drafts)) return { ...drafts };
+    const next = { ...drafts };
+    delete next[sessionId];
+    return next;
+  }
+  return {
+    ...drafts,
+    [sessionId]: value,
+  };
+}
+
+export function clearSessionDraft(
+  drafts: Readonly<Record<string, string>>,
+  sessionId: string
+): Record<string, string> {
+  return setSessionDraft(drafts, sessionId, "");
+}
+
+export function validateExternalUrl(
+  raw: string
+): { ok: true; url: string } | { ok: false; error: string } {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { ok: false, error: "Liên kết rỗng." };
+  }
+  if (/[\u0000-\u001F\u007F]/.test(trimmed)) {
+    return { ok: false, error: "Liên kết chứa ký tự điều khiển không hợp lệ." };
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return { ok: false, error: "Liên kết không đúng định dạng URL." };
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    return {
+      ok: false,
+      error: `Từ chối mở giao thức không an toàn '${parsed.protocol}' (chỉ cho phép http:// và https://).`,
+    };
+  }
+  if (!parsed.hostname.trim()) {
+    return { ok: false, error: "Liên kết thiếu tên miền hợp lệ." };
+  }
+  return { ok: true, url: parsed.toString() };
+}
+
+export function extractCodeLanguage(className?: string): string | null {
+  if (!className) return null;
+  const match = className.match(/\blanguage-([A-Za-z0-9_+#.-]+)\b/);
+  return match ? match[1] : null;
+}
+
+export function extractCodeBlockText(rawCode: string): string {
+  return rawCode.replace(/\r?\n$/, "");
+}
+
+export async function copyTextToClipboard(
+  text: string,
+  clipboardWrite?: (val: string) => Promise<void>
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    if (clipboardWrite) {
+      await clipboardWrite(text);
+      return { ok: true };
+    }
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return { ok: true };
+    }
+    if (typeof document !== "undefined") {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.left = "-9999px";
+      ta.style.top = "-9999px";
+      document.body.appendChild(ta);
+      ta.select();
+      const copied = document.execCommand("copy");
+      document.body.removeChild(ta);
+      if (copied) return { ok: true };
+    }
+    return { ok: false, error: "Không thể truy cập clipboard trong môi trường hiện tại." };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
+export function dismissErrorMessageFromSession(
+  sessions: readonly ChatSession[],
+  sessionId: string,
+  messageId: string,
+  nowIso?: string
+): { changed: boolean; sessions: ChatSession[] } {
+  let changed = false;
+  const next = sessions.map((s) => {
+    if (s.id !== sessionId) return s;
+    const target = s.messages.find((m) => m.id === messageId);
+    if (!target || !target.error) {
+      return s;
+    }
+    changed = true;
+    return {
+      ...s,
+      updatedAt: nowIso ?? s.updatedAt,
+      messages: s.messages.filter((m) => m.id !== messageId),
+    };
+  });
+  return {
+    changed,
+    sessions: changed ? sortSessionsByUpdatedAtDesc(next) : [...sessions],
+  };
+}
+
+export function resolveRetryPromptForError(
+  messages: readonly ChatMessage[],
+  errorMsg: ChatMessage
+): string | null {
+  if (errorMsg.retryText && errorMsg.retryText.trim().length > 0) {
+    return errorMsg.retryText;
+  }
+  const idx = messages.findIndex((m) => m.id === errorMsg.id);
+  if (idx <= 0) return null;
+  for (let i = idx - 1; i >= 0; i -= 1) {
+    if (messages[i].role === "user" && messages[i].content.trim().length > 0) {
+      return messages[i].content;
+    }
+  }
+  return null;
+}
+
+export function applyTurnSuccessToSessions(params: {
+  sessions: readonly ChatSession[];
+  targetSessionId: string;
+  userMsg: ChatMessage;
+  assistantAnswer: string;
+  trace: TurnTrace;
+  wasManuallyRenamed: boolean;
+  nowIso?: string;
+}): ChatSession[] {
+  const nowIso = params.nowIso ?? new Date().toISOString();
+  const assistantMsg: ChatMessage = {
+    id: `m_${Date.now()}_a`,
+    role: "assistant",
+    content: params.assistantAnswer,
+    createdAt: nowIso,
+    trace: params.trace,
+  };
+
+  const next = params.sessions.map((s) =>
+    s.id === params.targetSessionId
+      ? {
+          ...s,
+          title: computeSessionTitleOnFirstMessage({
+            session: s,
+            userText: params.userMsg.content,
+            wasManuallyRenamed: params.wasManuallyRenamed,
+          }),
+          updatedAt: nowIso,
+          messages: [...s.messages, params.userMsg, assistantMsg],
+        }
+      : s
+  );
+  return sortSessionsByUpdatedAtDesc(next);
+}
+
+export function applyTurnFailureToSessions(params: {
+  sessions: readonly ChatSession[];
+  targetSessionId: string;
+  sentPrompt: string;
+  errMsg: string;
+  executionState: ExecutionState;
+  nowIso?: string;
+}): ChatSession[] {
+  const nowIso = params.nowIso ?? new Date().toISOString();
+  const stateNote =
+    params.executionState === "execution_unknown"
+      ? "Trạng thái thực thi: UNKNOWN (yêu cầu cũ có thể đã được gửi lên provider nhưng không quan sát được kết thúc hợp lệ; bấm Thử lại sẽ tạo một lượt mới độc lập)."
+      : `Trạng thái thực thi: ${params.executionState}.`;
+
+  const failureNotice: ChatMessage = {
+    id: `m_${Date.now()}_err`,
+    role: "assistant",
+    content: `Không thể hoàn tất lượt chạy (lịch sử hội thoại và nội dung nhập của bạn được giữ nguyên).\n\n${stateNote}\n\n${params.errMsg}`,
+    createdAt: nowIso,
+    error: params.errMsg,
+    retryText: params.sentPrompt,
+    executionState: params.executionState,
+  };
+
+  const next = params.sessions.map((s) =>
+    s.id === params.targetSessionId
+      ? {
+          ...s,
+          updatedAt: nowIso,
+          messages: [...s.messages, failureNotice],
+        }
+      : s
+  );
+  return sortSessionsByUpdatedAtDesc(next);
+}
+
+export function shouldAutoFocusComposer(context: {
+  showSettings: boolean;
+  busy: boolean;
+  renamingSessionId: string | null;
+  deleteConfirmId: string | null;
+  activeTagName?: string | null;
+  hasTextSelection?: boolean;
+}): boolean {
+  if (
+    context.showSettings ||
+    context.busy ||
+    context.renamingSessionId !== null ||
+    context.deleteConfirmId !== null
+  ) {
+    return false;
+  }
+  if (context.hasTextSelection) {
+    return false;
+  }
+  const tag = (context.activeTagName ?? "").toUpperCase();
+  if (tag === "INPUT" || tag === "SELECT") {
+    return false;
+  }
+  return true;
+}

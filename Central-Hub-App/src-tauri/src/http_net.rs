@@ -568,6 +568,98 @@ pub async fn brave_web_search(
     })
 }
 
+pub fn validate_external_browser_url(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err("Liên kết rỗng.".to_string());
+    }
+    if trimmed.chars().any(|c| c.is_control()) {
+        return Err("Liên kết chứa ký tự điều khiển không hợp lệ.".to_string());
+    }
+    let parsed = reqwest::Url::parse(trimmed)
+        .map_err(|_| "Liên kết không đúng định dạng URL.".to_string())?;
+    match parsed.scheme() {
+        "http" | "https" => {}
+        other => {
+            return Err(format!(
+                "Từ chối mở giao thức không an toàn '{other}:' (chỉ cho phép http:// và https://)."
+            ));
+        }
+    }
+    if parsed.host_str().map(str::trim).unwrap_or("").is_empty() {
+        return Err("Liên kết thiếu tên miền hợp lệ.".to_string());
+    }
+    Ok(parsed.to_string())
+}
+
+#[cfg(target_os = "windows")]
+fn open_url_in_default_browser(canonical_url: &str) -> Result<(), String> {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    use std::ptr;
+
+    #[link(name = "shell32")]
+    extern "system" {
+        fn ShellExecuteW(
+            hwnd: *mut core::ffi::c_void,
+            lp_operation: *const u16,
+            lp_file: *const u16,
+            lp_parameters: *const u16,
+            lp_directory: *const u16,
+            n_show_cmd: i32,
+        ) -> isize;
+    }
+
+    const SW_SHOWNORMAL: i32 = 1;
+    let op_wide: Vec<u16> = OsStr::new("open").encode_wide().chain(Some(0)).collect();
+    let url_wide: Vec<u16> = OsStr::new(canonical_url)
+        .encode_wide()
+        .chain(Some(0))
+        .collect();
+
+    // Direct Win32 ShellExecuteW on a validated http/https URL — no cmd.exe or shell parsing.
+    let result = unsafe {
+        ShellExecuteW(
+            ptr::null_mut(),
+            op_wide.as_ptr(),
+            url_wide.as_ptr(),
+            ptr::null(),
+            ptr::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    if result <= 32 {
+        return Err(format!(
+            "Không thể mở trình duyệt mặc định cho liên kết (mã Windows {result})."
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn open_url_in_default_browser(canonical_url: &str) -> Result<(), String> {
+    std::process::Command::new("open")
+        .arg(canonical_url)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("Không thể mở trình duyệt mặc định: {e}"))
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn open_url_in_default_browser(canonical_url: &str) -> Result<(), String> {
+    std::process::Command::new("xdg-open")
+        .arg(canonical_url)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("Không thể mở trình duyệt mặc định: {e}"))
+}
+
+#[tauri::command]
+pub fn open_external_url(url: String) -> Result<(), String> {
+    let canonical = validate_external_browser_url(&url)?;
+    open_url_in_default_browser(&canonical)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -674,5 +766,23 @@ mod tests {
         assert!(resp2.body.contains("[REDACTED]"));
 
         server.await.unwrap();
+    }
+
+    #[test]
+    fn external_browser_url_allows_only_http_and_https() {
+        assert_eq!(
+            validate_external_browser_url("https://example.org/docs?a=1&b=2").unwrap(),
+            "https://example.org/docs?a=1&b=2"
+        );
+        assert_eq!(
+            validate_external_browser_url("http://127.0.0.1:8080/path").unwrap(),
+            "http://127.0.0.1:8080/path"
+        );
+        assert!(validate_external_browser_url("javascript:alert(1)").is_err());
+        assert!(validate_external_browser_url("file:///C:/Windows/System32/calc.exe").is_err());
+        assert!(validate_external_browser_url("data:text/html,<h1>x</h1>").is_err());
+        assert!(validate_external_browser_url("ms-msdt:/id").is_err());
+        assert!(validate_external_browser_url("https://example.org/\r\ncmd").is_err());
+        assert!(validate_external_browser_url("   ").is_err());
     }
 }

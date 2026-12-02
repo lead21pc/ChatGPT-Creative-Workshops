@@ -86,6 +86,7 @@ pub fn run() {
             http_net::http_stream_request,
             http_net::safe_fetch_web_page,
             http_net::brave_web_search,
+            http_net::open_external_url,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Central Hub application");

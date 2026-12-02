@@ -290,3 +290,7 @@ export async function writeAisCache(namespace: string, key: string, data: string
 export async function clearAisCache(): Promise<void> {
   await invoke<void>("clear_ais_cache");
 }
+
+export async function openExternalUrl(url: string): Promise<void> {
+  await invoke<void>("open_external_url", { url });
+}
