@@ -3,7 +3,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Plus, RefreshCw, Send, Settings, Trash2 } from "lucide-react";
 import { createModelAdapter, isCliProfileKind, providerKindBadge } from "./adapters/factory";
-import type { ModelMessage } from "./adapters/types";
+import { classifyExecutionError, type ModelMessage } from "./adapters/types";
 import { createTauriAisTransport } from "./ais/tauriAisTransport";
 import {
   checkCliTool,
@@ -332,10 +332,15 @@ export function App() {
       await persistSessions(updatedSessions);
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : String(err);
+      const execState = classifyExecutionError(err);
+      const stateNote =
+        execState === "execution_unknown"
+          ? "Trạng thái thực thi: UNKNOWN (yêu cầu có thể đã được gửi lên provider nhưng không quan sát được kết thúc hợp lệ)."
+          : `Trạng thái thực thi: ${execState}.`;
       const failureNotice: ChatMessage = {
         id: `m_${Date.now()}_err`,
         role: "assistant",
-        content: `Không thể hoàn tất lượt chạy (lịch sử hội thoại và nội dung nhập của bạn được giữ nguyên):\n\n${errMsg}`,
+        content: `Không thể hoàn tất lượt chạy (lịch sử hội thoại và nội dung nhập của bạn được giữ nguyên).\n\n${stateNote}\n\n${errMsg}`,
         createdAt: new Date().toISOString(),
         error: errMsg,
       };
@@ -361,7 +366,7 @@ export function App() {
       <aside className="sidebar">
         <div className="brand">
           <h1>Central Hub</h1>
-          <span className="badge-ver">v2.2 · M3</span>
+          <span className="badge-ver">v2.2</span>
         </div>
 
         <button type="button" className="btn btn-primary" onClick={handleNewChat} disabled={busy}>
@@ -398,7 +403,7 @@ export function App() {
             <div className="hub-pill" title={hubError ?? settings.hubDir}>
               <span className={`dot ${hubDotClass}`} />
               {hubSnapshot
-                ? `Hub v${hubSnapshot.catalogVersion}: ${hubSnapshot.verifiedFiles.length} tệp`
+                ? `Hub v${hubSnapshot.catalogVersion}: ${hubSnapshot.verifiedFiles.length} lõi · ${hubSnapshot.packages.length} gói`
                 : "Hub chưa nạp"}
             </div>
             <button

@@ -7,6 +7,7 @@ import { ClaudeCliAdapter } from "../cliClaude";
 import { CodexCliAdapter } from "../cliCodex";
 import { formatMessagesForCli, type CliTransport } from "../cliShared";
 import { createModelAdapter } from "../factory";
+import { ExecutionError } from "../types";
 
 function makeCliProfile(kind: "cli-codex" | "cli-claude", model: string): ProviderProfile {
   return {
@@ -145,6 +146,34 @@ describe("ClaudeCliAdapter", () => {
       cachedTokens: 600,
     });
   });
+
+  it("classifies exit 0 without terminal result event as execution_unknown", async () => {
+    const transport: CliTransport = {
+      async checkTool() {
+        return { available: true, path: "claude.exe", version: "2.1.168" };
+      },
+      async runProcess(_req, onLine) {
+        onLine(
+          JSON.stringify({
+            type: "stream_event",
+            event: { type: "content_block_delta", delta: { type: "text_delta", text: "Cut off" } },
+          })
+        );
+        return { exitCode: 0, stderr: "" };
+      },
+      async codexTurn() {
+        throw new Error("unused");
+      },
+    };
+    const adapter = new ClaudeCliAdapter(makeCliProfile("cli-claude", "sonnet"), transport);
+    try {
+      await adapter.stream({ instructions: "sys", messages: [{ role: "user", content: "hi" }] }, () => {});
+      expect.fail("Missing result event must not succeed");
+    } catch (err) {
+      expect(err).toBeInstanceOf(ExecutionError);
+      expect((err as ExecutionError).executionState).toBe("execution_unknown");
+    }
+  });
 });
 
 describe("Dual-Slot orchestration across different adapters (Codex Router + Claude Main)", () => {
@@ -166,7 +195,7 @@ describe("Dual-Slot orchestration across different adapters (Codex Router + Clau
       },
       async codexTurn() {
         return {
-          text: '{"selected_packages":["HUB-PKG-TECHNICAL"],"selected_leaves":{},"needs_ais":false,"ais_scope":"","reason":"tech"}',
+          text: '{"portions":[{"id":"P1","scope":"CPU throttling","selected_packages":["HUB-PKG-TECHNICAL"],"needs_ais":false,"ais_scope":"","reason":"tech"}]}',
           usage: { inputTokens: 550, outputTokens: 50, totalTokens: 600 },
         };
       },

@@ -6,6 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager};
+use zeroize::Zeroizing;
 
 const KEYRING_SERVICE: &str = "com.centralhub.app";
 
@@ -81,25 +82,123 @@ fn validate_secret_ref(secret_ref: &str) -> Result<&str, String> {
     Ok(trimmed)
 }
 
-pub fn resolve_secret_internal(secret_ref: &str) -> Result<Option<String>, String> {
+pub fn resolve_secret_internal(secret_ref: &str) -> Result<Option<Zeroizing<String>>, String> {
     let trimmed = secret_ref.trim();
     if trimmed.is_empty() {
         return Ok(None);
     }
     let clean_ref = validate_secret_ref(trimmed)?;
     let entry = Entry::new(KEYRING_SERVICE, clean_ref)
-        .map_err(|e| format!("Lỗi khởi tạo Credential Manager: {e}"))?;
+        .map_err(|_| "Lỗi khởi tạo Windows Credential Manager.".to_string())?;
     match entry.get_password() {
         Ok(val) => {
-            if val.trim().is_empty() {
+            let z = Zeroizing::new(val);
+            if z.trim().is_empty() {
                 Ok(None)
             } else {
-                Ok(Some(val))
+                Ok(Some(z))
             }
         }
         Err(keyring::Error::NoEntry) => Ok(None),
-        Err(e) => Err(format!("Lỗi đọc khóa từ Credential Manager: {e}")),
+        Err(_) => Err("Lỗi đọc khóa từ Windows Credential Manager.".to_string()),
     }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StoredProfileBinding {
+    id: String,
+    kind: String,
+    base_url: String,
+    secret_ref: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StoredSettingsBinding {
+    #[serde(default)]
+    profiles: Vec<StoredProfileBinding>,
+}
+
+fn urls_share_bound_prefix(base: &reqwest::Url, target: &reqwest::Url) -> bool {
+    if !base.scheme().eq_ignore_ascii_case(target.scheme()) {
+        return false;
+    }
+    let base_host = match base.host_str() {
+        Some(h) => h.to_ascii_lowercase(),
+        None => return false,
+    };
+    let target_host = match target.host_str() {
+        Some(h) => h.to_ascii_lowercase(),
+        None => return false,
+    };
+    if base_host != target_host {
+        return false;
+    }
+    if base.port_or_known_default() != target.port_or_known_default() {
+        return false;
+    }
+    let base_path = base.path().trim_end_matches('/');
+    let target_path = target.path().trim_end_matches('/');
+    if base_path.is_empty() {
+        return true;
+    }
+    target_path == base_path || target_path.starts_with(&format!("{base_path}/"))
+}
+
+pub fn verify_profile_endpoint_binding_from_json(
+    settings_json: &str,
+    profile_id: Option<&str>,
+    secret_ref: &str,
+    target_url: &reqwest::Url,
+) -> Result<(), String> {
+    let clean_ref = validate_secret_ref(secret_ref)?;
+    let parsed: StoredSettingsBinding = serde_json::from_str(settings_json)
+        .map_err(|_| "Không đọc được ràng buộc profile từ settings.json.".to_string())?;
+
+    let matched = parsed.profiles.iter().find(|p| {
+        p.kind == "openai-compatible"
+            && p.secret_ref.trim() == clean_ref
+            && match profile_id {
+                Some(pid) if !pid.trim().is_empty() => p.id.trim() == pid.trim(),
+                _ => true,
+            }
+    });
+
+    let profile = matched.ok_or_else(|| {
+        "Từ chối gửi credential: không tìm thấy profile đã lưu khớp cặp (profileId, secretRef)."
+            .to_string()
+    })?;
+
+    let base_url = reqwest::Url::parse(profile.base_url.trim())
+        .map_err(|_| "Endpoint gốc của profile đã lưu không hợp lệ.".to_string())?;
+
+    if !urls_share_bound_prefix(&base_url, target_url) {
+        return Err(
+            "Từ chối gửi credential: URL đích nằm ngoài origin/prefix endpoint đã binding cho profile."
+                .to_string(),
+        );
+    }
+
+    Ok(())
+}
+
+pub fn verify_profile_endpoint_binding(
+    app: &AppHandle,
+    profile_id: Option<&str>,
+    secret_ref: &str,
+    target_url: &reqwest::Url,
+) -> Result<(), String> {
+    let path = app_data_path(app)?.join("settings.json");
+    if !path.is_file() {
+        return Err(
+            "Từ chối gửi credential: chưa có settings.json để xác minh ràng buộc endpoint."
+                .to_string(),
+        );
+    }
+    let content = fs::read_to_string(&path)
+        .map_err(|_| "Không đọc được settings.json để xác minh ràng buộc endpoint.".to_string())?;
+    verify_profile_endpoint_binding_from_json(&content, profile_id, secret_ref, target_url)
 }
 
 #[tauri::command]
@@ -149,16 +248,17 @@ pub fn save_sessions(app: AppHandle, sessions_json: String) -> Result<(), String
 pub fn set_secret(secret_ref: String, secret_value: String) -> Result<(), String> {
     let clean_ref = validate_secret_ref(&secret_ref)?;
     let entry = Entry::new(KEYRING_SERVICE, clean_ref)
-        .map_err(|e| format!("Lỗi khởi tạo Credential Manager: {e}"))?;
-    if secret_value.trim().is_empty() {
+        .map_err(|_| "Lỗi khởi tạo Windows Credential Manager.".to_string())?;
+    let z_val = Zeroizing::new(secret_value);
+    if z_val.trim().is_empty() {
         return match entry.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(e) => Err(format!("Lỗi xóa khóa: {e}")),
+            Err(_) => Err("Lỗi xóa khóa khỏi Windows Credential Manager.".to_string()),
         };
     }
     entry
-        .set_password(secret_value.trim())
-        .map_err(|e| format!("Lỗi lưu khóa vào Windows Credential Manager: {e}"))
+        .set_password(z_val.trim())
+        .map_err(|_| "Lỗi lưu khóa vào Windows Credential Manager.".to_string())
 }
 
 #[tauri::command]
@@ -170,10 +270,10 @@ pub fn has_secret(secret_ref: String) -> Result<bool, String> {
 pub fn delete_secret(secret_ref: String) -> Result<(), String> {
     let clean_ref = validate_secret_ref(&secret_ref)?;
     let entry = Entry::new(KEYRING_SERVICE, clean_ref)
-        .map_err(|e| format!("Lỗi khởi tạo Credential Manager: {e}"))?;
+        .map_err(|_| "Lỗi khởi tạo Windows Credential Manager.".to_string())?;
     match entry.delete_credential() {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-        Err(e) => Err(format!("Lỗi xóa khóa: {e}")),
+        Err(_) => Err("Lỗi xóa khóa khỏi Windows Credential Manager.".to_string()),
     }
 }
 
@@ -317,6 +417,56 @@ mod tests {
 
         let good = r#"{"profiles":[{"id":"a","secretRef":"profile:a"}]}"#;
         assert!(validate_no_plaintext_keys(good).is_ok());
+    }
+
+    #[test]
+    fn enforces_endpoint_to_secret_ref_binding() {
+        let settings = r#"{
+            "profiles": [
+                {
+                    "id": "openai-default",
+                    "kind": "openai-compatible",
+                    "baseUrl": "https://api.openai.com/v1",
+                    "secretRef": "profile:openai-default"
+                }
+            ]
+        }"#;
+
+        let ok_url = reqwest::Url::parse("https://api.openai.com/v1/chat/completions").unwrap();
+        assert!(verify_profile_endpoint_binding_from_json(
+            settings,
+            Some("openai-default"),
+            "profile:openai-default",
+            &ok_url
+        )
+        .is_ok());
+
+        let evil_host = reqwest::Url::parse("https://evil.example/v1/chat/completions").unwrap();
+        assert!(verify_profile_endpoint_binding_from_json(
+            settings,
+            Some("openai-default"),
+            "profile:openai-default",
+            &evil_host
+        )
+        .is_err());
+
+        let wrong_path = reqwest::Url::parse("https://api.openai.com/other/chat").unwrap();
+        assert!(verify_profile_endpoint_binding_from_json(
+            settings,
+            Some("openai-default"),
+            "profile:openai-default",
+            &wrong_path
+        )
+        .is_err());
+
+        let wrong_profile = reqwest::Url::parse("https://api.openai.com/v1/models").unwrap();
+        assert!(verify_profile_endpoint_binding_from_json(
+            settings,
+            Some("other-profile"),
+            "profile:openai-default",
+            &wrong_profile
+        )
+        .is_err());
     }
 
     #[test]

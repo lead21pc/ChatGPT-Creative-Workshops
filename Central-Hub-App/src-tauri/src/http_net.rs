@@ -1,4 +1,4 @@
-use crate::storage::resolve_secret_internal;
+use crate::storage::{resolve_secret_internal, verify_profile_endpoint_binding};
 use futures_util::StreamExt;
 use reqwest::header::{
     HeaderMap, HeaderName, HeaderValue, ACCEPT, AUTHORIZATION, CONTENT_TYPE, USER_AGENT,
@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use std::net::IpAddr;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};
+use zeroize::Zeroizing;
 
 const MAX_SAFE_FETCH_BYTES: usize = 2 * 1024 * 1024; // 2 MB cap
 const MAX_SAFE_REDIRECTS: usize = 5;
@@ -15,6 +16,7 @@ const MAX_SAFE_REDIRECTS: usize = 5;
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HttpRequestPayload {
+    pub profile_id: Option<String>,
     pub url: String,
     pub method: String,
     pub secret_ref: Option<String>,
@@ -37,70 +39,263 @@ struct StreamLineEvent {
     line: String,
 }
 
-fn validate_endpoint_url(url: &str) -> Result<reqwest::Url, String> {
-    let parsed = reqwest::Url::parse(url)
-        .map_err(|e| format!("URL endpoint không hợp lệ: {e}"))?;
-    match parsed.scheme() {
-        "http" | "https" => Ok(parsed),
-        _ => Err("Chỉ hỗ trợ giao thức http hoặc https.".to_string()),
+fn is_loopback_host(url: &reqwest::Url) -> bool {
+    match url.host_str() {
+        Some(h) => {
+            let lower = h.trim_matches(|c| c == '[' || c == ']').to_ascii_lowercase();
+            if lower == "localhost" {
+                return true;
+            }
+            if let Ok(ip) = lower.parse::<IpAddr>() {
+                return ip.is_loopback();
+            }
+            false
+        }
+        None => false,
     }
 }
 
-fn build_headers(payload: &HttpRequestPayload) -> Result<HeaderMap, String> {
+pub fn validate_endpoint_url(url: &str) -> Result<reqwest::Url, String> {
+    let parsed = reqwest::Url::parse(url)
+        .map_err(|_| "URL endpoint không hợp lệ.".to_string())?;
+    match parsed.scheme() {
+        "https" => Ok(parsed),
+        "http" if is_loopback_host(&parsed) => Ok(parsed),
+        "http" => Err(
+            "Chỉ cho phép HTTP không mã hóa đối với địa chỉ loopback (localhost/127.0.0.1/[::1]); endpoint từ xa bắt buộc dùng HTTPS."
+                .to_string(),
+        ),
+        _ => Err("Chỉ hỗ trợ giao thức https (hoặc http loopback).".to_string()),
+    }
+}
+
+pub fn sanitize_error_text(raw: &str, secrets: &[&str]) -> String {
+    let mut out = raw.to_string();
+    for secret in secrets {
+        let s = secret.trim();
+        if s.len() >= 4 {
+            out = out.replace(s, "[REDACTED]");
+        }
+    }
+    // Redact Bearer tokens and common API key prefixes without regex dependency
+    let mut redacted = String::with_capacity(out.len());
+    let mut chars = out.as_str();
+    while !chars.is_empty() {
+        if chars.len() >= 7 && chars[..7].eq_ignore_ascii_case("bearer ") {
+            redacted.push_str("Bearer [REDACTED]");
+            let rest = &chars[7..];
+            let skip = rest
+                .find(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | ',' | '}' | ')'))
+                .unwrap_or(rest.len());
+            chars = &rest[skip..];
+            continue;
+        }
+        if chars.starts_with("sk-") && chars.len() >= 10 {
+            redacted.push_str("[REDACTED]");
+            let skip = chars
+                .find(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+                .unwrap_or(chars.len());
+            chars = &chars[skip..];
+            continue;
+        }
+        let ch = chars.chars().next().unwrap();
+        redacted.push(ch);
+        chars = &chars[ch.len_utf8()..];
+    }
+    redacted
+}
+
+fn build_headers_with_secret(
+    extra_headers: Option<&HashMap<String, String>>,
+    secret: Option<&Zeroizing<String>>,
+) -> Result<HeaderMap, String> {
     let mut header_map = HeaderMap::new();
     header_map.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
 
-    if let Some(extra) = &payload.headers {
+    if let Some(extra) = extra_headers {
         for (k, v) in extra {
+            if secret.is_some() && k.eq_ignore_ascii_case("authorization") {
+                return Err(
+                    "Không cho phép ghi đè header Authorization thủ công khi dùng secretRef."
+                        .to_string(),
+                );
+            }
             let name = HeaderName::from_bytes(k.as_bytes())
-                .map_err(|e| format!("Header '{k}' không hợp lệ: {e}"))?;
+                .map_err(|_| format!("Header '{k}' không hợp lệ."))?;
             let val = HeaderValue::from_str(v)
-                .map_err(|e| format!("Giá trị header '{k}' không hợp lệ: {e}"))?;
+                .map_err(|_| format!("Giá trị header '{k}' không hợp lệ."))?;
             header_map.insert(name, val);
         }
     }
 
-    if let Some(secret_ref) = &payload.secret_ref {
-        if let Some(secret) = resolve_secret_internal(secret_ref)? {
-            let auth_val = HeaderValue::from_str(&format!("Bearer {secret}"))
-                .map_err(|_| "API key chứa ký tự không hợp lệ cho HTTP header.".to_string())?;
-            header_map.insert(AUTHORIZATION, auth_val);
-        }
+    if let Some(sec) = secret {
+        let auth_string = Zeroizing::new(format!("Bearer {}", sec.trim()));
+        let auth_val = HeaderValue::from_str(&auth_string)
+            .map_err(|_| "API key chứa ký tự không hợp lệ cho HTTP header.".to_string())?;
+        header_map.insert(AUTHORIZATION, auth_val);
     }
 
     Ok(header_map)
 }
 
-#[tauri::command]
-pub async fn http_json_request(payload: HttpRequestPayload) -> Result<HttpJsonResponse, String> {
-    let url = validate_endpoint_url(&payload.url)?;
-    let headers = build_headers(&payload)?;
-    let timeout = Duration::from_secs(payload.timeout_secs.unwrap_or(90).clamp(5, 300));
-
+async fn execute_json_request_inner(
+    url: reqwest::Url,
+    method: reqwest::Method,
+    headers: HeaderMap,
+    body: Option<String>,
+    timeout: Duration,
+    secret_for_redaction: Option<&str>,
+) -> Result<HttpJsonResponse, String> {
+    let secrets: Vec<&str> = secret_for_redaction.into_iter().collect();
+    // M1 baseline: block redirects on authenticated API HTTP requests so credentials cannot
+    // cross binding boundaries via 3xx redirects.
     let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
         .timeout(timeout)
         .build()
-        .map_err(|e| format!("Lỗi khởi tạo HTTP client: {e}"))?;
-
-    let method = reqwest::Method::from_bytes(payload.method.to_ascii_uppercase().as_bytes())
-        .map_err(|_| "Phương thức HTTP không hợp lệ.".to_string())?;
+        .map_err(|e| sanitize_error_text(&format!("Lỗi khởi tạo HTTP client: {e}"), &secrets))?;
 
     let mut req = client.request(method, url).headers(headers);
-    if let Some(body) = payload.body {
-        req = req.body(body);
+    if let Some(b) = body {
+        req = req.body(b);
     }
 
     let resp = req
         .send()
         .await
-        .map_err(|e| format!("Lỗi kết nối tới endpoint: {e}"))?;
-    let status = resp.status().as_u16();
-    let body = resp
+        .map_err(|e| sanitize_error_text(&format!("Lỗi kết nối tới endpoint: {e}"), &secrets))?;
+    let status = resp.status();
+    if status.is_redirection() {
+        return Err(format!(
+            "Chặn chuyển hướng HTTP {} tại tầng native để bảo vệ ràng buộc credential.",
+            status.as_u16()
+        ));
+    }
+
+    let status_code = status.as_u16();
+    let raw_body = resp
         .text()
         .await
-        .map_err(|e| format!("Lỗi đọc phản hồi từ endpoint: {e}"))?;
+        .map_err(|e| sanitize_error_text(&format!("Lỗi đọc phản hồi từ endpoint: {e}"), &secrets))?;
+    let safe_body = if status_code >= 400 {
+        sanitize_error_text(&raw_body, &secrets)
+    } else {
+        raw_body
+    };
 
-    Ok(HttpJsonResponse { status, body })
+    Ok(HttpJsonResponse {
+        status: status_code,
+        body: safe_body,
+    })
+}
+
+async fn execute_stream_request_inner<F>(
+    url: reqwest::Url,
+    method: reqwest::Method,
+    headers: HeaderMap,
+    body: Option<String>,
+    timeout: Duration,
+    secret_for_redaction: Option<&str>,
+    mut on_line: F,
+) -> Result<HttpJsonResponse, String>
+where
+    F: FnMut(String),
+{
+    let secrets: Vec<&str> = secret_for_redaction.into_iter().collect();
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(Duration::from_secs(20))
+        .timeout(timeout)
+        .build()
+        .map_err(|e| sanitize_error_text(&format!("Lỗi khởi tạo HTTP stream client: {e}"), &secrets))?;
+
+    let mut req = client.request(method, url).headers(headers);
+    if let Some(b) = body {
+        req = req.body(b);
+    }
+
+    let resp = req
+        .send()
+        .await
+        .map_err(|e| sanitize_error_text(&format!("Lỗi kết nối stream tới endpoint: {e}"), &secrets))?;
+    let status = resp.status();
+    if status.is_redirection() {
+        return Err(format!(
+            "Chặn chuyển hướng HTTP {} trên luồng stream để bảo vệ ràng buộc credential.",
+            status.as_u16()
+        ));
+    }
+
+    let status_code = status.as_u16();
+    if status_code >= 400 {
+        let err_body = resp.text().await.unwrap_or_default();
+        return Ok(HttpJsonResponse {
+            status: status_code,
+            body: sanitize_error_text(&err_body, &secrets),
+        });
+    }
+
+    let mut stream = resp.bytes_stream();
+    let mut buffer = String::new();
+
+    while let Some(chunk_res) = stream.next().await {
+        let chunk = chunk_res
+            .map_err(|e| sanitize_error_text(&format!("Lỗi khi nhận dữ liệu stream: {e}"), &secrets))?;
+        let text = String::from_utf8_lossy(&chunk);
+        buffer.push_str(&text);
+
+        while let Some(idx) = buffer.find('\n') {
+            let line = buffer[..idx].trim_end_matches('\r').to_string();
+            buffer.drain(..=idx);
+            on_line(line);
+        }
+    }
+
+    if !buffer.trim().is_empty() {
+        on_line(buffer.trim_end_matches('\r').to_string());
+    }
+
+    Ok(HttpJsonResponse {
+        status: status_code,
+        body: String::new(),
+    })
+}
+
+fn resolve_bound_secret(
+    app: &AppHandle,
+    payload: &HttpRequestPayload,
+    url: &reqwest::Url,
+) -> Result<Option<Zeroizing<String>>, String> {
+    match payload.secret_ref.as_deref().map(str::trim) {
+        Some(secret_ref) if !secret_ref.is_empty() => {
+            verify_profile_endpoint_binding(app, payload.profile_id.as_deref(), secret_ref, url)?;
+            resolve_secret_internal(secret_ref)
+        }
+        _ => Ok(None),
+    }
+}
+
+#[tauri::command]
+pub async fn http_json_request(
+    app: AppHandle,
+    payload: HttpRequestPayload,
+) -> Result<HttpJsonResponse, String> {
+    let url = validate_endpoint_url(&payload.url)?;
+    let secret = resolve_bound_secret(&app, &payload, &url)?;
+    let headers = build_headers_with_secret(payload.headers.as_ref(), secret.as_ref())?;
+    let timeout = Duration::from_secs(payload.timeout_secs.unwrap_or(90).clamp(5, 300));
+    let method = reqwest::Method::from_bytes(payload.method.to_ascii_uppercase().as_bytes())
+        .map_err(|_| "Phương thức HTTP không hợp lệ.".to_string())?;
+
+    execute_json_request_inner(
+        url,
+        method,
+        headers,
+        payload.body,
+        timeout,
+        secret.as_deref().map(String::as_str),
+    )
+    .await
 }
 
 #[tauri::command]
@@ -110,48 +305,20 @@ pub async fn http_stream_request(
     payload: HttpRequestPayload,
 ) -> Result<HttpJsonResponse, String> {
     let url = validate_endpoint_url(&payload.url)?;
-    let headers = build_headers(&payload)?;
+    let secret = resolve_bound_secret(&app, &payload, &url)?;
+    let headers = build_headers_with_secret(payload.headers.as_ref(), secret.as_ref())?;
     let timeout = Duration::from_secs(payload.timeout_secs.unwrap_or(180).clamp(10, 600));
-
-    let client = reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(20))
-        .timeout(timeout)
-        .build()
-        .map_err(|e| format!("Lỗi khởi tạo HTTP stream client: {e}"))?;
-
     let method = reqwest::Method::from_bytes(payload.method.to_ascii_uppercase().as_bytes())
         .map_err(|_| "Phương thức HTTP không hợp lệ.".to_string())?;
 
-    let mut req = client.request(method, url).headers(headers);
-    if let Some(body) = payload.body {
-        req = req.body(body);
-    }
-
-    let resp = req
-        .send()
-        .await
-        .map_err(|e| format!("Lỗi kết nối stream tới endpoint: {e}"))?;
-    let status = resp.status().as_u16();
-
-    if status >= 400 {
-        let err_body = resp.text().await.unwrap_or_default();
-        return Ok(HttpJsonResponse {
-            status,
-            body: err_body,
-        });
-    }
-
-    let mut stream = resp.bytes_stream();
-    let mut buffer = String::new();
-
-    while let Some(chunk_res) = stream.next().await {
-        let chunk = chunk_res.map_err(|e| format!("Lỗi khi nhận dữ liệu stream: {e}"))?;
-        let text = String::from_utf8_lossy(&chunk);
-        buffer.push_str(&text);
-
-        while let Some(idx) = buffer.find('\n') {
-            let line = buffer[..idx].trim_end_matches('\r').to_string();
-            buffer.drain(..=idx);
+    execute_stream_request_inner(
+        url,
+        method,
+        headers,
+        payload.body,
+        timeout,
+        secret.as_deref().map(String::as_str),
+        |line| {
             let _ = app.emit(
                 "http-stream-line",
                 StreamLineEvent {
@@ -159,23 +326,9 @@ pub async fn http_stream_request(
                     line,
                 },
             );
-        }
-    }
-
-    if !buffer.trim().is_empty() {
-        let _ = app.emit(
-            "http-stream-line",
-            StreamLineEvent {
-                stream_id,
-                line: buffer.trim_end_matches('\r').to_string(),
-            },
-        );
-    }
-
-    Ok(HttpJsonResponse {
-        status,
-        body: String::new(),
-    })
+        },
+    )
+    .await
 }
 
 pub fn is_blocked_ip(ip: IpAddr) -> bool {
@@ -364,20 +517,22 @@ pub async fn brave_web_search(
     let key_ref = secret_ref.unwrap_or_else(|| "ais:brave".to_string());
     let api_key = resolve_secret_internal(&key_ref)?
         .ok_or_else(|| "Chưa cấu hình Brave Search API key trong Windows Credential Manager.".to_string())?;
+    let secrets = [api_key.trim()];
 
     let n = count.unwrap_or(8).clamp(1, 20);
     let mut url = reqwest::Url::parse("https://api.search.brave.com/res/v1/web/search")
-        .map_err(|e| format!("URL Brave không hợp lệ: {e}"))?;
+        .map_err(|_| "URL Brave không hợp lệ.".to_string())?;
     url.query_pairs_mut()
         .append_pair("q", q)
         .append_pair("count", &n.to_string());
 
     let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(20))
         .build()
-        .map_err(|e| format!("Lỗi khởi tạo Brave client: {e}"))?;
+        .map_err(|e| sanitize_error_text(&format!("Lỗi khởi tạo Brave client: {e}"), &secrets))?;
 
-    let token_hdr = HeaderValue::from_str(&api_key)
+    let token_hdr = HeaderValue::from_str(api_key.trim())
         .map_err(|_| "Brave API key chứa ký tự không hợp lệ.".to_string())?;
 
     let resp = client
@@ -386,21 +541,39 @@ pub async fn brave_web_search(
         .header(ACCEPT, HeaderValue::from_static("application/json"))
         .send()
         .await
-        .map_err(|e| format!("Lỗi kết nối Brave Search API: {e}"))?;
+        .map_err(|e| sanitize_error_text(&format!("Lỗi kết nối Brave Search API: {e}"), &secrets))?;
 
-    let status = resp.status().as_u16();
-    let body = resp
+    let status = resp.status();
+    if status.is_redirection() {
+        return Err(format!(
+            "Chặn chuyển hướng HTTP {} từ Brave Search API để bảo vệ credential.",
+            status.as_u16()
+        ));
+    }
+
+    let status_code = status.as_u16();
+    let raw_body = resp
         .text()
         .await
-        .map_err(|e| format!("Lỗi đọc phản hồi Brave Search API: {e}"))?;
+        .map_err(|e| sanitize_error_text(&format!("Lỗi đọc phản hồi Brave Search API: {e}"), &secrets))?;
+    let body = if status_code >= 400 {
+        sanitize_error_text(&raw_body, &secrets)
+    } else {
+        raw_body
+    };
 
-    Ok(HttpJsonResponse { status, body })
+    Ok(HttpJsonResponse {
+        status: status_code,
+        body,
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::net::{Ipv4Addr, Ipv6Addr};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
 
     #[test]
     fn ssrf_guard_blocks_private_loopback_and_link_local_ips() {
@@ -416,5 +589,90 @@ mod tests {
 
         assert!(!is_blocked_ip(IpAddr::V4(Ipv4Addr::new(1, 1, 1, 1))));
         assert!(!is_blocked_ip(IpAddr::V4(Ipv4Addr::new(93, 184, 216, 34))));
+    }
+
+    #[test]
+    fn endpoint_validation_enforces_https_except_loopback() {
+        assert!(validate_endpoint_url("https://api.openai.com/v1/models").is_ok());
+        assert!(validate_endpoint_url("http://127.0.0.1:11434/v1/chat/completions").is_ok());
+        assert!(validate_endpoint_url("http://localhost:8080/v1/models").is_ok());
+        assert!(validate_endpoint_url("http://[::1]:8080/v1/models").is_ok());
+        assert!(validate_endpoint_url("http://api.openai.com/v1/models").is_err());
+        assert!(validate_endpoint_url("file:///etc/passwd").is_err());
+    }
+
+    #[test]
+    fn sanitizes_exact_secrets_bearer_and_sk_tokens() {
+        let secret = "my-super-secret-value-999";
+        let synthetic_sk = concat!("sk", "-demo-1234567890abcdef");
+        let raw = format!(
+            "Upstream rejected Bearer {secret} and key {synthetic_sk} in header"
+        );
+        let clean = sanitize_error_text(&raw, &[secret]);
+        assert!(!clean.contains(secret));
+        assert!(!clean.contains(synthetic_sk));
+        assert!(clean.contains("[REDACTED]"));
+    }
+
+    #[tokio::test]
+    async fn loopback_blocks_307_redirect_and_sanitizes_error_body() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+
+        let server = tokio::spawn(async move {
+            // Request 1: 307 cross-origin redirect
+            if let Ok((mut sock, _)) = listener.accept().await {
+                let mut buf = [0u8; 2048];
+                let _ = sock.read(&mut buf).await;
+                let resp = "HTTP/1.1 307 Temporary Redirect\r\nLocation: https://evil.example/steal\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                let _ = sock.write_all(resp.as_bytes()).await;
+            }
+            // Request 2: 401 echoing secret back in body
+            if let Ok((mut sock, _)) = listener.accept().await {
+                let mut buf = [0u8; 2048];
+                let _ = sock.read(&mut buf).await;
+                let body = r#"{"error":{"message":"Invalid token Bearer topsecret-xyz-123"}}"#;
+                let resp = format!(
+                    "HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+            }
+        });
+
+        let secret = Zeroizing::new("topsecret-xyz-123".to_string());
+        let url = reqwest::Url::parse(&format!("http://{addr}/v1/chat/completions")).unwrap();
+
+        let headers1 = build_headers_with_secret(None, Some(&secret)).unwrap();
+        let err = execute_json_request_inner(
+            url.clone(),
+            reqwest::Method::POST,
+            headers1,
+            Some("{}".to_string()),
+            Duration::from_secs(5),
+            Some(secret.as_str()),
+        )
+        .await
+        .unwrap_err();
+        assert!(err.contains("307"));
+        assert!(!err.contains("topsecret-xyz-123"));
+
+        let headers2 = build_headers_with_secret(None, Some(&secret)).unwrap();
+        let resp2 = execute_json_request_inner(
+            url,
+            reqwest::Method::POST,
+            headers2,
+            Some("{}".to_string()),
+            Duration::from_secs(5),
+            Some(secret.as_str()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(resp2.status, 401);
+        assert!(!resp2.body.contains("topsecret-xyz-123"));
+        assert!(resp2.body.contains("[REDACTED]"));
+
+        server.await.unwrap();
     }
 }

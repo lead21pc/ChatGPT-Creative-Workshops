@@ -282,6 +282,19 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
 
   const handleTestConnection = async () => {
     if (!selectedProfile) return;
+    if (selectedProfile.kind === "openai-compatible" && selectedProfile.secretRef) {
+      const saved = settings.profiles.find((p) => p.id === selectedProfile.id);
+      const savedBase = saved?.baseUrl.trim().replace(/\/+$/, "").toLowerCase() ?? "";
+      const draftBase = selectedProfile.baseUrl.trim().replace(/\/+$/, "").toLowerCase();
+      if (!saved || saved.secretRef !== selectedProfile.secretRef || savedBase !== draftBase) {
+        setTestResult({
+          ok: false,
+          detail:
+            "Hãy bấm 'Lưu cài đặt' trước khi kiểm tra kết nối với endpoint/secretRef vừa chỉnh sửa (ràng buộc bảo mật credential ở tầng native).",
+        });
+        return;
+      }
+    }
     setTesting(true);
     setTestResult(null);
     try {

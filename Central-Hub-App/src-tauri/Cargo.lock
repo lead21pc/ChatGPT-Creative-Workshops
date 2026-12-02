@@ -311,6 +311,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-dialog",
  "tokio",
+ "zeroize",
 ]
 
 [[package]]

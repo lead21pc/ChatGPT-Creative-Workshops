@@ -4,6 +4,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import type { AppSettings, ChatSession } from "../hub/types";
 
 export interface HttpBridgeRequest {
+  profileId?: string;
   url: string;
   method: string;
   secretRef?: string;

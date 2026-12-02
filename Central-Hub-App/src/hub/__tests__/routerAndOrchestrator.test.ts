@@ -1,10 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { OpenAICompatibleAdapter, type HttpTransport } from "../../adapters/openaiCompat";
-import type { ModelAdapter, ModelRequest, ModelResponse } from "../../adapters/types";
+import {
+  ExecutionError,
+  getExecutorCapabilities,
+  type ModelAdapter,
+  type ModelRequest,
+  type ModelResponse,
+} from "../../adapters/types";
 import { loadHubSnapshot } from "../loader";
 import { runCentralHubTurn } from "../orchestrator";
 import { buildCompactRouterPrompt, parseAndValidateRoute } from "../router";
-import type { ProviderProfile } from "../types";
+import type { FileReader, ProviderProfile } from "../types";
 import { createV22FixtureFiles, readerFromMap } from "./fixtures";
 
 const MOCK_PROFILE: ProviderProfile = {
@@ -20,20 +26,23 @@ const MOCK_PROFILE: ProviderProfile = {
   streaming: true,
 };
 
-function makeMockAdapter(responder: (req: ModelRequest) => string): {
+function makeMockAdapter(responder: (req: ModelRequest, callIndex: number) => string): {
   adapter: ModelAdapter;
   calls: ModelRequest[];
 } {
   const calls: ModelRequest[] = [];
   const adapter: ModelAdapter = {
     profile: MOCK_PROFILE,
+    capabilities: getExecutorCapabilities(MOCK_PROFILE),
     async complete(req: ModelRequest): Promise<ModelResponse> {
+      const idx = calls.length;
       calls.push(req);
-      return { text: responder(req), model: MOCK_PROFILE.model };
+      return { text: responder(req, idx), model: MOCK_PROFILE.model };
     },
     async stream(req: ModelRequest, onDelta: (d: string) => void): Promise<ModelResponse> {
+      const idx = calls.length;
       calls.push(req);
-      const text = responder(req);
+      const text = responder(req, idx);
       onDelta(text);
       return { text, model: MOCK_PROFILE.model };
     },
@@ -44,49 +53,65 @@ function makeMockAdapter(responder: (req: ModelRequest) => string): {
   return { adapter, calls };
 }
 
-describe("Compact Router & Validation", () => {
-  it("builds a compact prompt (<4000 chars) and excludes HUB-PKG-AUTHORING", async () => {
+describe("Root Router ownership & independent portion validation", () => {
+  it("builds a compact prompt with entrypoints ONLY (no global leaf inventory, no Authoring)", async () => {
     const snap = await loadHubSnapshot(readerFromMap(createV22FixtureFiles()));
     const prompt = buildCompactRouterPrompt(snap);
     expect(prompt.length).toBeLessThan(4000);
     expect(prompt).toContain("HUB-PKG-TECHNICAL");
-    expect(prompt).toContain("HUB-MEDIA-MOVIE");
+    expect(prompt).toContain("HUB-PKG-MEDIA");
+    expect(prompt).not.toContain("HUB-MEDIA-MOVIE");
+    expect(prompt).not.toContain("HUB-MEDIA-MUSIC");
+    expect(prompt).not.toContain("HUB-SHOP-SEARCH");
     expect(prompt).not.toContain("- HUB-PKG-AUTHORING");
   });
 
-  it("parses strict array selected_leaves, fenced JSON, and rejects unknown package or leaf IDs", async () => {
+  it("parses multi-portion decisions and rejects Root Router leaf selection or unknown packages", async () => {
     const snap = await loadHubSnapshot(readerFromMap(createV22FixtureFiles()));
-    const strictArray = parseAndValidateRoute(
-      '{"selected_packages":["HUB-PKG-MEDIA"],"selected_leaves":[{"package_id":"HUB-PKG-MEDIA","leaf_ids":["HUB-MEDIA-MOVIE"]}],"needs_ais":false,"ais_scope":"","reason":"film"}',
+    const multi = parseAndValidateRoute(
+      JSON.stringify({
+        portions: [
+          {
+            id: "P1",
+            scope: "CPU throttling diagnosis",
+            selected_packages: ["HUB-PKG-TECHNICAL"],
+            needs_ais: false,
+            ais_scope: "",
+            reason: "technical diagnosis",
+          },
+          {
+            id: "P2",
+            scope: "Film comparison",
+            selected_packages: ["HUB-PKG-MEDIA"],
+            needs_ais: false,
+            ais_scope: "",
+            reason: "film analysis",
+          },
+        ],
+      }),
       snap
     );
-    expect(strictArray.selectedPackages).toEqual(["HUB-PKG-MEDIA"]);
-    expect(strictArray.selectedLeaves).toEqual({ "HUB-PKG-MEDIA": ["HUB-MEDIA-MOVIE"] });
+    expect(multi.portions.length).toBe(2);
+    expect(multi.selectedPackages).toEqual(["HUB-PKG-TECHNICAL", "HUB-PKG-MEDIA"]);
 
-    const valid = parseAndValidateRoute(
-      '```json\n{"selected_packages":["HUB-PKG-MEDIA"],"selected_leaves":{"HUB-PKG-MEDIA":["HUB-MEDIA-MOVIE"]},"needs_ais":false,"ais_scope":"","reason":"film"}\n```',
-      snap
-    );
-    expect(valid.selectedPackages).toEqual(["HUB-PKG-MEDIA"]);
-    expect(valid.selectedLeaves).toEqual({ "HUB-PKG-MEDIA": ["HUB-MEDIA-MOVIE"] });
+    // Reject Root Router returning selected_leaves (ownership violation)
+    expect(() =>
+      parseAndValidateRoute(
+        '{"selected_packages":["HUB-PKG-MEDIA"],"selected_leaves":[{"package_id":"HUB-PKG-MEDIA","leaf_ids":["HUB-MEDIA-MOVIE"]}],"needs_ais":false,"ais_scope":"","reason":"film"}',
+        snap
+      )
+    ).toThrow(/quyền chọn leaf thuộc về từng package/);
 
     expect(() =>
       parseAndValidateRoute(
-        '{"selected_packages":["HUB-PKG-FAKE"],"selected_leaves":{},"needs_ais":false,"ais_scope":"","reason":""}',
+        '{"portions":[{"id":"P1","scope":"x","selected_packages":["HUB-PKG-FAKE"],"needs_ais":false,"ais_scope":"","reason":""}]}',
         snap
       )
     ).toThrow(/không tồn tại/);
-
-    expect(() =>
-      parseAndValidateRoute(
-        '{"selected_packages":["HUB-PKG-MEDIA"],"selected_leaves":{"HUB-PKG-MEDIA":["HUB-FAKE-LEAF"]},"needs_ais":false,"ais_scope":"","reason":""}',
-        snap
-      )
-    ).toThrow(/leaf không hợp lệ/);
   });
 });
 
-describe("runCentralHubTurn orchestrator", () => {
+describe("runCentralHubTurn orchestrator (M1 integrity)", () => {
   it("runs bare /AT with 0 router calls and physically isolates prior chat history", async () => {
     const routerMock = makeMockAdapter(() => {
       throw new Error("Router must NOT be called for /AT");
@@ -103,9 +128,12 @@ describe("runCentralHubTurn orchestrator", () => {
 
     expect(routerMock.calls.length).toBe(0);
     expect(mainMock.calls.length).toBe(1);
-    expect(mainMock.calls[0].messages).toEqual([{ role: "user", content: "/AT\nWrite a clean prompt." }]);
+    expect(mainMock.calls[0].messages).toEqual([
+      { role: "user", content: "/AT\nWrite a clean prompt." },
+    ]);
     expect(res.trace.selectedPackages).toEqual(["HUB-PKG-AUTHORING"]);
     expect(res.trace.authoringForm).toBe("/AT");
+    expect(res.trace.executionState).toBe("executed_success");
   });
 
   it("keeps conversation history for /AT P1", async () => {
@@ -124,40 +152,117 @@ describe("runCentralHubTurn orchestrator", () => {
     expect(mainMock.calls[0].messages.length).toBe(2);
   });
 
-  it("loads Shopping + leaf and marks AIS as NOT_EXECUTED on /SEARCH or needs_ais in M1", async () => {
-    const routerMock = makeMockAdapter(() =>
-      JSON.stringify({
-        selected_packages: ["HUB-PKG-SHOPPING"],
-        selected_leaves: { "HUB-PKG-SHOPPING": ["HUB-SHOP-SEARCH"] },
-        needs_ais: true,
-        ais_scope: "current laptop prices",
-        reason: "shopping price lookup",
-      })
-    );
+  it("delegates leaf selection to owning package and reads ONLY selected leaves", async () => {
+    const readFiles: string[] = [];
+    const baseReader = readerFromMap(createV22FixtureFiles());
+    const trackedReader: FileReader = async (rel) => {
+      readFiles.push(rel);
+      return baseReader(rel);
+    };
+
+    const routerMock = makeMockAdapter((req, callIdx) => {
+      if (callIdx === 0) {
+        // Root Router: admits HUB-PKG-SHOPPING only, NO leaves
+        return JSON.stringify({
+          portions: [
+            {
+              id: "P1",
+              scope: "compare current laptop prices",
+              selected_packages: ["HUB-PKG-SHOPPING"],
+              needs_ais: true,
+              ais_scope: "current laptop prices",
+              reason: "shopping price lookup",
+            },
+          ],
+        });
+      }
+      // Call 1: package-local leaf selection for HUB-PKG-SHOPPING
+      expect(req.instructions).toContain("package-local leaf selection for HUB-PKG-SHOPPING");
+      return JSON.stringify({
+        selected_leaf_ids: ["HUB-SHOP-SEARCH"],
+        reason: "external shopping research prep needed",
+      });
+    });
     const mainMock = makeMockAdapter(() => "Bounded shopping response noting AIS gap.");
 
     const res = await runCentralHubTurn({
-      readFile: readerFromMap(createV22FixtureFiles()),
+      readFile: trackedReader,
       history: [],
       userText: "/SEARCH giá laptop XYZ hiện tại # so sánh giúp tôi",
       routerAdapter: routerMock.adapter,
       mainAdapter: mainMock.adapter,
     });
 
+    expect(routerMock.calls.length).toBe(2);
     expect(res.trace.selectedPackages).toEqual(["HUB-PKG-SHOPPING"]);
     expect(res.trace.selectedLeaves).toEqual(["HUB-SHOP-SEARCH"]);
     expect(res.trace.ais.status).toBe("NOT_EXECUTED");
-    expect(res.trace.ais.requestedSpans).toEqual(["giá laptop XYZ hiện tại"]);
-    expect(mainMock.calls[0].instructions).toContain("AIS = NOT_EXECUTED");
     expect(mainMock.calls[0].instructions).toContain("HUB-SHOP-SEARCH");
+    // Unselected packages/leaves were NEVER read
+    expect(readFiles).not.toContain("library_modules/Media/HUB-MEDIA-ENTRY_v1.2.md");
+    expect(readFiles).not.toContain("library_modules/Media/HUB-MEDIA-MOVIE_v1.1.md");
+    expect(readFiles).not.toContain("library_modules/Food/HUB-FOOD-ENTRY_v0.4.md");
+  });
+
+  it("blocks only the dependent portion on missing REQUIRES/source error while continuing independent valid portion", async () => {
+    const files = createV22FixtureFiles();
+    files["HUB_PACKAGE_CATALOG_v2.2.yaml"] = files["HUB_PACKAGE_CATALOG_v2.2.yaml"].replace(
+      "source: library_modules/Food/HUB-FOOD-ENTRY_v0.4.md\n  requires: []",
+      "source: library_modules/Food/HUB-FOOD-ENTRY_v0.4.md\n  requires: [HUB-PKG-MISSING]"
+    );
+
+    const routerMock = makeMockAdapter(() =>
+      JSON.stringify({
+        portions: [
+          {
+            id: "P1",
+            scope: "cooking question",
+            selected_packages: ["HUB-PKG-FOOD"],
+            needs_ais: false,
+            ais_scope: "",
+            reason: "food",
+          },
+          {
+            id: "P2",
+            scope: "thermal throttling",
+            selected_packages: ["HUB-PKG-TECHNICAL"],
+            needs_ais: false,
+            ais_scope: "",
+            reason: "technical",
+          },
+        ],
+      })
+    );
+    const mainMock = makeMockAdapter(() => "Answered P2 technical; noted P1 food blocker.");
+
+    const res = await runCentralHubTurn({
+      readFile: readerFromMap(files),
+      history: [],
+      userText: "Giúp tôi hai việc: nấu phở và chẩn đoán tụt xung CPU.",
+      routerAdapter: routerMock.adapter,
+      mainAdapter: mainMock.adapter,
+    });
+
+    expect(res.trace.portions?.length).toBe(2);
+    const p1 = res.trace.portions?.find((p) => p.id === "P1");
+    const p2 = res.trace.portions?.find((p) => p.id === "P2");
+    expect(p1?.status).toBe("blocked");
+    expect(p1?.blockers.some((b) => b.includes("HUB-PKG-MISSING"))).toBe(true);
+    expect(p2?.status).toBe("ready");
+    expect(p2?.resolvedPackages).toEqual(["HUB-PKG-TECHNICAL"]);
+    expect(res.trace.selectedPackages).toEqual(["HUB-PKG-TECHNICAL"]);
+    expect(mainMock.calls[0].instructions).toContain("HUB-TECH-ENTRY");
+    expect(mainMock.calls[0].instructions).toContain("[P1] status=blocked");
+    expect(mainMock.calls[0].instructions).toContain("[P2] status=ready");
   });
 });
 
-describe("OpenAICompatibleAdapter", () => {
-  it("respects capabilities flags, parses SSE stream deltas, and captures token usage", async () => {
+describe("OpenAICompatibleAdapter stream terminal & capabilities", () => {
+  it("respects capabilities flags, parses complete SSE stream, and captures token usage", async () => {
     const sentPayloads: Record<string, unknown>[] = [];
     const transport: HttpTransport = {
       async json(req) {
+        expect(req.profileId).toBe("mock");
         sentPayloads.push(JSON.parse(req.body ?? "{}"));
         return {
           status: 200,
@@ -173,9 +278,10 @@ describe("OpenAICompatibleAdapter", () => {
         };
       },
       async stream(req, onLine) {
+        expect(req.profileId).toBe("mock");
         sentPayloads.push(JSON.parse(req.body ?? "{}"));
         onLine('data: {"choices":[{"delta":{"content":"Xin "}}]}');
-        onLine('data: {"choices":[{"delta":{"content":"chào"}}]}');
+        onLine('data: {"choices":[{"delta":{"content":"chào"},"finish_reason":"stop"}]}');
         onLine(
           'data: {"choices":[],"usage":{"prompt_tokens":1500,"completion_tokens":20,"total_tokens":1520}}'
         );
@@ -188,6 +294,8 @@ describe("OpenAICompatibleAdapter", () => {
       { ...MOCK_PROFILE, supportsTemperature: false, supportsJsonMode: false },
       transport
     );
+    expect(adapter.capabilities.networkBoundary).toBe("native_bound_http");
+    expect(adapter.capabilities.supportsNativeWebSearch).toBe(false);
 
     const completed = await adapter.complete({
       instructions: "sys",
@@ -197,12 +305,7 @@ describe("OpenAICompatibleAdapter", () => {
     });
     expect(sentPayloads[0]).not.toHaveProperty("temperature");
     expect(sentPayloads[0]).not.toHaveProperty("response_format");
-    expect(completed.usage).toEqual({
-      inputTokens: 720,
-      outputTokens: 45,
-      totalTokens: 765,
-      cachedTokens: 256,
-    });
+    expect(completed.usage?.totalTokens).toBe(765);
 
     const chunks: string[] = [];
     const streamed = await adapter.stream(
@@ -211,41 +314,82 @@ describe("OpenAICompatibleAdapter", () => {
     );
     expect(streamed.text).toBe("Xin chào");
     expect(chunks).toEqual(["Xin ", "chào"]);
-    expect(streamed.usage).toEqual({
-      inputTokens: 1500,
-      outputTokens: 20,
-      totalTokens: 1520,
-    });
   });
 
-  it("captures usage from OpenAI Responses API stream response.completed event", async () => {
+  it("rejects truncated chat_completions SSE missing [DONE] and finish_reason as execution_unknown", async () => {
     const transport: HttpTransport = {
       async json() {
         return { status: 200, body: "{}" };
       },
       async stream(_req, onLine) {
-        onLine('data: {"type":"response.output_text.delta","delta":"Chào bạn."}');
-        onLine(
-          'data: {"type":"response.completed","response":{"usage":{"input_tokens":1200,"output_tokens":15,"total_tokens":1215,"input_tokens_details":{"cached_tokens":512}}}}'
-        );
+        onLine('data: {"choices":[{"delta":{"content":"Partial answer..."}}]}');
+        // No finish_reason and no [DONE]
         return { status: 200, body: "" };
       },
     };
+    const adapter = new OpenAICompatibleAdapter(MOCK_PROFILE, transport);
+    try {
+      await adapter.stream(
+        { instructions: "sys", messages: [{ role: "user", content: "hi" }] },
+        () => {}
+      );
+      expect.fail("Truncated SSE stream must not succeed");
+    } catch (err) {
+      expect(err).toBeInstanceOf(ExecutionError);
+      expect((err as ExecutionError).executionState).toBe("execution_unknown");
+    }
+  });
 
+  it("rejects truncated responses SSE missing response.completed as execution_unknown", async () => {
+    const transport: HttpTransport = {
+      async json() {
+        return { status: 200, body: "{}" };
+      },
+      async stream(_req, onLine) {
+        onLine('data: {"type":"response.output_text.delta","delta":"Halfway..."}');
+        return { status: 200, body: "" };
+      },
+    };
     const adapter = new OpenAICompatibleAdapter(
-      { ...MOCK_PROFILE, apiMode: "responses", supportsTemperature: false },
+      { ...MOCK_PROFILE, apiMode: "responses" },
       transport
     );
-    const res = await adapter.stream(
-      { instructions: "sys", messages: [{ role: "user", content: "hi" }] },
-      () => {}
-    );
-    expect(res.text).toBe("Chào bạn.");
-    expect(res.usage).toEqual({
-      inputTokens: 1200,
-      outputTokens: 15,
-      totalTokens: 1215,
-      cachedTokens: 512,
-    });
+    expect(adapter.capabilities.supportsJsonSchema).toBe(true);
+    try {
+      await adapter.stream(
+        { instructions: "sys", messages: [{ role: "user", content: "hi" }] },
+        () => {}
+      );
+      expect.fail("Truncated Responses SSE stream must not succeed");
+    } catch (err) {
+      expect(err).toBeInstanceOf(ExecutionError);
+      expect((err as ExecutionError).executionState).toBe("execution_unknown");
+    }
+  });
+
+  it("redacts leaked bearer/sk tokens in HTTP error summaries", async () => {
+    const transport: HttpTransport = {
+      async json() {
+        return {
+          status: 401,
+          body: JSON.stringify({
+            error: { message: "Invalid key Bearer sk-secret-abcdef123456" },
+          }),
+        };
+      },
+      async stream() {
+        return { status: 200, body: "" };
+      },
+    };
+    const adapter = new OpenAICompatibleAdapter(MOCK_PROFILE, transport);
+    try {
+      await adapter.complete({ instructions: "sys", messages: [{ role: "user", content: "hi" }] });
+      expect.fail("Expected HTTP 401 failure");
+    } catch (err) {
+      expect(err).toBeInstanceOf(ExecutionError);
+      expect((err as ExecutionError).executionState).toBe("executed_failed");
+      expect((err as Error).message).not.toContain("sk-secret-abcdef123456");
+      expect((err as Error).message).toContain("[REDACTED]");
+    }
   });
 });

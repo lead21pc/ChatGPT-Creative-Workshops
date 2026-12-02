@@ -90,6 +90,30 @@ export function TracePanel({ trace }: Props) {
               <strong>Tổng token lượt này:</strong> {formatUsage(trace.totalUsage)}
             </div>
           )}
+          {trace.executionState && (
+            <div>
+              <strong>Trạng thái thực thi:</strong>{" "}
+              <span className="chip">{trace.executionState}</span>
+              {trace.mainCapabilities && (
+                <span className="chip">{trace.mainCapabilities.networkBoundary}</span>
+              )}
+            </div>
+          )}
+          {trace.portions && trace.portions.length > 0 && (
+            <div>
+              <strong>Portions ({trace.portions.length}):</strong>
+              {trace.portions.map((p) => (
+                <div key={p.id}>
+                  <span className={`chip ${p.status === "ready" ? "" : "chip-warn"}`}>
+                    {p.id}: {p.status}
+                  </span>
+                  {p.scope} —{" "}
+                  {p.resolvedPackages.length > 0 ? p.resolvedPackages.join(", ") : "Baseline"}
+                  {p.blockers.length > 0 ? ` | Blocker: ${p.blockers.join("; ")}` : ""}
+                </div>
+              ))}
+            </div>
+          )}
           {trace.routeReason && (
             <div>
               <strong>Lý do chọn gói:</strong> {trace.routeReason}

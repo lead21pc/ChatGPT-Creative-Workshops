@@ -1,6 +1,18 @@
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
+fn is_forbidden_hub_segment(segment: &str) -> bool {
+    let lower = segment.to_ascii_lowercase();
+    matches!(lower.as_str(), "source_archive" | "candidates" | ".git")
+}
+
+fn is_allowed_hub_extension(path: &Path) -> bool {
+    match path.extension().and_then(|e| e.to_str()) {
+        Some(ext) => matches!(ext.to_ascii_lowercase().as_str(), "md" | "yaml" | "yml"),
+        None => false,
+    }
+}
+
 fn validate_relative_path(rel_path: &str) -> Result<PathBuf, String> {
     if rel_path.trim().is_empty() || rel_path.contains('\0') {
         return Err("Đường dẫn tệp không hợp lệ.".to_string());
@@ -13,7 +25,15 @@ fn validate_relative_path(rel_path: &str) -> Result<PathBuf, String> {
     let mut clean = PathBuf::new();
     for comp in path.components() {
         match comp {
-            Component::Normal(part) => clean.push(part),
+            Component::Normal(part) => {
+                let s = part.to_string_lossy();
+                if is_forbidden_hub_segment(&s) {
+                    return Err(format!(
+                        "Từ chối đọc nguồn trong thư mục bị cấm '{s}'."
+                    ));
+                }
+                clean.push(part);
+            }
             Component::CurDir => {}
             Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
                 return Err("Phát hiện đường dẫn vượt ra ngoài thư mục Central Hub.".to_string());
@@ -22,6 +42,9 @@ fn validate_relative_path(rel_path: &str) -> Result<PathBuf, String> {
     }
     if clean.as_os_str().is_empty() {
         return Err("Đường dẫn tương đối rỗng.".to_string());
+    }
+    if !is_allowed_hub_extension(&clean) {
+        return Err("Chỉ cho phép đọc tệp quy tắc .md, .yaml hoặc .yml trong Central Hub.".to_string());
     }
     Ok(clean)
 }
@@ -46,6 +69,9 @@ pub fn read_hub_file_inner(hub_dir: &str, rel_path: &str) -> Result<String, Stri
     }
     if !canonical_target.is_file() {
         return Err(format!("'{rel_path}' không phải là tệp thông thường."));
+    }
+    if !is_allowed_hub_extension(&canonical_target) {
+        return Err("Chỉ cho phép đọc tệp quy tắc .md, .yaml hoặc .yml trong Central Hub.".to_string());
     }
 
     let bytes = fs::read(&canonical_target)
@@ -127,11 +153,34 @@ mod tests {
     #[test]
     fn blocks_parent_traversal_and_absolute_paths() {
         let dir = make_temp_dir("escape");
-        let err1 = read_hub_file_inner(dir.to_str().unwrap(), "../outside.txt").unwrap_err();
+        let err1 = read_hub_file_inner(dir.to_str().unwrap(), "../outside.md").unwrap_err();
         assert!(err1.contains("vượt ra ngoài"));
 
-        let err2 = read_hub_file_inner(dir.to_str().unwrap(), "C:/Windows/win.ini").unwrap_err();
+        let err2 = read_hub_file_inner(dir.to_str().unwrap(), "C:/Windows/win.md").unwrap_err();
         assert!(err2.contains("tuyệt đối"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn blocks_archive_candidates_and_non_control_extensions() {
+        let dir = make_temp_dir("forbidden");
+        let arch = dir.join("Source_archive");
+        let cands = dir.join("candidates");
+        fs::create_dir_all(&arch).unwrap();
+        fs::create_dir_all(&cands).unwrap();
+        fs::write(arch.join("old.md"), "archived").unwrap();
+        fs::write(cands.join("draft.md"), "draft").unwrap();
+        fs::write(dir.join("secrets.json"), "{}").unwrap();
+
+        let e_arch = read_hub_file_inner(dir.to_str().unwrap(), "Source_archive/old.md").unwrap_err();
+        assert!(e_arch.contains("bị cấm"));
+
+        let e_cand = read_hub_file_inner(dir.to_str().unwrap(), "candidates/draft.md").unwrap_err();
+        assert!(e_cand.contains("bị cấm"));
+
+        let e_ext = read_hub_file_inner(dir.to_str().unwrap(), "secrets.json").unwrap_err();
+        assert!(e_ext.contains(".md, .yaml"));
+
         let _ = fs::remove_dir_all(&dir);
     }
 }

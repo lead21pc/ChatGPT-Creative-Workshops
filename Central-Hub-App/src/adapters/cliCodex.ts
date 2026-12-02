@@ -1,13 +1,23 @@
-import type { ProviderProfile } from "../hub/types";
+import type { ExecutorCapabilities, ProviderProfile } from "../hub/types";
 import { formatMessagesForCli, type CliTransport } from "./cliShared";
-import type { ModelAdapter, ModelRequest, ModelResponse, TokenUsage } from "./types";
+import {
+  classifyExecutionError,
+  ExecutionError,
+  getExecutorCapabilities,
+  type ModelAdapter,
+  type ModelRequest,
+  type ModelResponse,
+  type TokenUsage,
+} from "./types";
 
 export class CodexCliAdapter implements ModelAdapter {
   readonly profile: ProviderProfile;
+  readonly capabilities: ExecutorCapabilities;
   private readonly transport: CliTransport;
 
   constructor(profile: ProviderProfile, transport: CliTransport) {
     this.profile = profile;
+    this.capabilities = getExecutorCapabilities(profile);
     this.transport = transport;
   }
 
@@ -27,45 +37,59 @@ export class CodexCliAdapter implements ModelAdapter {
   }
 
   async complete(req: ModelRequest): Promise<ModelResponse> {
-    const res = await this.transport.codexTurn({
-      model: this.profile.model.trim() || undefined,
-      instructions: req.instructions,
-      userText: formatMessagesForCli(req.messages),
-      outputSchema: this.profile.supportsJsonMode && req.jsonMode ? req.jsonSchema : undefined,
-      timeoutSecs: 180,
-    });
-    return {
-      text: res.text,
-      model: this.profile.model.trim() || "codex-default",
-      usage: this.mapUsage(res.usage),
-    };
+    try {
+      const res = await this.transport.codexTurn({
+        model: this.profile.model.trim() || undefined,
+        instructions: req.instructions,
+        userText: formatMessagesForCli(req.messages),
+        outputSchema: this.capabilities.supportsJsonSchema && req.jsonMode ? req.jsonSchema : undefined,
+        timeoutSecs: 180,
+      });
+      return {
+        text: res.text,
+        model: this.profile.model.trim() || "codex-default",
+        usage: this.mapUsage(res.usage),
+      };
+    } catch (err) {
+      throw new ExecutionError(
+        classifyExecutionError(err),
+        err instanceof Error ? err.message : String(err)
+      );
+    }
   }
 
   async stream(req: ModelRequest, onDelta: (delta: string) => void): Promise<ModelResponse> {
     let emitted = false;
-    const res = await this.transport.codexTurn(
-      {
-        model: this.profile.model.trim() || undefined,
-        instructions: req.instructions,
-        userText: formatMessagesForCli(req.messages),
-        outputSchema: this.profile.supportsJsonMode && req.jsonMode ? req.jsonSchema : undefined,
-        timeoutSecs: 240,
-      },
-      this.profile.streaming
-        ? (delta) => {
-            emitted = true;
-            onDelta(delta);
-          }
-        : undefined
-    );
-    if (!emitted && res.text) {
-      onDelta(res.text);
+    try {
+      const res = await this.transport.codexTurn(
+        {
+          model: this.profile.model.trim() || undefined,
+          instructions: req.instructions,
+          userText: formatMessagesForCli(req.messages),
+          outputSchema: this.capabilities.supportsJsonSchema && req.jsonMode ? req.jsonSchema : undefined,
+          timeoutSecs: 240,
+        },
+        this.capabilities.supportsStreaming
+          ? (delta) => {
+              emitted = true;
+              onDelta(delta);
+            }
+          : undefined
+      );
+      if (!emitted && res.text) {
+        onDelta(res.text);
+      }
+      return {
+        text: res.text,
+        model: this.profile.model.trim() || "codex-default",
+        usage: this.mapUsage(res.usage),
+      };
+    } catch (err) {
+      throw new ExecutionError(
+        classifyExecutionError(err),
+        err instanceof Error ? err.message : String(err)
+      );
     }
-    return {
-      text: res.text,
-      model: this.profile.model.trim() || "codex-default",
-      usage: this.mapUsage(res.usage),
-    };
   }
 
   async testConnection(): Promise<{ ok: boolean; detail: string }> {

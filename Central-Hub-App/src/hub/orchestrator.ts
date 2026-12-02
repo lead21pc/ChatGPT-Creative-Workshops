@@ -1,5 +1,11 @@
 import { isQuotaOrRateLimitError, runWithCliFallback } from "../adapters/fallback";
-import type { ModelAdapter, ModelMessage, TokenUsage } from "../adapters/types";
+import {
+  classifyExecutionError,
+  getExecutorCapabilities,
+  type ModelAdapter,
+  type ModelMessage,
+  type TokenUsage,
+} from "../adapters/types";
 import {
   formatEvidenceForHub,
   runCliNativeAis,
@@ -14,13 +20,31 @@ import type {
   FallbackSettings,
 } from "../ais/types";
 import { parseUserDirectives } from "./directiveParser";
-import { loadHubSnapshot } from "./loader";
-import { buildCompactRouterPrompt, parseAndValidateRoute, ROUTE_JSON_SCHEMA } from "./router";
+import {
+  closeHardDependencies,
+  loadHubSnapshot,
+  resolveAisContract,
+  resolveSelectedLeaf,
+  resolveSelectedPackageEntry,
+} from "./loader";
+import {
+  buildCompactRouterPrompt,
+  buildPackageLeafSelectionPrompt,
+  PACKAGE_LEAF_JSON_SCHEMA,
+  parseAndValidatePackageLeaves,
+  parseAndValidateRoute,
+  ROUTE_JSON_SCHEMA,
+} from "./router";
 import type {
+  ExecutionState,
+  ExecutionStepRecord,
   FileReader,
+  HubLeafSpec,
   HubPackageSpec,
   HubSnapshot,
+  PortionResolution,
   ProviderProfile,
+  ReadEvidence,
   RouteDecision,
   TurnPhase,
   TurnTrace,
@@ -124,6 +148,7 @@ function makeNotExecutedPacket(params: {
 
 function buildFinalInstructions(params: {
   snapshot: HubSnapshot;
+  portions: PortionResolution[];
   selectedPackages: HubPackageSpec[];
   selectedLeafContents: Array<{ moduleId: string; content: string }>;
   authoringForm: string | null;
@@ -142,6 +167,25 @@ function buildFinalInstructions(params: {
     runtimeNotes.push(
       `Authoring directive admitted for this turn: ${params.authoringForm}. Follow HUB-AUTH-ENTRY strictly, construct the prompt artifact and stop.`
     );
+  }
+
+  if (params.portions.length > 0) {
+    runtimeNotes.push("SCOPED PORTIONS:");
+    for (const p of params.portions) {
+      const owners =
+        p.resolvedPackages.length > 0 ? p.resolvedPackages.join(", ") : "Baseline (NONE)";
+      const leaves = Object.values(p.selectedLeaves).flat();
+      const leafPart = leaves.length > 0 ? ` | leaves: ${leaves.join(", ")}` : "";
+      const blockerPart = p.blockers.length > 0 ? ` | BLOCKERS: ${p.blockers.join("; ")}` : "";
+      runtimeNotes.push(
+        `- [${p.id}] status=${p.status} | scope=${p.scope} | owners=${owners}${leafPart}${blockerPart}`
+      );
+    }
+    if (params.portions.some((p) => p.status !== "ready")) {
+      runtimeNotes.push(
+        "Continue independently valid portions without claiming equivalent execution of blocked controls."
+      );
+    }
   }
 
   const aisBlock = formatEvidenceForHub(params.aisPacket);
@@ -171,7 +215,8 @@ function buildFinalInstructions(params: {
 }
 
 async function executeAisCoreService(params: {
-  snapshot: HubSnapshot;
+  aisContent: string | null;
+  aisError?: string;
   question: string;
   requestedSpans: string[];
   semanticScope: string;
@@ -194,9 +239,9 @@ async function executeAisCoreService(params: {
     });
   }
 
-  if (!params.snapshot.aisContent) {
+  if (!params.aisContent) {
     return makeNotExecutedPacket({
-      reason: `Không đọc được hợp đồng AIS_PIPELINE_v2.0.md (${params.snapshot.aisError ?? "thiếu tệp"}).`,
+      reason: `Không đọc được hợp đồng AIS (${params.aisError ?? "thiếu tệp hoặc sai binding"}).`,
       requestedSpans: params.requestedSpans,
       semanticScope: params.semanticScope,
       bypassCache: params.bypassCache,
@@ -220,7 +265,7 @@ async function executeAisCoreService(params: {
 
     if (localMode === "local_tool_loop") {
       return runLocalToolLoopAis({
-        aisPipelineContract: params.snapshot.aisContent!,
+        aisPipelineContract: params.aisContent!,
         question: params.question,
         requestedSpans: params.requestedSpans,
         semanticScope: params.semanticScope,
@@ -246,13 +291,14 @@ async function executeAisCoreService(params: {
 
   if (params.aisSettings.preferredMode === "cli_native") {
     const cli = params.aisCliProfile;
-    if (cli && (cli.kind === "cli-codex" || cli.kind === "cli-claude")) {
+    const cliCaps = cli ? getExecutorCapabilities(cli) : null;
+    if (cli && cliCaps?.supportsNativeWebSearch && (cli.kind === "cli-codex" || cli.kind === "cli-claude")) {
       try {
         return await runCliNativeAis({
           cliKind: cli.kind,
           cliModel: cli.model,
           cliProfileName: cli.name,
-          aisPipelineContract: params.snapshot.aisContent,
+          aisPipelineContract: params.aisContent,
           question: params.question,
           requestedSpans: params.requestedSpans,
           semanticScope: params.semanticScope,
@@ -292,13 +338,12 @@ async function executeAisCoreService(params: {
       }
     }
 
-    // Preferred mode is cli_native, but no CLI profile is configured -> try Local AIS if Brave key exists
     const hasBrave = await params.transport.hasBraveKey(params.aisSettings.braveSecretRef);
     if (hasBrave) {
       const localAdapter = params.fallbackApiAdapter ?? params.localModelAdapter;
       params.fallbacks.push({
         phase: "ais",
-        fromProfile: "CLI Native (chưa có profile CLI)",
+        fromProfile: "CLI Native (chưa có profile CLI hỗ trợ web search)",
         toProfile: `${params.aisSettings.fallbackLocalMode} (Brave + ${localAdapter.profile.name})`,
         reason: "Chưa cấu hình profile Codex/Claude CLI cho AIS.",
       });
@@ -314,7 +359,6 @@ async function executeAisCoreService(params: {
     });
   }
 
-  // User explicitly selected local_pipeline or local_tool_loop
   const localAttempt = await runWithCliFallback({
     phase: "ais",
     primaryAdapter: params.localModelAdapter,
@@ -324,7 +368,8 @@ async function executeAisCoreService(params: {
       params.fallbacks.push(rec);
       params.onPhase?.("ais_running", `AIS Fallback: ${rec.fromProfile} → ${rec.toProfile}…`);
     },
-    execute: (adapter) => runLocalMode(params.aisSettings.preferredMode as "local_pipeline" | "local_tool_loop", adapter),
+    execute: (adapter) =>
+      runLocalMode(params.aisSettings.preferredMode as "local_pipeline" | "local_tool_loop", adapter),
   });
   return localAttempt.value;
 }
@@ -337,8 +382,40 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
   const fallbackSettings = input.fallbackSettings ?? DEFAULT_FALLBACK_SETTINGS;
   const fallbackApiAdapter = input.fallbackApiAdapter ?? null;
 
-  input.onPhase?.("loading_hub", "Đang đọc và kiểm chứng bộ quy tắc Central Hub v2.2…");
-  const snapshot = await loadHubSnapshot(input.readFile);
+  const executionSteps: ExecutionStepRecord[] = [];
+  const pushStep = (
+    phase: ExecutionStepRecord["phase"],
+    executorId: string,
+    executorKind: ExecutionStepRecord["executorKind"],
+    state: ExecutionState,
+    detail?: string,
+    portionId?: string
+  ): ExecutionStepRecord => {
+    const rec: ExecutionStepRecord = {
+      seq: executionSteps.length + 1,
+      phase,
+      ...(portionId ? { portionId } : {}),
+      executorId,
+      executorKind,
+      state,
+      ...(detail ? { detail } : {}),
+    };
+    executionSteps.push(rec);
+    return rec;
+  };
+
+  input.onPhase?.("loading_hub", "Đang đọc và xác minh 4 nguồn lõi Central Hub v2.2…");
+  const loadStep = pushStep("source_load", "hub-loader", "deterministic", "execution_started");
+  let snapshot: HubSnapshot;
+  try {
+    snapshot = await loadHubSnapshot(input.readFile);
+    loadStep.state = "executed_success";
+    loadStep.detail = `${snapshot.verifiedFiles.length} tệp lõi đã xác minh`;
+  } catch (err) {
+    loadStep.state = "executed_failed";
+    loadStep.detail = err instanceof Error ? err.message : String(err);
+    throw err;
+  }
 
   input.onPhase?.("parsing_directives", "Đang kiểm tra cú pháp lệnh (/AT, /SEARCH)…");
   const directives = parseUserDirectives(input.userText);
@@ -351,120 +428,323 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
   }
 
   const pkgById = new Map(snapshot.packages.map((p) => [p.packageId, p]));
-  const loadedFiles: string[] = [snapshot.ciPath];
+  const turnPkgCache = new Map<string, HubPackageSpec>();
+  const turnLeafCache = new Map<string, HubLeafSpec>();
+  const readEvidence: ReadEvidence[] = [...snapshot.readEvidence];
+  const loadedFiles: string[] = [snapshot.ciPath, snapshot.architecturePath];
   const selectedPackageSpecs: HubPackageSpec[] = [];
+  const selectedPackageSet = new Set<string>();
   const selectedLeafContents: Array<{ moduleId: string; content: string }> = [];
   const selectedLeafIds: string[] = [];
+  const portionResolutions: PortionResolution[] = [];
 
   let routerUsage: TokenUsage | undefined;
   let usedRouterAdapter: ModelAdapter = input.routerAdapter;
   let routeDecision: RouteDecision = {
+    portions: [],
     selectedPackages: [],
-    selectedLeaves: {},
     needsAis: false,
     aisScope: "",
     reason: "",
   };
 
+  const addLoadedFile = (relPath: string) => {
+    if (!loadedFiles.includes(relPath)) loadedFiles.push(relPath);
+  };
+  const addReadEvidence = (ev: ReadEvidence) => {
+    if (!readEvidence.some((e) => e.relPath === ev.relPath && e.moduleId === ev.moduleId)) {
+      readEvidence.push(ev);
+    }
+  };
+
   if (directives.authoring) {
     const authPkg = pkgById.get("HUB-PKG-AUTHORING");
-    if (!authPkg || authPkg.error || !authPkg.content) {
+    if (!authPkg) {
       throw new Error(
-        `Không thể thực thi ${directives.authoring.form}: gói HUB-PKG-AUTHORING chưa sẵn sàng (${
-          authPkg?.error ?? "thiếu trong Catalog"
-        }).`
+        `Không thể thực thi ${directives.authoring.form}: gói HUB-PKG-AUTHORING thiếu trong Catalog.`
       );
     }
-    selectedPackageSpecs.push(authPkg);
-    loadedFiles.push(authPkg.source);
+    const closure = closeHardDependencies(["HUB-PKG-AUTHORING"], snapshot.packages);
+    if (closure.blockers.length > 0) {
+      throw new Error(
+        `Không thể thực thi ${directives.authoring.form}: ${closure.blockers.join(" | ")}`
+      );
+    }
+    const resolvedPkgs: HubPackageSpec[] = [];
+    for (const depPkgId of closure.orderedPackageIds) {
+      const depSpec = pkgById.get(depPkgId)!;
+      const res = await resolveSelectedPackageEntry(depSpec, input.readFile, turnPkgCache);
+      if (!res.ok) {
+        throw new Error(`Không thể thực thi ${directives.authoring.form}: ${res.error}`);
+      }
+      resolvedPkgs.push(res.spec);
+      if (!selectedPackageSet.has(res.spec.packageId)) {
+        selectedPackageSet.add(res.spec.packageId);
+        selectedPackageSpecs.push(res.spec);
+      }
+      addLoadedFile(res.spec.source);
+      if (res.spec.readEvidence) addReadEvidence(res.spec.readEvidence);
+    }
+
     routeDecision = {
+      portions: [
+        {
+          id: "P1",
+          scope: `Authoring ${directives.authoring.form}`,
+          selectedPackages: ["HUB-PKG-AUTHORING"],
+          needsAis: false,
+          aisScope: "",
+          reason: `Nhận diện trực tiếp lệnh ${directives.authoring.form} bằng parser tất định.`,
+        },
+      ],
       selectedPackages: ["HUB-PKG-AUTHORING"],
-      selectedLeaves: {},
       needsAis: false,
       aisScope: "",
       reason: `Nhận diện trực tiếp lệnh ${directives.authoring.form} bằng parser tất định.`,
     };
+    portionResolutions.push({
+      id: "P1",
+      scope: `Authoring ${directives.authoring.form}`,
+      reason: routeDecision.reason,
+      requestedPackages: ["HUB-PKG-AUTHORING"],
+      resolvedPackages: resolvedPkgs.map((p) => p.packageId),
+      directDependencyEdges: closure.directEdges,
+      selectedLeaves: {},
+      needsAis: false,
+      aisScope: "",
+      status: "ready",
+      blockers: [],
+    });
+    pushStep(
+      "router",
+      "deterministic-directive-parser",
+      "deterministic",
+      "executed_success",
+      directives.authoring.form,
+      "P1"
+    );
   } else {
-    input.onPhase?.("routing", "Đang phân loại gói chuyên biệt (Root Router)…");
+    input.onPhase?.("routing", "Đang phân tách portion và phân loại gói (Root Router)…");
     const routerPrompt = buildCompactRouterPrompt(snapshot);
     const routerMessages: ModelMessage[] = [
       ...input.history.slice(-6),
       { role: "user", content: input.userText },
     ];
 
-    const routeAttempt = await runWithCliFallback({
-      phase: "router",
-      primaryAdapter: input.routerAdapter,
-      fallbackApiAdapter,
-      fallbackEnabled: fallbackSettings.enabled,
-      onFallback: (rec) => {
-        fallbacks.push(rec);
-        input.onPhase?.("routing", `Router Fallback: ${rec.fromProfile} → ${rec.toProfile}…`);
-      },
-      execute: (adapter) =>
-        adapter.complete({
-          instructions: routerPrompt,
-          messages: routerMessages,
-          temperature: 0,
-          jsonMode: true,
-          jsonSchema: ROUTE_JSON_SCHEMA as unknown as Record<string, unknown>,
-        }),
-    });
+    const routeStep = pushStep(
+      "router",
+      input.routerAdapter.profile.id,
+      input.routerAdapter.profile.kind,
+      "execution_started"
+    );
+    try {
+      const routeAttempt = await runWithCliFallback({
+        phase: "router",
+        primaryAdapter: input.routerAdapter,
+        fallbackApiAdapter,
+        fallbackEnabled: fallbackSettings.enabled,
+        onFallback: (rec) => {
+          fallbacks.push(rec);
+          input.onPhase?.("routing", `Router Fallback: ${rec.fromProfile} → ${rec.toProfile}…`);
+        },
+        execute: (adapter) =>
+          adapter.complete({
+            instructions: routerPrompt,
+            messages: routerMessages,
+            temperature: 0,
+            jsonMode: true,
+            jsonSchema: ROUTE_JSON_SCHEMA as unknown as Record<string, unknown>,
+          }),
+      });
 
-    usedRouterAdapter = routeAttempt.usedAdapter;
-    routerUsage = routeAttempt.value.usage;
-    routeDecision = parseAndValidateRoute(routeAttempt.value.text, snapshot);
+      usedRouterAdapter = routeAttempt.usedAdapter;
+      routerUsage = routeAttempt.value.usage;
+      routeDecision = parseAndValidateRoute(routeAttempt.value.text, snapshot);
+      routeStep.executorId = usedRouterAdapter.profile.id;
+      routeStep.executorKind = usedRouterAdapter.profile.kind;
+      routeStep.state = "executed_success";
+      routeStep.detail = `${routeDecision.portions.length} portion`;
+    } catch (err) {
+      routeStep.state = classifyExecutionError(err);
+      routeStep.detail = err instanceof Error ? err.message : String(err);
+      throw err;
+    }
 
-    for (const pid of routeDecision.selectedPackages) {
-      const pkg = pkgById.get(pid);
-      if (!pkg) {
-        blockers.push(`Gói ${pid} không tồn tại.`);
-        continue;
+    // Resolve each independent portion separately: REQUIRES closure -> entry SOURCE_RESOLUTION -> package-owned leaf selection
+    for (const portion of routeDecision.portions) {
+      const pBlockers: string[] = [];
+      const pResolvedPkgIds: string[] = [];
+      const pSelectedLeaves: Record<string, string[]> = {};
+
+      const closure = closeHardDependencies(portion.selectedPackages, snapshot.packages);
+      if (closure.blockers.length > 0) {
+        pBlockers.push(...closure.blockers);
+        blockers.push(...closure.blockers.map((b) => `[${portion.id}] ${b}`));
       }
-      if (pkg.error || !pkg.content) {
-        blockers.push(`Gói ${pid} bị chặn: ${pkg.error ?? "không đọc được nội dung"}.`);
-        continue;
-      }
-      selectedPackageSpecs.push(pkg);
-      loadedFiles.push(pkg.source);
 
-      const requestedLeaves = routeDecision.selectedLeaves[pid] ?? [];
-      for (const lid of requestedLeaves) {
-        const leaf = pkg.leaves.find((l) => l.moduleId === lid);
-        if (!leaf || leaf.error || !leaf.content) {
-          blockers.push(`Lá ${lid} của gói ${pid} bị chặn: ${leaf?.error ?? "không đọc được"}.`);
+      for (const pid of closure.orderedPackageIds) {
+        const pkgSpec = pkgById.get(pid);
+        if (!pkgSpec) {
+          const msg = `Gói ${pid} không tồn tại.`;
+          pBlockers.push(msg);
+          blockers.push(`[${portion.id}] ${msg}`);
           continue;
         }
-        selectedLeafContents.push({ moduleId: leaf.moduleId, content: leaf.content });
-        selectedLeafIds.push(leaf.moduleId);
-        loadedFiles.push(leaf.source);
+        const entryRes = await resolveSelectedPackageEntry(pkgSpec, input.readFile, turnPkgCache);
+        if (!entryRes.ok) {
+          const msg = `Gói ${pid} bị chặn: ${entryRes.error}`;
+          pBlockers.push(msg);
+          blockers.push(`[${portion.id}] ${msg}`);
+          continue;
+        }
+
+        const resolvedPkg = entryRes.spec;
+        pResolvedPkgIds.push(resolvedPkg.packageId);
+        if (!selectedPackageSet.has(resolvedPkg.packageId)) {
+          selectedPackageSet.add(resolvedPkg.packageId);
+          selectedPackageSpecs.push(resolvedPkg);
+        }
+        addLoadedFile(resolvedPkg.source);
+        if (resolvedPkg.readEvidence) addReadEvidence(resolvedPkg.readEvidence);
+
+        // Package-owned optional leaf selection (ONLY for growing packages declaring leaves)
+        if (resolvedPkg.leaves.length > 0) {
+          const leafStep = pushStep(
+            "package_leaf_select",
+            usedRouterAdapter.profile.id,
+            usedRouterAdapter.profile.kind,
+            "execution_started",
+            resolvedPkg.packageId,
+            portion.id
+          );
+          try {
+            const leafPrompt = buildPackageLeafSelectionPrompt(resolvedPkg, portion.scope);
+            const leafAttempt = await runWithCliFallback({
+              phase: "router",
+              primaryAdapter: usedRouterAdapter,
+              fallbackApiAdapter,
+              fallbackEnabled: fallbackSettings.enabled,
+              onFallback: (rec) => {
+                fallbacks.push(rec);
+              },
+              execute: (adapter) =>
+                adapter.complete({
+                  instructions: leafPrompt,
+                  messages: [{ role: "user", content: input.userText }],
+                  temperature: 0,
+                  jsonMode: true,
+                  jsonSchema: PACKAGE_LEAF_JSON_SCHEMA as unknown as Record<string, unknown>,
+                }),
+            });
+            routerUsage = combineUsages(routerUsage, leafAttempt.value.usage);
+            const leafDecision = parseAndValidatePackageLeaves(
+              leafAttempt.value.text,
+              resolvedPkg
+            );
+            leafStep.executorId = leafAttempt.usedAdapter.profile.id;
+            leafStep.executorKind = leafAttempt.usedAdapter.profile.kind;
+            leafStep.state = "executed_success";
+            leafStep.detail = `${resolvedPkg.packageId} -> [${leafDecision.selectedLeafIds.join(", ")}]`;
+
+            for (const lid of leafDecision.selectedLeafIds) {
+              const leafMeta = resolvedPkg.leaves.find((l) => l.moduleId === lid);
+              if (!leafMeta) continue;
+              const leafRes = await resolveSelectedLeaf(
+                resolvedPkg,
+                leafMeta,
+                input.readFile,
+                turnLeafCache
+              );
+              if (!leafRes.ok) {
+                const msg = `Lá ${lid} của gói ${resolvedPkg.packageId} bị chặn: ${leafRes.error}`;
+                pBlockers.push(msg);
+                blockers.push(`[${portion.id}] ${msg}`);
+                continue;
+              }
+              if (!pSelectedLeaves[resolvedPkg.packageId]) {
+                pSelectedLeaves[resolvedPkg.packageId] = [];
+              }
+              if (!pSelectedLeaves[resolvedPkg.packageId].includes(leafRes.leaf.moduleId)) {
+                pSelectedLeaves[resolvedPkg.packageId].push(leafRes.leaf.moduleId);
+              }
+              if (!selectedLeafIds.includes(leafRes.leaf.moduleId)) {
+                selectedLeafIds.push(leafRes.leaf.moduleId);
+                selectedLeafContents.push({
+                  moduleId: leafRes.leaf.moduleId,
+                  content: leafRes.leaf.content!,
+                });
+              }
+              addLoadedFile(leafRes.leaf.source);
+              if (leafRes.leaf.readEvidence) addReadEvidence(leafRes.leaf.readEvidence);
+            }
+          } catch (leafErr) {
+            const state = classifyExecutionError(leafErr);
+            leafStep.state = state;
+            const errMsg = leafErr instanceof Error ? leafErr.message : String(leafErr);
+            leafStep.detail = errMsg;
+            const msg = `Chọn leaf cục bộ cho ${resolvedPkg.packageId} thất bại (${state}): ${errMsg}`;
+            pBlockers.push(msg);
+            blockers.push(`[${portion.id}] ${msg}`);
+          }
+        }
       }
+
+      const status: PortionResolution["status"] =
+        pBlockers.length === 0
+          ? "ready"
+          : portion.selectedPackages.length > 0 && pResolvedPkgIds.length === 0
+          ? "blocked"
+          : "partial_blocked";
+
+      portionResolutions.push({
+        id: portion.id,
+        scope: portion.scope,
+        reason: portion.reason,
+        requestedPackages: portion.selectedPackages,
+        resolvedPackages: pResolvedPkgIds,
+        directDependencyEdges: closure.directEdges,
+        selectedLeaves: pSelectedLeaves,
+        needsAis: portion.needsAis,
+        aisScope: portion.aisScope,
+        status,
+        blockers: pBlockers,
+      });
     }
   }
 
-  // AIS 2.0 Core Service dispatch (serves both API and CLI Main adapters)
+  // AIS 2.0 Core Service dispatch (resolves AIS contract on demand via Architecture binding)
   const hasExplicitSearch = !directives.authoring && directives.searchSpans.length > 0;
+  const activeAisPortions = portionResolutions.filter(
+    (p) => p.needsAis && p.status !== "blocked"
+  );
   const needsExternalEvidence =
-    hasExplicitSearch || (!directives.authoring && routeDecision.needsAis);
+    hasExplicitSearch || (!directives.authoring && activeAisPortions.length > 0);
 
   let aisPacket: EvidencePacket = makeNotNeededPacket();
   if (needsExternalEvidence) {
     const requestedSpans = directives.searchSpans.map((s) => s.instruction);
+    const semanticScope =
+      activeAisPortions
+        .map((p) => p.aisScope)
+        .filter(Boolean)
+        .join(" ; ") || routeDecision.aisScope;
     const question =
-      requestedSpans.length > 0
-        ? requestedSpans.join(" ; ")
-        : routeDecision.aisScope || input.userText;
+      requestedSpans.length > 0 ? requestedSpans.join(" ; ") : semanticScope || input.userText;
 
-    if (snapshot.aisContent) {
-      loadedFiles.push(snapshot.aisPath);
+    const aisContractRes = await resolveAisContract(snapshot, input.readFile);
+    const aisStep = pushStep("ais", aisSettings.preferredMode, "ais_service", "execution_started");
+    if (aisContractRes.ok) {
+      addLoadedFile(aisContractRes.evidence.relPath);
+      addReadEvidence(aisContractRes.evidence);
     }
 
     try {
       aisPacket = await executeAisCoreService({
-        snapshot,
+        aisContent: aisContractRes.ok ? aisContractRes.content : null,
+        aisError: aisContractRes.ok ? undefined : aisContractRes.error,
         question,
         requestedSpans,
-        semanticScope: routeDecision.aisScope,
+        semanticScope,
         bypassCache: hasExplicitSearch,
         aisSettings,
         fallbackSettings,
@@ -475,13 +755,23 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
         fallbacks,
         onPhase: input.onPhase,
       });
+      aisStep.state =
+        aisPacket.status === "NOT_EXECUTED"
+          ? "not_executed"
+          : aisPacket.status === "EXECUTED" || aisPacket.status === "PARTIAL"
+          ? "executed_success"
+          : "not_executed";
+      aisStep.detail = `${aisPacket.executor} (${aisPacket.status})`;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      warnings.push(`AIS gặp lỗi thực thi: ${msg}`);
+      const errState = classifyExecutionError(err);
+      aisStep.state = errState;
+      aisStep.detail = msg;
+      warnings.push(`AIS gặp lỗi thực thi (${errState}): ${msg}`);
       aisPacket = makeNotExecutedPacket({
-        reason: `Lỗi khi thực thi AIS: ${msg}`,
+        reason: `Lỗi khi thực thi AIS (${errState}): ${msg}`,
         requestedSpans,
-        semanticScope: routeDecision.aisScope,
+        semanticScope,
         bypassCache: hasExplicitSearch,
       });
     }
@@ -495,6 +785,7 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
 
   const finalInstructions = buildFinalInstructions({
     snapshot,
+    portions: portionResolutions,
     selectedPackages: selectedPackageSpecs,
     selectedLeafContents,
     authoringForm: directives.authoring?.form ?? null,
@@ -511,26 +802,46 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
     `Đã nạp: ${activeLabels}${aisPacket.status === "EXECUTED" ? " + AIS" : ""}. Đang tổng hợp câu trả lời…`
   );
 
-  const mainAttempt = await runWithCliFallback({
-    phase: "main",
-    primaryAdapter: input.mainAdapter,
-    fallbackApiAdapter,
-    fallbackEnabled: fallbackSettings.enabled,
-    onFallback: (rec) => {
-      fallbacks.push(rec);
-      input.onPhase?.("generating", `Main Fallback: ${rec.fromProfile} → ${rec.toProfile}…`);
-    },
-    execute: (adapter) =>
-      adapter.stream(
-        {
-          instructions: finalInstructions,
-          messages: finalMessages,
-        },
-        (delta) => {
-          input.onDelta?.(delta);
-        }
-      ),
-  });
+  const mainStep = pushStep(
+    "main",
+    input.mainAdapter.profile.id,
+    input.mainAdapter.profile.kind,
+    "execution_started"
+  );
+  let mainAttempt: { value: { text: string; model: string; usage?: TokenUsage }; usedAdapter: ModelAdapter };
+  try {
+    mainAttempt = await runWithCliFallback({
+      phase: "main",
+      primaryAdapter: input.mainAdapter,
+      fallbackApiAdapter,
+      fallbackEnabled: fallbackSettings.enabled,
+      onFallback: (rec) => {
+        fallbacks.push(rec);
+        input.onPhase?.("generating", `Main Fallback: ${rec.fromProfile} → ${rec.toProfile}…`);
+      },
+      execute: (adapter) =>
+        adapter.stream(
+          {
+            instructions: finalInstructions,
+            messages: finalMessages,
+          },
+          (delta) => {
+            input.onDelta?.(delta);
+          }
+        ),
+    });
+    mainStep.executorId = mainAttempt.usedAdapter.profile.id;
+    mainStep.executorKind = mainAttempt.usedAdapter.profile.kind;
+    mainStep.state = "executed_success";
+  } catch (err) {
+    mainStep.state = classifyExecutionError(err);
+    mainStep.detail = err instanceof Error ? err.message : String(err);
+    throw err;
+  }
+
+  const mainCapabilities =
+    mainAttempt.usedAdapter.capabilities ??
+    getExecutorCapabilities(mainAttempt.usedAdapter.profile);
 
   const trace: TurnTrace = {
     startedAt,
@@ -545,6 +856,11 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
     selectedPackages: selectedPackageSpecs.map((p) => p.packageId),
     selectedLeaves: selectedLeafIds,
     loadedFiles,
+    portions: portionResolutions,
+    readEvidence,
+    executionState: mainStep.state,
+    executionSteps,
+    mainCapabilities,
     ais: aisPacket,
     routeReason: routeDecision.reason,
     routerUsage,

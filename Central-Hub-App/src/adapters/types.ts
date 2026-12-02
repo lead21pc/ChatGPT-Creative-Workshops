@@ -1,4 +1,4 @@
-import type { ProviderProfile } from "../hub/types";
+import type { ExecutionState, ExecutorCapabilities, ProviderProfile } from "../hub/types";
 
 export interface ModelMessage {
   role: "user" | "assistant";
@@ -26,8 +26,58 @@ export interface ModelResponse {
   usage?: TokenUsage;
 }
 
+export class ExecutionError extends Error {
+  readonly executionState: ExecutionState;
+
+  constructor(executionState: ExecutionState, message: string) {
+    super(message);
+    this.name = "ExecutionError";
+    this.executionState = executionState;
+  }
+}
+
+export function classifyExecutionError(err: unknown): ExecutionState {
+  if (err instanceof ExecutionError) {
+    return err.executionState;
+  }
+  const msg = err instanceof Error ? err.message : String(err ?? "");
+  if (
+    /timed?\s*out|timeout|kết thúc stream.*thiếu|đứt kết nối|broken pipe|connection reset|unexpected eof|eof/i.test(
+      msg
+    )
+  ) {
+    return "execution_unknown";
+  }
+  if (/chưa cấu hình|không hợp lệ cho HTTP|ràng buộc|redirect|bị chặn|chỉ cho phép/i.test(msg)) {
+    return "not_executed";
+  }
+  return "executed_failed";
+}
+
+export function getExecutorCapabilities(profile: ProviderProfile): ExecutorCapabilities {
+  if (profile.kind === "openai-compatible") {
+    return {
+      supportsStreaming: profile.streaming,
+      supportsTemperature: profile.supportsTemperature,
+      supportsJsonMode: profile.supportsJsonMode,
+      supportsJsonSchema: profile.supportsJsonMode && profile.apiMode === "responses",
+      supportsNativeWebSearch: false,
+      networkBoundary: "native_bound_http",
+    };
+  }
+  return {
+    supportsStreaming: profile.streaming,
+    supportsTemperature: false,
+    supportsJsonMode: profile.supportsJsonMode,
+    supportsJsonSchema: profile.supportsJsonMode,
+    supportsNativeWebSearch: true,
+    networkBoundary: "external_cli_subprocess",
+  };
+}
+
 export interface ModelAdapter {
   readonly profile: ProviderProfile;
+  readonly capabilities?: ExecutorCapabilities;
   complete(req: ModelRequest): Promise<ModelResponse>;
   stream(req: ModelRequest, onDelta: (delta: string) => void): Promise<ModelResponse>;
   testConnection(): Promise<{ ok: boolean; detail: string }>;

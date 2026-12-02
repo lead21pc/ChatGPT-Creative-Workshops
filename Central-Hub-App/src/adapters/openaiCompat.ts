@@ -1,6 +1,14 @@
 import type { HttpBridgeRequest, HttpBridgeResponse } from "../bridge/tauriBridge";
-import type { ProviderProfile } from "../hub/types";
-import type { ModelAdapter, ModelRequest, ModelResponse, TokenUsage } from "./types";
+import type { ExecutorCapabilities, ProviderProfile } from "../hub/types";
+import {
+  classifyExecutionError,
+  ExecutionError,
+  getExecutorCapabilities,
+  type ModelAdapter,
+  type ModelRequest,
+  type ModelResponse,
+  type TokenUsage,
+} from "./types";
 
 export interface HttpTransport {
   json(payload: HttpBridgeRequest): Promise<HttpBridgeResponse>;
@@ -9,6 +17,13 @@ export interface HttpTransport {
 
 function normalizeBaseUrl(baseUrl: string): string {
   return baseUrl.trim().replace(/\/+$/, "");
+}
+
+function redactSecretLikeTokens(text: string): string {
+  return text
+    .replace(/Bearer\s+[A-Za-z0-9._~+/=-]{6,}/gi, "Bearer [REDACTED]")
+    .replace(/\bsk-[A-Za-z0-9_-]{8,}\b/g, "[REDACTED]")
+    .replace(/X-Subscription-Token\s*[:=]\s*\S+/gi, "X-Subscription-Token: [REDACTED]");
 }
 
 function parseTokenUsage(raw: unknown): TokenUsage | undefined {
@@ -80,21 +95,23 @@ function summarizeHttpError(status: number, body: string): string {
   try {
     const parsed = JSON.parse(body) as { error?: { message?: string } };
     if (parsed?.error?.message) {
-      return `HTTP ${status}: ${parsed.error.message}`;
+      return redactSecretLikeTokens(`HTTP ${status}: ${parsed.error.message}`);
     }
   } catch {
     // ignore JSON parse failure
   }
-  const snippet = body.trim().slice(0, 240);
+  const snippet = redactSecretLikeTokens(body.trim().slice(0, 240));
   return snippet ? `HTTP ${status}: ${snippet}` : `HTTP ${status}`;
 }
 
 export class OpenAICompatibleAdapter implements ModelAdapter {
   readonly profile: ProviderProfile;
+  readonly capabilities: ExecutorCapabilities;
   private readonly transport: HttpTransport;
 
   constructor(profile: ProviderProfile, transport: HttpTransport) {
     this.profile = profile;
+    this.capabilities = getExecutorCapabilities(profile);
     this.transport = transport;
   }
 
@@ -115,25 +132,25 @@ export class OpenAICompatibleAdapter implements ModelAdapter {
         store: false,
         stream,
       };
-      if (this.profile.supportsTemperature && typeof req.temperature === "number") {
+      if (this.capabilities.supportsTemperature && typeof req.temperature === "number") {
         body.temperature = req.temperature;
       }
-      if (this.profile.supportsJsonMode && req.jsonMode) {
-        body.text = req.jsonSchema
-          ? {
-              format: {
-                type: "json_schema",
-                name: "central_hub_route",
-                strict: true,
-                schema: req.jsonSchema,
-              },
-            }
-          : { format: { type: "json_object" } };
+      if (this.capabilities.supportsJsonMode && req.jsonMode) {
+        body.text =
+          this.capabilities.supportsJsonSchema && req.jsonSchema
+            ? {
+                format: {
+                  type: "json_schema",
+                  name: "central_hub_route",
+                  strict: true,
+                  schema: req.jsonSchema,
+                },
+              }
+            : { format: { type: "json_object" } };
       }
       return body;
     }
 
-    // Universal OpenAI-compatible Chat Completions (OpenAI, OpenRouter, DeepSeek, Groq, Gemini-compat, Ollama...)
     const messages = [
       { role: "system", content: req.instructions },
       ...req.messages.map((m) => ({ role: m.role, content: m.content })),
@@ -146,10 +163,10 @@ export class OpenAICompatibleAdapter implements ModelAdapter {
     if (stream) {
       body.stream_options = { include_usage: true };
     }
-    if (this.profile.supportsTemperature && typeof req.temperature === "number") {
+    if (this.capabilities.supportsTemperature && typeof req.temperature === "number") {
       body.temperature = req.temperature;
     }
-    if (this.profile.supportsJsonMode && req.jsonMode) {
+    if (this.capabilities.supportsJsonMode && req.jsonMode) {
       body.response_format = { type: "json_object" };
     }
     return body;
@@ -157,23 +174,39 @@ export class OpenAICompatibleAdapter implements ModelAdapter {
 
   async complete(req: ModelRequest): Promise<ModelResponse> {
     const body = this.buildBody(req, false);
-    const resp = await this.transport.json({
-      url: this.endpointUrl(),
-      method: "POST",
-      secretRef: this.profile.secretRef || undefined,
-      body: JSON.stringify(body),
-      timeoutSecs: 120,
-    });
+    let resp: HttpBridgeResponse;
+    try {
+      resp = await this.transport.json({
+        profileId: this.profile.id,
+        url: this.endpointUrl(),
+        method: "POST",
+        secretRef: this.profile.secretRef || undefined,
+        body: JSON.stringify(body),
+        timeoutSecs: 120,
+      });
+    } catch (err) {
+      const msg = redactSecretLikeTokens(err instanceof Error ? err.message : String(err));
+      throw new ExecutionError(classifyExecutionError(err), msg);
+    }
 
+    if (resp.status >= 300 && resp.status < 400) {
+      throw new ExecutionError(
+        "not_executed",
+        `Chặn chuyển hướng HTTP ${resp.status} từ ${this.profile.name} để bảo vệ credential.`
+      );
+    }
     if (resp.status >= 400) {
-      throw new Error(`Lỗi gọi ${this.profile.name}: ${summarizeHttpError(resp.status, resp.body)}`);
+      throw new ExecutionError(
+        "executed_failed",
+        `Lỗi gọi ${this.profile.name}: ${summarizeHttpError(resp.status, resp.body)}`
+      );
     }
 
     let parsed: Record<string, unknown>;
     try {
       parsed = JSON.parse(resp.body) as Record<string, unknown>;
     } catch {
-      throw new Error(`${this.profile.name} trả về JSON không hợp lệ.`);
+      throw new ExecutionError("executed_failed", `${this.profile.name} trả về JSON không hợp lệ.`);
     }
 
     const text =
@@ -182,7 +215,7 @@ export class OpenAICompatibleAdapter implements ModelAdapter {
         : extractChatCompletionText(parsed);
 
     if (!text.trim()) {
-      throw new Error(`${this.profile.name} trả về phản hồi rỗng.`);
+      throw new ExecutionError("executed_failed", `${this.profile.name} trả về phản hồi rỗng.`);
     }
     return {
       text,
@@ -192,7 +225,7 @@ export class OpenAICompatibleAdapter implements ModelAdapter {
   }
 
   async stream(req: ModelRequest, onDelta: (delta: string) => void): Promise<ModelResponse> {
-    if (!this.profile.streaming) {
+    if (!this.capabilities.supportsStreaming) {
       const res = await this.complete(req);
       onDelta(res.text);
       return res;
@@ -205,52 +238,85 @@ export class OpenAICompatibleAdapter implements ModelAdapter {
       }
       let accumulated = "";
       let capturedUsage: TokenUsage | undefined;
+      let sawTerminalEvent = false;
+      let streamErrorMessage: string | null = null;
 
-      const resp = await this.transport.stream(
-        {
-          url: this.endpointUrl(),
-          method: "POST",
-          secretRef: this.profile.secretRef || undefined,
-          body: JSON.stringify(body),
-          timeoutSecs: 180,
-        },
-        (rawLine) => {
-          const line = rawLine.trim();
-          if (!line.startsWith("data:")) return;
-          const payload = line.slice(5).trim();
-          if (!payload || payload === "[DONE]") return;
-
-          try {
-            const evt = JSON.parse(payload) as Record<string, unknown>;
-            if (this.profile.apiMode === "responses") {
-              if (evt.type === "response.output_text.delta" && typeof evt.delta === "string") {
-                accumulated += evt.delta;
-                onDelta(evt.delta);
-              } else if (evt.type === "response.completed" && evt.response && typeof evt.response === "object") {
-                const u = parseTokenUsage((evt.response as Record<string, unknown>).usage);
-                if (u) capturedUsage = u;
+      let resp: HttpBridgeResponse;
+      try {
+        resp = await this.transport.stream(
+          {
+            profileId: this.profile.id,
+            url: this.endpointUrl(),
+            method: "POST",
+            secretRef: this.profile.secretRef || undefined,
+            body: JSON.stringify(body),
+            timeoutSecs: 180,
+          },
+          (rawLine) => {
+            const line = rawLine.trim();
+            if (!line.startsWith("data:")) return;
+            const payload = line.slice(5).trim();
+            if (!payload) return;
+            if (payload === "[DONE]") {
+              if (this.profile.apiMode === "chat_completions") {
+                sawTerminalEvent = true;
               }
-            } else {
-              const u = parseTokenUsage(evt.usage);
-              if (u) capturedUsage = u;
-              const choices = evt.choices;
-              if (Array.isArray(choices) && choices.length > 0) {
-                const delta = (choices[0] as Record<string, unknown>).delta as
-                  | Record<string, unknown>
-                  | undefined;
-                if (typeof delta?.content === "string" && delta.content.length > 0) {
-                  accumulated += delta.content;
-                  onDelta(delta.content);
+              return;
+            }
+
+            try {
+              const evt = JSON.parse(payload) as Record<string, unknown>;
+              if (evt.error && typeof evt.error === "object") {
+                const eObj = evt.error as Record<string, unknown>;
+                streamErrorMessage =
+                  typeof eObj.message === "string" ? eObj.message : JSON.stringify(eObj);
+                return;
+              }
+
+              if (this.profile.apiMode === "responses") {
+                if (evt.type === "response.output_text.delta" && typeof evt.delta === "string") {
+                  accumulated += evt.delta;
+                  onDelta(evt.delta);
+                } else if (evt.type === "response.completed") {
+                  sawTerminalEvent = true;
+                  if (evt.response && typeof evt.response === "object") {
+                    const u = parseTokenUsage((evt.response as Record<string, unknown>).usage);
+                    if (u) capturedUsage = u;
+                  }
+                } else if (
+                  evt.type === "response.failed" ||
+                  evt.type === "response.incomplete" ||
+                  evt.type === "error"
+                ) {
+                  streamErrorMessage = `Responses stream kết thúc với trạng thái '${String(evt.type)}'.`;
+                }
+              } else {
+                const u = parseTokenUsage(evt.usage);
+                if (u) capturedUsage = u;
+                const choices = evt.choices;
+                if (Array.isArray(choices) && choices.length > 0) {
+                  const first = choices[0] as Record<string, unknown>;
+                  const delta = first.delta as Record<string, unknown> | undefined;
+                  if (typeof delta?.content === "string" && delta.content.length > 0) {
+                    accumulated += delta.content;
+                    onDelta(delta.content);
+                  }
+                  if (typeof first.finish_reason === "string" && first.finish_reason.trim().length > 0) {
+                    sawTerminalEvent = true;
+                  }
                 }
               }
+            } catch {
+              // ignore non-JSON keepalive lines
             }
-          } catch {
-            // ignore non-JSON keepalive lines
           }
-        }
-      );
+        );
+      } catch (err) {
+        const msg = redactSecretLikeTokens(err instanceof Error ? err.message : String(err));
+        throw new ExecutionError(classifyExecutionError(err), msg);
+      }
 
-      return { resp, accumulated, capturedUsage };
+      return { resp, accumulated, capturedUsage, sawTerminalEvent, streamErrorMessage };
     };
 
     let attempt = await runStream(true);
@@ -262,13 +328,35 @@ export class OpenAICompatibleAdapter implements ModelAdapter {
       attempt = await runStream(false);
     }
 
+    if (attempt.resp.status >= 300 && attempt.resp.status < 400) {
+      throw new ExecutionError(
+        "not_executed",
+        `Chặn chuyển hướng HTTP ${attempt.resp.status} từ ${this.profile.name} để bảo vệ credential.`
+      );
+    }
     if (attempt.resp.status >= 400) {
-      throw new Error(
+      throw new ExecutionError(
+        "executed_failed",
         `Lỗi stream ${this.profile.name}: ${summarizeHttpError(attempt.resp.status, attempt.resp.body)}`
       );
     }
+    if (attempt.streamErrorMessage) {
+      throw new ExecutionError(
+        "executed_failed",
+        `Lỗi trong luồng stream ${this.profile.name}: ${redactSecretLikeTokens(attempt.streamErrorMessage)}`
+      );
+    }
+    if (!attempt.sawTerminalEvent) {
+      throw new ExecutionError(
+        "execution_unknown",
+        `${this.profile.name} kết thúc stream nhưng thiếu terminal event hợp lệ (trạng thái thực thi UNKNOWN).`
+      );
+    }
     if (!attempt.accumulated.trim()) {
-      throw new Error(`${this.profile.name} kết thúc stream nhưng không có nội dung trả về.`);
+      throw new ExecutionError(
+        "executed_failed",
+        `${this.profile.name} kết thúc stream nhưng không có nội dung trả về.`
+      );
     }
     return {
       text: attempt.accumulated,
@@ -282,6 +370,7 @@ export class OpenAICompatibleAdapter implements ModelAdapter {
     const modelsUrl = `${base}/models`;
     try {
       const resp = await this.transport.json({
+        profileId: this.profile.id,
         url: modelsUrl,
         method: "GET",
         secretRef: this.profile.secretRef || undefined,
@@ -292,7 +381,10 @@ export class OpenAICompatibleAdapter implements ModelAdapter {
       }
       return { ok: false, detail: summarizeHttpError(resp.status, resp.body) };
     } catch (err) {
-      return { ok: false, detail: err instanceof Error ? err.message : String(err) };
+      return {
+        ok: false,
+        detail: redactSecretLikeTokens(err instanceof Error ? err.message : String(err)),
+      };
     }
   }
 }

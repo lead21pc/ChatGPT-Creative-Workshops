@@ -1,6 +1,14 @@
-import type { ProviderProfile } from "../hub/types";
+import type { ExecutorCapabilities, ProviderProfile } from "../hub/types";
 import { formatMessagesForCli, type CliTransport } from "./cliShared";
-import type { ModelAdapter, ModelRequest, ModelResponse, TokenUsage } from "./types";
+import {
+  classifyExecutionError,
+  ExecutionError,
+  getExecutorCapabilities,
+  type ModelAdapter,
+  type ModelRequest,
+  type ModelResponse,
+  type TokenUsage,
+} from "./types";
 
 function parseClaudeUsage(raw: unknown): TokenUsage | undefined {
   if (!raw || typeof raw !== "object") return undefined;
@@ -23,10 +31,12 @@ function parseClaudeUsage(raw: unknown): TokenUsage | undefined {
 
 export class ClaudeCliAdapter implements ModelAdapter {
   readonly profile: ProviderProfile;
+  readonly capabilities: ExecutorCapabilities;
   private readonly transport: CliTransport;
 
   constructor(profile: ProviderProfile, transport: CliTransport) {
     this.profile = profile;
+    this.capabilities = getExecutorCapabilities(profile);
     this.transport = transport;
   }
 
@@ -44,14 +54,14 @@ export class ClaudeCliAdapter implements ModelAdapter {
       "--system-prompt",
       req.instructions,
     ];
-    if (stream && this.profile.streaming) {
+    if (stream && this.capabilities.supportsStreaming) {
       args.push("--include-partial-messages");
     }
     const model = this.profile.model.trim();
     if (model) {
       args.push("--model", model);
     }
-    if (this.profile.supportsJsonMode && req.jsonMode && req.jsonSchema) {
+    if (this.capabilities.supportsJsonSchema && req.jsonMode && req.jsonSchema) {
       args.push("--json-schema", JSON.stringify(req.jsonSchema));
     }
     return args;
@@ -64,85 +74,102 @@ export class ClaudeCliAdapter implements ModelAdapter {
     let assistantText = "";
     let usage: TokenUsage | undefined;
     let errorFromResult = "";
+    let sawResultEvent = false;
 
-    const proc = await this.transport.runProcess(
-      {
-        tool: "claude",
-        args: this.buildArgs(req, Boolean(onDelta)),
-        stdinText: formatMessagesForCli(req.messages),
-        stripApiKeys: true,
-        timeoutSecs: 240,
-      },
-      (rawLine) => {
-        const line = rawLine.trim();
-        if (!line) return;
-        let evt: Record<string, unknown>;
-        try {
-          evt = JSON.parse(line) as Record<string, unknown>;
-        } catch {
-          return;
-        }
-
-        if (evt.type === "stream_event" && evt.event && typeof evt.event === "object") {
-          const inner = evt.event as Record<string, unknown>;
-          if (inner.type === "content_block_delta" && inner.delta && typeof inner.delta === "object") {
-            const d = inner.delta as Record<string, unknown>;
-            if (d.type === "text_delta" && typeof d.text === "string" && d.text.length > 0) {
-              streamedText += d.text;
-              onDelta?.(d.text);
-            }
+    let proc: { exitCode: number; stderr: string };
+    try {
+      proc = await this.transport.runProcess(
+        {
+          tool: "claude",
+          args: this.buildArgs(req, Boolean(onDelta)),
+          stdinText: formatMessagesForCli(req.messages),
+          stripApiKeys: true,
+          timeoutSecs: 240,
+        },
+        (rawLine) => {
+          const line = rawLine.trim();
+          if (!line) return;
+          let evt: Record<string, unknown>;
+          try {
+            evt = JSON.parse(line) as Record<string, unknown>;
+          } catch {
+            return;
           }
-          return;
-        }
 
-        if (evt.type === "assistant" && evt.message && typeof evt.message === "object") {
-          const msg = evt.message as Record<string, unknown>;
-          if (Array.isArray(msg.content)) {
-            const parts: string[] = [];
-            for (const block of msg.content) {
-              if (block && typeof block === "object") {
-                const b = block as Record<string, unknown>;
-                if (b.type === "text" && typeof b.text === "string") {
-                  parts.push(b.text);
-                }
+          if (evt.type === "stream_event" && evt.event && typeof evt.event === "object") {
+            const inner = evt.event as Record<string, unknown>;
+            if (inner.type === "content_block_delta" && inner.delta && typeof inner.delta === "object") {
+              const d = inner.delta as Record<string, unknown>;
+              if (d.type === "text_delta" && typeof d.text === "string" && d.text.length > 0) {
+                streamedText += d.text;
+                onDelta?.(d.text);
               }
             }
-            if (parts.length > 0) {
-              assistantText = parts.join("");
-            }
+            return;
           }
-          return;
-        }
 
-        if (evt.type === "result") {
-          if (evt.is_error === true && typeof evt.result === "string") {
-            errorFromResult = evt.result;
+          if (evt.type === "assistant" && evt.message && typeof evt.message === "object") {
+            const msg = evt.message as Record<string, unknown>;
+            if (Array.isArray(msg.content)) {
+              const parts: string[] = [];
+              for (const block of msg.content) {
+                if (block && typeof block === "object") {
+                  const b = block as Record<string, unknown>;
+                  if (b.type === "text" && typeof b.text === "string") {
+                    parts.push(b.text);
+                  }
+                }
+              }
+              if (parts.length > 0) {
+                assistantText = parts.join("");
+              }
+            }
+            return;
           }
-          if (typeof evt.result === "string" && evt.result.trim()) {
-            resultText = evt.result;
+
+          if (evt.type === "result") {
+            sawResultEvent = true;
+            if (evt.is_error === true && typeof evt.result === "string") {
+              errorFromResult = evt.result;
+            }
+            if (typeof evt.result === "string" && evt.result.trim()) {
+              resultText = evt.result;
+            }
+            if (evt.structured_output && typeof evt.structured_output === "object") {
+              structuredText = JSON.stringify(evt.structured_output);
+            }
+            const u = parseClaudeUsage(evt.usage);
+            if (u) usage = u;
           }
-          if (evt.structured_output && typeof evt.structured_output === "object") {
-            structuredText = JSON.stringify(evt.structured_output);
-          }
-          const u = parseClaudeUsage(evt.usage);
-          if (u) usage = u;
         }
-      }
-    );
+      );
+    } catch (err) {
+      throw new ExecutionError(
+        classifyExecutionError(err),
+        err instanceof Error ? err.message : String(err)
+      );
+    }
 
     if (errorFromResult) {
-      throw new Error(`Claude CLI báo lỗi: ${errorFromResult}`);
+      throw new ExecutionError("executed_failed", `Claude CLI báo lỗi: ${errorFromResult}`);
     }
     if (proc.exitCode !== 0) {
       const detail = proc.stderr.trim().slice(0, 300);
-      throw new Error(
+      throw new ExecutionError(
+        "executed_failed",
         `Claude CLI thoát với mã ${proc.exitCode}${detail ? `: ${detail}` : ""}`
+      );
+    }
+    if (!sawResultEvent) {
+      throw new ExecutionError(
+        "execution_unknown",
+        "Claude CLI kết thúc tiến trình nhưng thiếu sự kiện 'result' (trạng thái thực thi UNKNOWN)."
       );
     }
 
     const finalText = (structuredText || resultText || streamedText || assistantText).trim();
     if (!finalText) {
-      throw new Error("Claude CLI không trả về nội dung văn bản.");
+      throw new ExecutionError("executed_failed", "Claude CLI không trả về nội dung văn bản.");
     }
     if (onDelta && !streamedText) {
       onDelta(finalText);

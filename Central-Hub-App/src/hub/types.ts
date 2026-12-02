@@ -8,6 +8,31 @@ import type {
 
 export type FileReader = (relPath: string) => Promise<string>;
 
+export type ExecutionState =
+  | "not_executed"
+  | "execution_started"
+  | "executed_success"
+  | "executed_failed"
+  | "execution_unknown";
+
+export interface ReadEvidence {
+  relPath: string;
+  moduleId: string;
+  packageId?: string;
+  runtimeRole: string;
+  status: string;
+  version: string;
+  byteLength: number;
+}
+
+export interface CoreContractBinding {
+  file: string;
+  moduleId: string;
+  runtimeRole: string;
+  status: string;
+  version: string;
+}
+
 export interface LoadedControlFile {
   relPath: string;
   moduleId: string;
@@ -25,6 +50,7 @@ export interface HubLeafSpec {
   version: string;
   source: string;
   content?: string;
+  readEvidence?: ReadEvidence;
   error?: string;
 }
 
@@ -38,6 +64,7 @@ export interface HubPackageSpec {
   source: string;
   requires: string[];
   content?: string;
+  readEvidence?: ReadEvidence;
   leaves: HubLeafSpec[];
   error?: string;
 }
@@ -45,14 +72,20 @@ export interface HubPackageSpec {
 export interface HubSnapshot {
   loadedAt: string;
   routerVersion: string;
+  architectureVersion: string;
   catalogVersion: string;
   ciPath: string;
   ciContent: string;
+  architecturePath: string;
+  architectureContent: string;
+  aisBinding: CoreContractBinding | null;
   aisPath: string;
   aisContent?: string;
+  aisReadEvidence?: ReadEvidence;
   aisError?: string;
   packages: HubPackageSpec[];
   verifiedFiles: string[];
+  readEvidence: ReadEvidence[];
   errors: string[];
 }
 
@@ -74,12 +107,59 @@ export interface ParsedDirectives {
   searchWarnings: string[];
 }
 
-export interface RouteDecision {
+export interface PortionRoute {
+  id: string;
+  scope: string;
   selectedPackages: string[];
-  selectedLeaves: Record<string, string[]>;
   needsAis: boolean;
   aisScope: string;
   reason: string;
+}
+
+export interface RouteDecision {
+  portions: PortionRoute[];
+  selectedPackages: string[];
+  needsAis: boolean;
+  aisScope: string;
+  reason: string;
+}
+
+export interface DependencyEdge {
+  from: string;
+  to: string;
+}
+
+export interface PortionResolution {
+  id: string;
+  scope: string;
+  reason: string;
+  requestedPackages: string[];
+  resolvedPackages: string[];
+  directDependencyEdges: DependencyEdge[];
+  selectedLeaves: Record<string, string[]>;
+  needsAis: boolean;
+  aisScope: string;
+  status: "ready" | "partial_blocked" | "blocked";
+  blockers: string[];
+}
+
+export interface ExecutionStepRecord {
+  seq: number;
+  phase: "source_load" | "router" | "package_leaf_select" | "ais" | "main";
+  portionId?: string;
+  executorId: string;
+  executorKind: ProviderKind | "deterministic" | "ais_service";
+  state: ExecutionState;
+  detail?: string;
+}
+
+export interface ExecutorCapabilities {
+  supportsStreaming: boolean;
+  supportsTemperature: boolean;
+  supportsJsonMode: boolean;
+  supportsJsonSchema: boolean;
+  supportsNativeWebSearch: boolean;
+  networkBoundary: "native_bound_http" | "external_cli_subprocess";
 }
 
 export type AisExecutionNotice = EvidencePacket;
@@ -104,6 +184,11 @@ export interface TurnTrace {
   selectedPackages: string[];
   selectedLeaves: string[];
   loadedFiles: string[];
+  portions?: PortionResolution[];
+  readEvidence?: ReadEvidence[];
+  executionState?: ExecutionState;
+  executionSteps?: ExecutionStepRecord[];
+  mainCapabilities?: ExecutorCapabilities;
   ais: EvidencePacket;
   routeReason: string;
   routerUsage?: TokenUsage;
