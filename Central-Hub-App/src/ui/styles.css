@@ -308,7 +308,7 @@ textarea {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px 14px;
   padding: 10px 16px;
   border-bottom: 1px solid var(--border);
   background: var(--panel);
@@ -319,7 +319,24 @@ textarea {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+
+.topbar-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
   flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.topbar-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
 
 .hub-pill {
@@ -331,6 +348,8 @@ textarea {
   font-size: 12px;
   border: 1px solid var(--border);
   background: var(--panel-2);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .dot {
@@ -356,7 +375,12 @@ textarea {
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 5px 10px;
-  font-size: 13px;
+  font-size: 12.5px;
+  max-width: 210px;
+  min-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .label-tiny {
@@ -597,6 +621,7 @@ textarea {
 .modal-body {
   padding: 16px 18px;
   overflow-y: auto;
+  overflow-x: hidden;
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -618,6 +643,7 @@ textarea {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
 }
 
 .section-card h3 {
@@ -629,18 +655,25 @@ textarea {
   display: flex;
   gap: 8px;
   align-items: center;
+  min-width: 0;
+}
+
+.field-row input {
+  min-width: 0;
 }
 
 .field-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 10px;
+  min-width: 0;
 }
 
 .field {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
 }
 
 .field label {
@@ -655,6 +688,13 @@ textarea {
   border-radius: 8px;
   padding: 7px 10px;
   outline: none;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.field select {
+  text-overflow: ellipsis;
 }
 
 .field input:focus,
@@ -684,4 +724,5 @@ textarea {
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 8px 10px;
+  overflow-wrap: anywhere;
 }

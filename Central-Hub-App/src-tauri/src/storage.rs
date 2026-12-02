@@ -444,6 +444,50 @@ pub fn verify_profile_endpoint_binding(
     verify_profile_endpoint_binding_from_json(&content, profile_id, secret_ref, target_url)
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowState {
+    pub width: u32,
+    pub height: u32,
+    #[serde(default)]
+    pub maximized: bool,
+}
+
+fn is_valid_window_size(width: u32, height: u32) -> bool {
+    (900..=7680).contains(&width) && (600..=4320).contains(&height)
+}
+
+pub fn load_window_state_inner(dir: &Path) -> Option<WindowState> {
+    let path = dir.join("window_state.json");
+    let raw = fs::read_to_string(path).ok()?;
+    let state: WindowState = serde_json::from_str(strip_utf8_bom(&raw)).ok()?;
+    if is_valid_window_size(state.width, state.height) {
+        Some(state)
+    } else {
+        None
+    }
+}
+
+pub fn save_window_state_inner(dir: &Path, state: &WindowState) -> Result<(), String> {
+    if !is_valid_window_size(state.width, state.height) {
+        return Err("Kích thước cửa sổ nằm ngoài giới hạn hợp lệ.".to_string());
+    }
+    let json_text = serde_json::to_string_pretty(state)
+        .map_err(|e| format!("Lỗi tuần tự hóa window_state: {e}"))?;
+    atomic_write(&dir.join("window_state.json"), &json_text)
+}
+
+pub fn load_window_state(app: &AppHandle) -> Option<WindowState> {
+    let dir = app_data_path(app).ok()?;
+    load_window_state_inner(&dir)
+}
+
+pub fn save_window_state(app: &AppHandle, state: &WindowState) {
+    if let Ok(dir) = app_data_path(app) {
+        let _ = save_window_state_inner(&dir, state);
+    }
+}
+
 #[tauri::command]
 pub fn get_app_data_dir(app: AppHandle) -> Result<String, String> {
     let dir = app_data_path(&app)?;
@@ -1027,6 +1071,36 @@ mod tests {
             .filter(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
             .collect();
         assert!(leaked_tmps.is_empty());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn window_state_roundtrip_and_bounds_validation() {
+        let dir = std::env::temp_dir().join(format!(
+            "central_hub_m41_winstate_{}_{}",
+            std::process::id(),
+            TMP_SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir_all(&dir).unwrap();
+
+        let state = WindowState {
+            width: 1440,
+            height: 920,
+            maximized: true,
+        };
+        save_window_state_inner(&dir, &state).unwrap();
+        assert_eq!(load_window_state_inner(&dir), Some(state));
+
+        assert!(save_window_state_inner(
+            &dir,
+            &WindowState {
+                width: 200,
+                height: 150,
+                maximized: false,
+            }
+        )
+        .is_err());
 
         let _ = fs::remove_dir_all(&dir);
     }

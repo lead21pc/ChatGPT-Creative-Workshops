@@ -576,41 +576,65 @@ export function App() {
             </button>
           </div>
 
-          <div className="topbar-group">
-            <span className="label-tiny">Main:</span>
-            <select
-              className="select-inline"
-              value={settings.activeMainProfileId}
-              disabled={busy}
-              onChange={(e) => void handleQuickProfileChange("activeMainProfileId", e.target.value)}
-            >
-              {settings.profiles.map((p) => (
-                <option key={p.id} value={p.id}>
-                  [{providerKindBadge(p.kind)}] {p.name} ({p.model || "mặc định"})
-                </option>
-              ))}
-            </select>
+          <div className="topbar-controls">
+            <label className="topbar-field">
+              <span className="label-tiny">Main:</span>
+              <select
+                className="select-inline"
+                value={settings.activeMainProfileId}
+                disabled={busy}
+                title={
+                  (() => {
+                    const p = settings.profiles.find((x) => x.id === settings.activeMainProfileId);
+                    return p
+                      ? `[${providerKindBadge(p.kind)}] ${p.name} (${p.model || "mặc định"})`
+                      : "";
+                  })()
+                }
+                onChange={(e) =>
+                  void handleQuickProfileChange("activeMainProfileId", e.target.value)
+                }
+              >
+                {settings.profiles.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    [{providerKindBadge(p.kind)}] {p.name} ({p.model || "mặc định"})
+                  </option>
+                ))}
+              </select>
+            </label>
 
-            <span className="label-tiny">Router:</span>
-            <select
-              className="select-inline"
-              value={settings.activeRouterProfileId ?? ""}
-              disabled={busy}
-              onChange={(e) =>
-                void handleQuickProfileChange("activeRouterProfileId", e.target.value)
-              }
-            >
-              <option value="">Dùng chung Main</option>
-              {settings.profiles.map((p) => (
-                <option key={p.id} value={p.id}>
-                  [{providerKindBadge(p.kind)}] {p.name} ({p.model || "mặc định"})
-                </option>
-              ))}
-            </select>
+            <label className="topbar-field">
+              <span className="label-tiny">Router:</span>
+              <select
+                className="select-inline"
+                value={settings.activeRouterProfileId ?? ""}
+                disabled={busy}
+                title={
+                  (() => {
+                    if (!settings.activeRouterProfileId) return "Dùng chung Main";
+                    const p = settings.profiles.find((x) => x.id === settings.activeRouterProfileId);
+                    return p
+                      ? `[${providerKindBadge(p.kind)}] ${p.name} (${p.model || "mặc định"})`
+                      : "Dùng chung Main";
+                  })()
+                }
+                onChange={(e) =>
+                  void handleQuickProfileChange("activeRouterProfileId", e.target.value)
+                }
+              >
+                <option value="">Dùng chung Main</option>
+                {settings.profiles.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    [{providerKindBadge(p.kind)}] {p.name} ({p.model || "mặc định"})
+                  </option>
+                ))}
+              </select>
+            </label>
 
             <button
               type="button"
               className="btn btn-sm"
+              style={{ flexShrink: 0 }}
               onClick={() => setShowSettings(true)}
               disabled={busy}
             >
