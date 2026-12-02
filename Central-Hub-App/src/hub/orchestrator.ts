@@ -563,7 +563,7 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
       { role: "user", content: input.userText },
     ];
 
-    const routeStep = pushStep(
+    let routeStep = pushStep(
       "router",
       input.routerAdapter.profile.id,
       input.routerAdapter.profile.kind,
@@ -575,8 +575,18 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
         primaryAdapter: input.routerAdapter,
         fallbackApiAdapter,
         fallbackEnabled: fallbackSettings.enabled,
-        onFallback: (rec) => {
+        onFallback: (rec, primaryState) => {
           fallbacks.push(rec);
+          // Preserve original failed/unknown CLI attempt instead of overwriting it
+          routeStep.state = primaryState;
+          routeStep.detail = rec.reason;
+          routeStep = pushStep(
+            "router",
+            fallbackApiAdapter!.profile.id,
+            fallbackApiAdapter!.profile.kind,
+            "execution_started",
+            `fallback from ${rec.fromProfile}`
+          );
           input.onPhase?.("routing", `Router Fallback: ${rec.fromProfile} → ${rec.toProfile}…`);
         },
         execute: (adapter) =>
@@ -591,11 +601,16 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
 
       usedRouterAdapter = routeAttempt.usedAdapter;
       routerUsage = routeAttempt.value.usage;
+      const routerCaps =
+        usedRouterAdapter.capabilities ?? getExecutorCapabilities(usedRouterAdapter.profile);
+      const structuredPath = routerCaps.supportsJsonSchema
+        ? "strict_schema"
+        : routerCaps.supportsJsonMode
+          ? "json_object+post_validation"
+          : "prompt_json+post_validation";
       routeDecision = parseAndValidateRoute(routeAttempt.value.text, snapshot);
-      routeStep.executorId = usedRouterAdapter.profile.id;
-      routeStep.executorKind = usedRouterAdapter.profile.kind;
       routeStep.state = "executed_success";
-      routeStep.detail = `${routeDecision.portions.length} portion`;
+      routeStep.detail = `${routeDecision.portions.length} portion (${structuredPath})`;
     } catch (err) {
       routeStep.state = classifyExecutionError(err);
       routeStep.detail = err instanceof Error ? err.message : String(err);
@@ -641,7 +656,7 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
 
         // Package-owned optional leaf selection (ONLY for growing packages declaring leaves)
         if (resolvedPkg.leaves.length > 0) {
-          const leafStep = pushStep(
+          let leafStep = pushStep(
             "package_leaf_select",
             usedRouterAdapter.profile.id,
             usedRouterAdapter.profile.kind,
@@ -656,8 +671,18 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
               primaryAdapter: usedRouterAdapter,
               fallbackApiAdapter,
               fallbackEnabled: fallbackSettings.enabled,
-              onFallback: (rec) => {
+              onFallback: (rec, primaryState) => {
                 fallbacks.push(rec);
+                leafStep.state = primaryState;
+                leafStep.detail = `${resolvedPkg.packageId}: ${rec.reason}`;
+                leafStep = pushStep(
+                  "package_leaf_select",
+                  fallbackApiAdapter!.profile.id,
+                  fallbackApiAdapter!.profile.kind,
+                  "execution_started",
+                  `${resolvedPkg.packageId} (fallback from ${rec.fromProfile})`,
+                  portion.id
+                );
               },
               execute: (adapter) =>
                 adapter.complete({
@@ -673,8 +698,6 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
               leafAttempt.value.text,
               resolvedPkg
             );
-            leafStep.executorId = leafAttempt.usedAdapter.profile.id;
-            leafStep.executorKind = leafAttempt.usedAdapter.profile.kind;
             leafStep.state = "executed_success";
             leafStep.detail = `${resolvedPkg.packageId} -> [${leafDecision.selectedLeafIds.join(", ")}]`;
 
@@ -909,7 +932,7 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
     `Đã nạp: ${activeLabels}${aisPacket.status === "EXECUTED" ? " + AIS" : ""}. Đang tổng hợp câu trả lời…`
   );
 
-  const mainStep = pushStep(
+  let mainStep = pushStep(
     "main",
     input.mainAdapter.profile.id,
     input.mainAdapter.profile.kind,
@@ -922,8 +945,18 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
       primaryAdapter: input.mainAdapter,
       fallbackApiAdapter,
       fallbackEnabled: fallbackSettings.enabled,
-      onFallback: (rec) => {
+      onFallback: (rec, primaryState) => {
         fallbacks.push(rec);
+        // Preserve original failed/unknown CLI attempt in executionSteps
+        mainStep.state = primaryState;
+        mainStep.detail = rec.reason;
+        mainStep = pushStep(
+          "main",
+          fallbackApiAdapter!.profile.id,
+          fallbackApiAdapter!.profile.kind,
+          "execution_started",
+          `fallback from ${rec.fromProfile}`
+        );
         input.onPhase?.("generating", `Main Fallback: ${rec.fromProfile} → ${rec.toProfile}…`);
       },
       execute: (adapter) =>
@@ -937,8 +970,6 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
           }
         ),
     });
-    mainStep.executorId = mainAttempt.usedAdapter.profile.id;
-    mainStep.executorKind = mainAttempt.usedAdapter.profile.kind;
     mainStep.state = "executed_success";
   } catch (err) {
     mainStep.state = classifyExecutionError(err);

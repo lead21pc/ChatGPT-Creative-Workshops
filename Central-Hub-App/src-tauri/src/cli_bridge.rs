@@ -82,8 +82,9 @@ fn push_unique(vec: &mut Vec<String>, val: &str) {
 }
 
 /// Strictly separate Codex app-server search events from actual page-read events.
-/// Only explicit page-read actions ("open_page" | "find_in_page") populate observed_read_urls;
-/// search actions and returned source lists populate observed_search_queries / observed_search_urls ONLY.
+/// Only explicit page-read actions ("openPage" / "open_page" / "findInPage" / "find_in_page")
+/// populate observed_read_urls; search actions and returned result/source lists populate
+/// observed_search_queries / observed_search_urls ONLY.
 pub fn collect_codex_web_search_item(item: &Value, trace: &mut CodexWebTrace) {
     let item_type = item.get("type").and_then(|v| v.as_str()).unwrap_or("");
     if item_type != "webSearch" && item_type != "web_search_call" {
@@ -96,29 +97,38 @@ pub fn collect_codex_web_search_item(item: &Value, trace: &mut CodexWebTrace) {
         .unwrap_or("")
         .to_ascii_lowercase();
 
-    if let Some(q) = item
-        .get("query")
-        .or_else(|| item.pointer("/action/query"))
-        .and_then(|v| v.as_str())
-    {
-        push_unique(&mut trace.observed_search_queries, q);
-    }
-    if let Some(queries) = item.pointer("/action/queries").and_then(|v| v.as_array()) {
-        for qv in queries {
-            if let Some(q) = qv.as_str() {
-                push_unique(&mut trace.observed_search_queries, q);
+    let is_explicit_read = matches!(
+        action_type.as_str(),
+        "open_page" | "openpage" | "find_in_page" | "findinpage"
+    );
+
+    if !is_explicit_read {
+        if let Some(q) = item
+            .get("query")
+            .or_else(|| item.pointer("/action/query"))
+            .and_then(|v| v.as_str())
+        {
+            push_unique(&mut trace.observed_search_queries, q);
+        }
+        if let Some(queries) = item.pointer("/action/queries").and_then(|v| v.as_array()) {
+            for qv in queries {
+                if let Some(q) = qv.as_str() {
+                    push_unique(&mut trace.observed_search_queries, q);
+                }
             }
         }
     }
 
-    if let Some(sources) = item.pointer("/action/sources").and_then(|v| v.as_array()) {
-        for s in sources {
-            if let Some(u) = s
-                .get("url")
-                .and_then(|v| v.as_str())
-                .filter(|u| u.starts_with("http"))
-            {
-                push_unique(&mut trace.observed_search_urls, u);
+    for list_ptr in ["/action/sources", "/results"] {
+        if let Some(sources) = item.pointer(list_ptr).and_then(|v| v.as_array()) {
+            for s in sources {
+                if let Some(u) = s
+                    .get("url")
+                    .and_then(|v| v.as_str())
+                    .filter(|u| u.starts_with("http"))
+                {
+                    push_unique(&mut trace.observed_search_urls, u);
+                }
             }
         }
     }
@@ -130,7 +140,7 @@ pub fn collect_codex_web_search_item(item: &Value, trace: &mut CodexWebTrace) {
         .filter(|s| s.starts_with("http"));
 
     if let Some(url) = direct_url {
-        if action_type == "open_page" || action_type == "find_in_page" {
+        if is_explicit_read {
             push_unique(&mut trace.observed_read_urls, url);
         } else {
             // Never promote search or unclassified URLs to source reads
@@ -880,23 +890,27 @@ command = "python"
             .contains(&"https://example.com/hit-only".to_string()));
         assert!(trace.observed_read_urls.is_empty());
 
-        // 3. Explicit open_page and find_in_page actions DO populate observed_read_urls
-        let open_item = json!({
-            "type": "web_search_call",
+        // 3. Explicit open_page / openPage (observed live on codex-cli 0.160.1) and find_in_page / findInPage populate observed_read_urls
+        let open_item_camel = json!({
+            "type": "webSearch",
+            "query": "https://www.python.org/downloads/release/python-3130/",
             "action": {
-                "type": "open_page",
+                "type": "openPage",
                 "url": "https://www.python.org/downloads/release/python-3130/"
-            }
+            },
+            "results": [
+                { "url": "https://www.python.org/downloads/" }
+            ]
         });
-        let find_item = json!({
-            "type": "web_search_call",
+        let find_item_camel = json!({
+            "type": "webSearch",
             "action": {
-                "type": "find_in_page",
+                "type": "findInPage",
                 "url": "https://docs.python.org/3.13/whatsnew/3.13.html"
             }
         });
-        collect_codex_web_search_item(&open_item, &mut trace);
-        collect_codex_web_search_item(&find_item, &mut trace);
+        collect_codex_web_search_item(&open_item_camel, &mut trace);
+        collect_codex_web_search_item(&find_item_camel, &mut trace);
         assert_eq!(
             trace.observed_read_urls,
             vec![
@@ -904,5 +918,11 @@ command = "python"
                 "https://docs.python.org/3.13/whatsnew/3.13.html"
             ]
         );
+        assert!(trace
+            .observed_search_urls
+            .contains(&"https://www.python.org/downloads/".to_string()));
+        assert!(!trace
+            .observed_read_urls
+            .contains(&"https://www.python.org/downloads/".to_string()));
     }
 }

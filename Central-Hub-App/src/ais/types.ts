@@ -86,6 +86,7 @@ export interface FallbackRecord {
   fromProfile: string;
   toProfile: string;
   reason: string;
+  primaryExecutionState?: "not_executed" | "execution_started" | "executed_failed" | "execution_unknown";
 }
 
 export interface BraveSearchHit {

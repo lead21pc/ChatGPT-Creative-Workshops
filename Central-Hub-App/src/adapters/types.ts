@@ -42,7 +42,7 @@ export function classifyExecutionError(err: unknown): ExecutionState {
   }
   const msg = err instanceof Error ? err.message : String(err ?? "");
   if (
-    /timed?\s*out|timeout|kết thúc stream.*thiếu|đứt kết nối|broken pipe|connection reset|unexpected eof|eof/i.test(
+    /timed?\s*out|timeout|quá thời gian phản hồi|đóng kết nối trước khi hoàn tất|kết thúc stream.*thiếu|thiếu sự kiện 'result'|đứt kết nối|broken pipe|connection reset|unexpected eof|eof/i.test(
       msg
     )
   ) {

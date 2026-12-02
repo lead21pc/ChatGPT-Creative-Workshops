@@ -1,6 +1,22 @@
 import type { FallbackRecord } from "../ais/types";
+import type { ExecutionState } from "../hub/types";
 import { isCliProfileKind } from "./factory";
-import type { ModelAdapter } from "./types";
+import { classifyExecutionError, type ModelAdapter } from "./types";
+
+/**
+ * Failure classes that must NEVER silently trigger CLI -> API fallback:
+ * malformed output, contract/schema violations, security boundary blocks,
+ * wrong/missing executable, or corrupted/truncated stream trace.
+ */
+const NON_FALLBACK_FAILURE_PATTERNS: RegExp[] = [
+  /JSON không hợp lệ/i,
+  /không phải.*JSON/i,
+  /thiếu trường|không được phép trả 'selected_leaves'|không tồn tại trong Catalog|leaf không hợp lệ/i,
+  /chặn chuyển hướng|từ chối gửi credential|HTTP không mã hóa|ghi đè header Authorization/i,
+  /không nằm trong danh sách được phép|không tìm thấy .* trong PATH/i,
+  /thiếu terminal event|thiếu sự kiện 'result'|không trả về nội dung/i,
+  /invalid_json_schema|invalid schema/i,
+];
 
 const QUOTA_OR_RATE_LIMIT_PATTERNS: RegExp[] = [
   /\b429\b/i,
@@ -17,6 +33,9 @@ const QUOTA_OR_RATE_LIMIT_PATTERNS: RegExp[] = [
 
 export function isQuotaOrRateLimitError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err ?? "");
+  if (NON_FALLBACK_FAILURE_PATTERNS.some((re) => re.test(msg))) {
+    return false;
+  }
   return QUOTA_OR_RATE_LIMIT_PATTERNS.some((re) => re.test(msg));
 }
 
@@ -25,18 +44,25 @@ export async function runWithCliFallback<T>(params: {
   primaryAdapter: ModelAdapter;
   fallbackApiAdapter: ModelAdapter | null;
   fallbackEnabled: boolean;
-  onFallback?: (rec: FallbackRecord) => void;
+  onFallback?: (rec: FallbackRecord, primaryExecutionState: ExecutionState) => void;
   execute: (adapter: ModelAdapter) => Promise<T>;
-}): Promise<{ value: T; usedAdapter: ModelAdapter; fallback?: FallbackRecord }> {
+}): Promise<{
+  value: T;
+  usedAdapter: ModelAdapter;
+  fallback?: FallbackRecord;
+  primaryExecutionState?: ExecutionState;
+}> {
   try {
     const value = await params.execute(params.primaryAdapter);
     return { value, usedAdapter: params.primaryAdapter };
   } catch (err) {
+    const primaryState = classifyExecutionError(err);
     const canFallback =
       params.fallbackEnabled &&
       params.fallbackApiAdapter !== null &&
       isCliProfileKind(params.primaryAdapter.profile.kind) &&
       params.fallbackApiAdapter.profile.id !== params.primaryAdapter.profile.id &&
+      primaryState !== "not_executed" &&
       isQuotaOrRateLimitError(err);
 
     if (!canFallback || !params.fallbackApiAdapter) {
@@ -49,10 +75,17 @@ export async function runWithCliFallback<T>(params: {
       fromProfile: params.primaryAdapter.profile.name,
       toProfile: params.fallbackApiAdapter.profile.name,
       reason: `CLI đạt giới hạn hạn mức (${reason.slice(0, 140)})`,
+      primaryExecutionState:
+        primaryState === "executed_success" ? "executed_failed" : primaryState,
     };
-    params.onFallback?.(record);
+    params.onFallback?.(record, primaryState);
 
     const value = await params.execute(params.fallbackApiAdapter);
-    return { value, usedAdapter: params.fallbackApiAdapter, fallback: record };
+    return {
+      value,
+      usedAdapter: params.fallbackApiAdapter,
+      fallback: record,
+      primaryExecutionState: primaryState,
+    };
   }
 }
