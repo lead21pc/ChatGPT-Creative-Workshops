@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "revamp-runtime"
+version = "0.1.0"
+description = "Bounded, read-only Revamp M1 runtime"
+requires-python = ">=3.11,<3.12"
+dependencies = []
+
+[project.scripts]
+revamp = "revamp.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+revamp = ["resources/semantic/*.json", "resources/semantic/*.md", "resources/semantic/references/*.md", "resources/semantic/assets/*.md"]

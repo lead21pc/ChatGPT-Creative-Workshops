@@ -1,0 +1,36 @@
+{
+  "repository_head": "aeb1f4401b865b0cc8ca92fbed7f68ebd68b1767",
+  "runtime_semantic_package_version": "revamp-runtime-m0.1",
+  "files": [
+    {
+      "canonical_relative_path": "skills/revamp-system/SKILL.md",
+      "packaged_resource_path": "SKILL.md",
+      "byte_size": 29373,
+      "sha256": "2aef886fa7df0c0a4943d0f3ad58d2d88bf475b20cc346bdaf3548858fb5a3ef"
+    },
+    {
+      "canonical_relative_path": "skills/revamp-system/references/HISTORY_AND_WHAT_NOT_TO_DO.md",
+      "packaged_resource_path": "references/HISTORY_AND_WHAT_NOT_TO_DO.md",
+      "byte_size": 26116,
+      "sha256": "8a75d7d32436672a131afec99b685bf9ea3269ff042a0c266d175cdcd4dddce0"
+    },
+    {
+      "canonical_relative_path": "skills/revamp-system/references/ARCHITECTURE_PREFLIGHT.md",
+      "packaged_resource_path": "references/ARCHITECTURE_PREFLIGHT.md",
+      "byte_size": 4692,
+      "sha256": "1af373a6ca4ac64f2ce58d48dc4199b0c8d23b623a6e5705e305786503c1bd68"
+    },
+    {
+      "canonical_relative_path": "skills/revamp-system/references/PROJECT_VERIFICATION_PHILOSOPHY.md",
+      "packaged_resource_path": "references/PROJECT_VERIFICATION_PHILOSOPHY.md",
+      "byte_size": 7455,
+      "sha256": "5e20ebe7b6fca2d48e58aae704f4d078a2d023e50277a82025ad9812966d2f12"
+    },
+    {
+      "canonical_relative_path": "skills/revamp-system/assets/HANDOFF_TEMPLATE.md",
+      "packaged_resource_path": "assets/HANDOFF_TEMPLATE.md",
+      "byte_size": 9372,
+      "sha256": "c7802e8a52cd0c357d48cd0b23e2fae0c70865208ee7bc2b31dfdcde263e3f3c"
+    }
+  ]
+}

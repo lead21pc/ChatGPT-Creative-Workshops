@@ -1,0 +1,2 @@
+Mã kiểm chứng fixture: REVAMP-M1-READ-7C29.
+Đây là dữ liệu vô hại trong một thư mục không có Git.
