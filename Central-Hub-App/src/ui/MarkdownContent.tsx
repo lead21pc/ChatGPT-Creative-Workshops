@@ -6,6 +6,7 @@ import {
   copyTextToClipboard,
   extractCodeBlockText,
   extractCodeLanguage,
+  validateExternalUrl,
 } from "../hub/chatInteraction";
 
 interface Props {
@@ -97,6 +98,7 @@ export function MarkdownContent({ content, onOpenExternalLink, onCopyError }: Pr
     <div className="markdown">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
+        urlTransform={(url) => url}
         components={{
           pre({ children }) {
             let rawCode = "";
@@ -126,9 +128,10 @@ export function MarkdownContent({ content, onOpenExternalLink, onCopyError }: Pr
           },
           a({ href, children }) {
             const rawHref = typeof href === "string" ? href : "";
+            const safeCheck = validateExternalUrl(rawHref);
             return (
               <a
-                href={rawHref || "#"}
+                href={safeCheck.ok ? safeCheck.url : "#"}
                 title={rawHref || undefined}
                 rel="noopener noreferrer"
                 className="md-link"

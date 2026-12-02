@@ -785,4 +785,42 @@ mod tests {
         assert!(validate_external_browser_url("https://example.org/\r\ncmd").is_err());
         assert!(validate_external_browser_url("   ").is_err());
     }
+
+    #[tokio::test]
+    async fn loopback_stream_returns_http_502_body_immediately() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+
+        let server = tokio::spawn(async move {
+            if let Ok((mut sock, _)) = listener.accept().await {
+                let mut buf = [0u8; 4096];
+                let _ = sock.read(&mut buf).await;
+                let body = r#"{"error":{"message":"Upstream 502 fixture"}}"#;
+                let resp = format!(
+                    "HTTP/1.1 502 Bad Gateway\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+            }
+        });
+
+        let url = reqwest::Url::parse(&format!("http://{addr}/v1/chat/completions")).unwrap();
+        let headers = build_headers_with_secret(None, None).unwrap();
+        let resp = execute_stream_request_inner(
+            url,
+            reqwest::Method::POST,
+            headers,
+            Some(r#"{"stream":true}"#.to_string()),
+            Duration::from_secs(5),
+            None,
+            |_line| {},
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(resp.status, 502);
+        assert!(resp.body.contains("Upstream 502 fixture"));
+        server.await.unwrap();
+    }
 }
