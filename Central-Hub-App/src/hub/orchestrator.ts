@@ -814,9 +814,15 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
           usage: combineUsages(contractUsage, aisPacket.usage),
         };
       }
+      const hasExecutedAction =
+        aisPacket.actionsPerformed?.some((a) => a.status === "EXECUTED") ?? false;
+      const hasUnknownAction =
+        aisPacket.actionsPerformed?.some((a) => a.status === "UNKNOWN") ?? false;
       aisStep.state =
         aisPacket.status === "NOT_EXECUTED"
           ? "not_executed"
+          : aisPacket.status === "PARTIAL" && !hasExecutedAction && hasUnknownAction
+          ? "execution_unknown"
           : aisPacket.status === "EXECUTED" || aisPacket.status === "PARTIAL"
           ? "executed_success"
           : "not_executed";
@@ -827,13 +833,54 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
       aisStep.state = errState;
       aisStep.detail = msg;
       warnings.push(`AIS gặp lỗi thực thi (${errState}): ${msg}`);
-      aisPacket = makeNotExecutedPacket({
-        reason: `Lỗi khi thực thi AIS (${errState}): ${msg}`,
-        contract: searchContract,
-        requestedSpans,
-        semanticScope,
-        bypassCache: searchContract.freshExecutionRequired && !searchContract.explicitReuseAllowed,
-      });
+      const bypass = searchContract.freshExecutionRequired && !searchContract.explicitReuseAllowed;
+      if (errState === "not_executed") {
+        aisPacket = makeNotExecutedPacket({
+          reason: `AIS chưa thực thi (pre-submission/unavailable): ${msg}`,
+          contract: searchContract,
+          requestedSpans,
+          semanticScope,
+          bypassCache: bypass,
+        });
+      } else {
+        aisPacket = {
+          status: "PARTIAL",
+          executor: aisSettings.preferredMode,
+          observedExecutor: "UNKNOWN",
+          reason: `Lỗi sau khi khởi tạo thực thi AIS (${errState}): ${msg}`,
+          contract: searchContract,
+          requestedSpans,
+          semanticScope,
+          queries: [],
+          cacheHits: 0,
+          bypassCache: bypass,
+          supportedFindings: [],
+          sources: [],
+          actualReads: [],
+          materialInferences: [],
+          conflicts: [],
+          decisiveGaps: [`Không xác nhận được kết quả thực thi AIS (${errState}): ${msg}`],
+          qualityTarget: searchContract.researchStrategy.qualityTarget,
+          achievedCoverage: `Không xác định được bao phủ do lỗi thực thi (${errState}).`,
+          toolAccessLimits: [`Lỗi trong quá trình thực thi AIS (${errState}): ${msg}`],
+          actionsPerformed: [
+            {
+              action: "SEARCH",
+              target: searchContract.question.target,
+              executor: aisSettings.preferredMode,
+              status: "UNKNOWN",
+              evidenceBasis: `attempt interrupted with ${errState}: ${msg}`,
+            },
+            {
+              action: "READ",
+              target: searchContract.question.target,
+              executor: aisSettings.preferredMode,
+              status: "UNKNOWN",
+              evidenceBasis: `attempt interrupted with ${errState}; no host read trace observed`,
+            },
+          ],
+        };
+      }
     }
   }
 

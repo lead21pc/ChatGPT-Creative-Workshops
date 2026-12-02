@@ -1235,27 +1235,37 @@ export async function runCliNativeAis(params: {
     }
   }
 
-  // Case 1: ZERO host trace observed — model self-report != execution evidence
+  // Case 1: ZERO host trace observed after attempt — absence of trace != proof of non-execution
   if (!hostObservedSearch && !hostObservedRead) {
-    actionsPerformed.push({
-      action: "SEARCH",
-      target: contract.question.target,
-      executor: executorLabel,
-      status: "UNKNOWN",
-      evidenceBasis:
-        "host CLI trace observed no search/read tool call; retrospective model self-report does not establish execution",
-    });
+    actionsPerformed.push(
+      {
+        action: "SEARCH",
+        target: contract.question.target,
+        executor: executorLabel,
+        status: "UNKNOWN",
+        evidenceBasis:
+          "attempt was submitted to CLI, but host trace exposed no search event; retrospective model self-report establishes neither execution nor non-execution",
+      },
+      {
+        action: "READ",
+        target: contract.question.target,
+        executor: executorLabel,
+        status: "UNKNOWN",
+        evidenceBasis:
+          "attempt was submitted to CLI, but host trace exposed no source read event",
+      }
+    );
     toolAccessLimits.push(
-      `Không quan sát được trace tìm kiếm hay đọc trang nào từ host ${params.cliKind}; mọi phát hiện tự khai báo không được nâng thành supportedFindings.`
+      `Không quan sát được trace tìm kiếm hay đọc trang nào từ host ${params.cliKind} (SEARCH = UNKNOWN, READ = UNKNOWN); mọi phát hiện tự khai báo không được nâng thành supportedFindings.`
     );
     decisiveGaps.push(
-      "Thiếu bằng chứng thực thi công cụ từ host (search/read = UNKNOWN); không chấp nhận lời tự tường thuật của model làm bằng chứng."
+      "Thiếu bằng chứng thực thi công cụ từ host sau khi khởi tạo lượt gọi (SEARCH = UNKNOWN, READ = UNKNOWN); không chấp nhận lời tự tường thuật của model làm bằng chứng."
     );
     return {
-      status: "NOT_EXECUTED",
+      status: "PARTIAL",
       executor: executorLabel,
       observedExecutor: "UNKNOWN",
-      reason: `CLI ${params.cliProfileName} không có trace thực thi công cụ nào quan sát được từ host (tự khai báo của model không phải bằng chứng thực thi).`,
+      reason: `Đã gửi lượt gọi tới ${params.cliProfileName} nhưng không quan sát được trace tìm kiếm hay đọc nguồn từ host (SEARCH/READ = UNKNOWN).`,
       contract,
       requestedSpans: contract.requestedSpans,
       semanticScope: contract.evidencePurpose,
@@ -1270,7 +1280,8 @@ export async function runCliNativeAis(params: {
       conflicts,
       decisiveGaps: uniqueStrings(decisiveGaps),
       qualityTarget: contract.researchStrategy.qualityTarget,
-      achievedCoverage: "Không có thực thi tìm kiếm/đọc quan sát được từ host.",
+      achievedCoverage:
+        "Không xác định được thực thi tìm kiếm/đọc từ host (SEARCH = UNKNOWN, READ = UNKNOWN; 0 nguồn đọc xác minh).",
       toolAccessLimits: uniqueStrings(toolAccessLimits),
       actionsPerformed,
       usage,

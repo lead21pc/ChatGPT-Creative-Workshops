@@ -52,7 +52,7 @@ export function classifyExecutionError(err: unknown): ExecutionState {
     return "executed_failed";
   }
   if (
-    /từ chối gửi credential|chưa cấu hình|không hợp lệ cho HTTP|chỉ cho phép HTTP|không cho phép ghi đè header/i.test(
+    /từ chối gửi credential|chưa cấu hình|không hợp lệ cho HTTP|chỉ cho phép HTTP|không cho phép ghi đè header|không tìm thấy .* trong PATH|executable.*unavailable|tool disabled|unavailable before submission/i.test(
       msg
     )
   ) {

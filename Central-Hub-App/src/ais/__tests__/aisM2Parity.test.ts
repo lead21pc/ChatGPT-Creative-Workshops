@@ -459,7 +459,7 @@ describe("M2 Acceptance C — Strict SEARCH HIT != SOURCE READ != CLAIM SUPPORT 
 });
 
 describe("M2 Acceptance D — CLI Native observability (host trace != model self-report)", () => {
-  it("rejects model self-reported search/sources when host CLI trace observed nothing", async () => {
+  it("keeps SEARCH=UNKNOWN and READ=UNKNOWN (never NOT_EXECUTED) when attempt ran without host trace", async () => {
     const contract = createMinimalAisContract({ target: "Current GPU price" });
     const transport: AisTransport = {
       async hasBraveKey() {
@@ -503,11 +503,74 @@ describe("M2 Acceptance D — CLI Native observability (host trace != model self
       transport,
     });
 
-    expect(packet.status).toBe("NOT_EXECUTED");
+    // Absence of host trace after submission != proof of non-execution
+    expect(packet.status).toBe("PARTIAL");
     expect(packet.observedExecutor).toBe("UNKNOWN");
     expect(packet.supportedFindings).toEqual([]);
-    expect(packet.actionsPerformed?.[0].status).toBe("UNKNOWN");
+    expect(packet.actualReads).toEqual([]);
+    expect(packet.actionsPerformed?.some((a) => a.action === "SEARCH" && a.status === "UNKNOWN")).toBe(true);
+    expect(packet.actionsPerformed?.some((a) => a.action === "READ" && a.status === "UNKNOWN")).toBe(true);
+    expect(packet.decisiveGaps.length).toBeGreaterThan(0);
+    expect(packet.toolAccessLimits?.length).toBeGreaterThan(0);
     expect(packet.sources[0].readLevel).toBe("model_self_reported");
+  });
+
+  it("marks SEARCH=NOT_EXECUTED when CLI executable/tool is unavailable before submission", async () => {
+    const adapter = makeAdapter(API_PROFILE, (req) => {
+      if (req.instructions.includes("Root Semantic Router")) {
+        return '{"portions":[{"id":"P1","scope":"Current GPU price","selected_packages":[],"needs_ais":true,"ais_scope":"GPU price","reason":"check"}]}';
+      }
+      if (req.instructions.includes("Search Contract Classifier")) {
+        return makeRichContractJson({ mode: "RESEARCH", depth: "NORMAL" });
+      }
+      return "Không thể tìm kiếm ngoài vì CLI không khả dụng trước khi gửi yêu cầu.";
+    });
+
+    const transport: AisTransport = {
+      async hasBraveKey() {
+        return false;
+      },
+      async braveSearch() {
+        throw new Error("unused");
+      },
+      async fetchPage() {
+        throw new Error("unused");
+      },
+      async readCache() {
+        return { status: "miss" };
+      },
+      async writeCache() {},
+      async codexSearchTurn() {
+        throw new Error("Không tìm thấy 'codex' trong PATH hệ thống.");
+      },
+      async claudeSearchTurn() {
+        throw new Error("unused");
+      },
+    };
+
+    const res = await runCentralHubTurn({
+      readFile: readerFromMap(createV22FixtureFiles()),
+      history: [],
+      userText: "/SEARCH giá GPU hiện tại #",
+      routerAdapter: adapter,
+      mainAdapter: adapter,
+      fallbackApiAdapter: null,
+      aisCliProfile: CODEX_PROFILE,
+      aisSettings: {
+        preferredMode: "cli_native",
+        preferredCliProfileId: CODEX_PROFILE.id,
+        fallbackLocalMode: "local_pipeline",
+        braveSecretRef: "ais:brave",
+      },
+      fallbackSettings: { enabled: false, apiProfileId: null },
+      aisTransport: transport,
+    });
+
+    expect(res.trace.ais.status).toBe("NOT_EXECUTED");
+    expect(res.trace.ais.supportedFindings).toEqual([]);
+    expect(
+      res.trace.ais.actionsPerformed?.some((a) => a.action === "SEARCH" && a.status === "NOT_EXECUTED")
+    ).toBe(true);
   });
 
   it("marks SEARCH=EXECUTED and READ=UNKNOWN with zero supported findings when host observes search only", async () => {
