@@ -48,7 +48,14 @@ export function classifyExecutionError(err: unknown): ExecutionState {
   ) {
     return "execution_unknown";
   }
-  if (/chưa cấu hình|không hợp lệ cho HTTP|ràng buộc|redirect|bị chặn|chỉ cho phép/i.test(msg)) {
+  if (/chặn chuyển hướng HTTP\s*3\d\d/i.test(msg)) {
+    return "executed_failed";
+  }
+  if (
+    /từ chối gửi credential|chưa cấu hình|không hợp lệ cho HTTP|chỉ cho phép HTTP|không cho phép ghi đè header/i.test(
+      msg
+    )
+  ) {
     return "not_executed";
   }
   return "executed_failed";

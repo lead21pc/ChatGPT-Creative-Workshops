@@ -191,7 +191,7 @@ export class OpenAICompatibleAdapter implements ModelAdapter {
 
     if (resp.status >= 300 && resp.status < 400) {
       throw new ExecutionError(
-        "not_executed",
+        "executed_failed",
         `Chặn chuyển hướng HTTP ${resp.status} từ ${this.profile.name} để bảo vệ credential.`
       );
     }
@@ -330,7 +330,7 @@ export class OpenAICompatibleAdapter implements ModelAdapter {
 
     if (attempt.resp.status >= 300 && attempt.resp.status < 400) {
       throw new ExecutionError(
-        "not_executed",
+        "executed_failed",
         `Chặn chuyển hướng HTTP ${attempt.resp.status} từ ${this.profile.name} để bảo vệ credential.`
       );
     }

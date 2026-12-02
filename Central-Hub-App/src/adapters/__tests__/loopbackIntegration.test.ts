@@ -109,7 +109,7 @@ describe("Local Loopback Integration (FIXTURE)", () => {
     };
   }
 
-  it("blocks 307 cross-origin redirect with not_executed", async () => {
+  it("blocks 307 cross-origin redirect with executed_failed (request submitted, 307 observed and rejected)", async () => {
     const adapter = new OpenAICompatibleAdapter(makeProfile("/v1/redirect"), makeLoopbackTransport());
     try {
       await adapter.complete({
@@ -119,7 +119,7 @@ describe("Local Loopback Integration (FIXTURE)", () => {
       expect.fail("307 redirect must be blocked");
     } catch (err) {
       expect(err).toBeInstanceOf(ExecutionError);
-      expect((err as ExecutionError).executionState).toBe("not_executed");
+      expect((err as ExecutionError).executionState).toBe("executed_failed");
     }
   });
 
