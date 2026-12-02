@@ -81,7 +81,11 @@ pub fn sanitize_error_text(raw: &str, secrets: &[&str]) -> String {
     let mut redacted = String::with_capacity(out.len());
     let mut chars = out.as_str();
     while !chars.is_empty() {
-        if chars.len() >= 7 && chars[..7].eq_ignore_ascii_case("bearer ") {
+        if chars
+            .as_bytes()
+            .get(..7)
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case(b"bearer "))
+        {
             redacted.push_str("Bearer [REDACTED]");
             let rest = &chars[7..];
             let skip = rest
@@ -786,6 +790,16 @@ mod tests {
         assert!(validate_external_browser_url("   ").is_err());
     }
 
+    #[test]
+    fn sanitizes_multibyte_utf8_vietnamese_errors_without_panicking() {
+        let raw = "M4.2A Fixture lỗi giả lập lần 1 (bấm 'Thử lại' sẽ thành công). Lỗi kết nối với Bearer secret_token_99 và sk-abc1234567890xyz — xong.";
+        let sanitized = sanitize_error_text(raw, &["secret_token_99"]);
+        assert!(sanitized.contains("M4.2A Fixture lỗi giả lập lần 1"));
+        assert!(sanitized.contains("Bearer [REDACTED]"));
+        assert!(!sanitized.contains("secret_token_99"));
+        assert!(!sanitized.contains("sk-abc1234567890xyz"));
+    }
+
     #[tokio::test]
     async fn loopback_stream_returns_http_502_body_immediately() {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -795,7 +809,7 @@ mod tests {
             if let Ok((mut sock, _)) = listener.accept().await {
                 let mut buf = [0u8; 4096];
                 let _ = sock.read(&mut buf).await;
-                let body = r#"{"error":{"message":"Upstream 502 fixture"}}"#;
+                let body = r#"{"error":{"message":"M4.2A Fixture lỗi giả lập lần 1 (bấm 'Thử lại' sẽ thành công)."}}"#;
                 let resp = format!(
                     "HTTP/1.1 502 Bad Gateway\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                     body.len(),
@@ -820,7 +834,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(resp.status, 502);
-        assert!(resp.body.contains("Upstream 502 fixture"));
+        assert!(resp.body.contains("M4.2A Fixture lỗi giả lập lần 1"));
         server.await.unwrap();
     }
 }
