@@ -1,4 +1,10 @@
-import type { ModelAdapter, TokenUsage } from "../adapters/types";
+import {
+  isUserCancelledError,
+  normalizeCancellationOrExecutionError,
+  UserCancelledError,
+  type ModelAdapter,
+  type TokenUsage,
+} from "../adapters/types";
 import {
   extractCitedSourceIds,
   generateBoundaryNonce,
@@ -155,13 +161,34 @@ async function cachedBraveSearch(
   secretRef: string,
   bypassCache: boolean,
   executorLabel: string,
-  actions: AisActionRecord[]
+  actions: AisActionRecord[],
+  signal?: AbortSignal
 ): Promise<{ hits: BraveSearchHit[]; cacheHit: boolean }> {
+  if (signal?.aborted) {
+    actions.push({
+      action: "SEARCH",
+      target: query,
+      executor: `${executorLabel}/brave`,
+      status: "NOT_EXECUTED",
+      evidenceBasis: "user_cancelled before dispatch",
+    });
+    throw new UserCancelledError("not_executed");
+  }
   const cacheKey = `brave:${query.trim().toLowerCase()}`;
   if (!bypassCache) {
     const cached = await transport
       .readCache("search", cacheKey, SEARCH_CACHE_TTL_SECS)
       .catch(() => ({ status: "miss" as const }));
+    if (signal?.aborted) {
+      actions.push({
+        action: "SEARCH",
+        target: query,
+        executor: `${executorLabel}/brave`,
+        status: "NOT_EXECUTED",
+        evidenceBasis: "user_cancelled before live search dispatch",
+      });
+      throw new UserCancelledError("not_executed");
+    }
     if (cached.status === "hit" && cached.data) {
       try {
         const parsed = JSON.parse(cached.data) as BraveSearchHit[];
@@ -181,7 +208,29 @@ async function cachedBraveSearch(
     }
   }
 
-  const hits = await transport.braveSearch(query, 8, secretRef);
+  let hits: BraveSearchHit[];
+  try {
+    hits = await transport.braveSearch(query, 8, secretRef, signal);
+  } catch (err) {
+    if (isUserCancelledError(err) || signal?.aborted) {
+      const normalized = normalizeCancellationOrExecutionError(err, undefined, {
+        signal,
+        dispatched: true,
+      });
+      const isPre = normalized.executionState === "not_executed";
+      actions.push({
+        action: "SEARCH",
+        target: query,
+        executor: `${executorLabel}/brave`,
+        status: isPre ? "NOT_EXECUTED" : "UNKNOWN",
+        evidenceBasis: isPre
+          ? "user_cancelled before dispatch"
+          : "user_cancelled after search dispatch (execution_unknown)",
+      });
+      throw normalized;
+    }
+    throw err;
+  }
   actions.push({
     action: "SEARCH",
     target: query,
@@ -189,7 +238,7 @@ async function cachedBraveSearch(
     status: "EXECUTED",
     evidenceBasis: `live Brave Search returned ${hits.length} discovery hit(s) (SEARCH HIT != SOURCE READ)`,
   });
-  if (hits.length > 0) {
+  if (hits.length > 0 && !signal?.aborted) {
     await transport.writeCache("search", cacheKey, JSON.stringify(hits)).catch(() => {});
   }
   return { hits, cacheHit: false };
@@ -201,13 +250,34 @@ async function cachedFetchAndExtract(
   index: number,
   bypassCache: boolean,
   executorLabel: string,
-  actions: AisActionRecord[]
+  actions: AisActionRecord[],
+  signal?: AbortSignal
 ): Promise<{ source: EvidenceSource; cacheHit: boolean; freshNetworkRead: boolean }> {
+  if (signal?.aborted) {
+    actions.push({
+      action: "READ",
+      target: hit.url,
+      executor: `${executorLabel}/safe_fetch`,
+      status: "NOT_EXECUTED",
+      evidenceBasis: "user_cancelled before dispatch",
+    });
+    throw new UserCancelledError("not_executed");
+  }
   const cacheKey = `page:${hit.url}`;
   if (!bypassCache) {
     const cached = await transport
       .readCache("pages", cacheKey, PAGE_CACHE_TTL_SECS)
       .catch(() => ({ status: "miss" as const }));
+    if (signal?.aborted) {
+      actions.push({
+        action: "READ",
+        target: hit.url,
+        executor: `${executorLabel}/safe_fetch`,
+        status: "NOT_EXECUTED",
+        evidenceBasis: "user_cancelled before live fetch dispatch",
+      });
+      throw new UserCancelledError("not_executed");
+    }
     if (cached.status === "hit" && cached.data && cached.data.trim()) {
       actions.push({
         action: "CACHE_READ",
@@ -232,13 +302,15 @@ async function cachedFetchAndExtract(
   }
 
   try {
-    const fetched = await transport.fetchPage(hit.url, 12);
+    const fetched = await transport.fetchPage(hit.url, 12, signal);
     const readable = extractReadableText(fetched.body);
     const cleaned = cleanPageContent(readable);
     if (!cleaned) {
       throw new Error("Không trích xuất được văn bản đọc được từ trang.");
     }
-    await transport.writeCache("pages", cacheKey, cleaned).catch(() => {});
+    if (!signal?.aborted) {
+      await transport.writeCache("pages", cacheKey, cleaned).catch(() => {});
+    }
     const finalUrl = fetched.finalUrl || hit.url;
     actions.push({
       action: "READ",
@@ -260,6 +332,23 @@ async function cachedFetchAndExtract(
       freshNetworkRead: true,
     };
   } catch (err) {
+    if (isUserCancelledError(err) || signal?.aborted) {
+      const normalized = normalizeCancellationOrExecutionError(err, undefined, {
+        signal,
+        dispatched: true,
+      });
+      const isPre = normalized.executionState === "not_executed";
+      actions.push({
+        action: "READ",
+        target: hit.url,
+        executor: `${executorLabel}/safe_fetch`,
+        status: isPre ? "NOT_EXECUTED" : "UNKNOWN",
+        evidenceBasis: isPre
+          ? "user_cancelled before dispatch"
+          : "user_cancelled while page fetch was active (execution_unknown)",
+      });
+      throw normalized;
+    }
     const errText = err instanceof Error ? err.message : String(err);
     actions.push({
       action: "READ",
@@ -303,8 +392,12 @@ async function extractEvidenceWithModel(
   contract: AisSearchContract,
   sources: EvidenceSource[],
   allowFollowUp: boolean,
-  retainedFindings: string[]
+  retainedFindings: string[],
+  signal?: AbortSignal
 ): Promise<{ payload: ExtractedEvidencePayload; usage?: TokenUsage }> {
+  if (signal?.aborted) {
+    throw new UserCancelledError("not_executed");
+  }
   const nonce = generateBoundaryNonce();
   const eligibleSources = sources.filter(isClaimSupportEligible);
   const wrappedSources = sources.map((s) => wrapUntrustedSource(s, nonce)).join("\n\n");
@@ -350,6 +443,7 @@ async function extractEvidenceWithModel(
     ],
     temperature: 0,
     jsonMode: true,
+    signal,
   });
 
   const obj = extractJsonObject(resp.text);
@@ -399,6 +493,7 @@ export async function runLocalPipelineAis(params: {
   braveSecretRef: string;
   modelAdapter: ModelAdapter;
   transport: AisTransport;
+  signal?: AbortSignal;
   onStatus?: (msg: string) => void;
 }): Promise<EvidencePacket> {
   const contract =
@@ -425,58 +520,6 @@ export async function runLocalPipelineAis(params: {
   const seenUrls = new Set<string>(allSources.map((s) => s.url));
   let cacheHits = 0;
   let didFreshExternalAction = false;
-
-  // Direct current read optimization: if fresh execution is required and known decisive URL(s)
-  // are supplied in the contract, attempt direct current fetch before issuing redundant queries.
-  const suppliedUrls = contract.known.suppliedSources.filter((u) => /^https?:\/\//i.test(u));
-  if (suppliedUrls.length > 0) {
-    for (const u of suppliedUrls.slice(0, 2)) {
-      if (seenUrls.has(u) && !bypassCache) continue;
-      seenUrls.add(u);
-      const nextIdx = allSources.length + 1;
-      const fetched = await cachedFetchAndExtract(
-        params.transport,
-        { title: u, url: u, description: "" },
-        nextIdx,
-        bypassCache,
-        executorLabel,
-        actionsPerformed
-      );
-      if (fetched.cacheHit) cacheHits++;
-      if (fetched.freshNetworkRead) didFreshExternalAction = true;
-      allSources.push(fetched.source);
-    }
-  }
-
-  // Step 1: Compact query rewrite constrained to the locked contract
-  let searchQuery = contract.question.target;
-  try {
-    params.onStatus?.(
-      `AIS (Local Pipeline · ${contract.mode}/${contract.depth}): đang chuẩn hóa truy vấn…`
-    );
-    const rw = await params.modelAdapter.complete({
-      instructions: [
-        renderContractForToolInstruction(contract),
-        'Rewrite the locked target question into one concise web search query keeping the exact same target/time/version unchanged. Return JSON only: {"rewritten_query":"..."}',
-      ].join("\n\n"),
-      messages: [{ role: "user", content: contract.question.target }],
-      temperature: 0,
-      jsonMode: true,
-    });
-    totalUsage = addUsage(totalUsage, rw.usage);
-    const parsed = extractJsonObject(rw.text);
-    if (
-      typeof parsed.rewritten_query === "string" &&
-      parsed.rewritten_query.trim() &&
-      !isMaterialTargetShift(contract, parsed.rewritten_query.trim())
-    ) {
-      searchQuery = parsed.rewritten_query.trim();
-    }
-  } catch {
-    // fallback to locked target
-  }
-
-  const maxRounds = maxPipelineRoundsForDepth(contract.depth);
   let latestExtraction: ExtractedEvidencePayload = {
     supportedFindings: [...retainedFindings],
     materialInferences: [...retainedInferences],
@@ -485,122 +528,308 @@ export async function runLocalPipelineAis(params: {
     sufficient: false,
   };
 
-  let currentQuery = searchQuery;
-  let reachedSufficiency = false;
-  let roundsExecuted = 0;
-
-  for (let round = 1; round <= maxRounds; round++) {
-    roundsExecuted = round;
-    queries.push(currentQuery);
-    params.onStatus?.(
-      `AIS (Local Pipeline · ${contract.mode}/${contract.depth}): tìm kiếm Brave (vòng ${round}/${maxRounds})…`
-    );
-    const { hits, cacheHit } = await cachedBraveSearch(
-      params.transport,
-      currentQuery,
-      params.braveSecretRef,
+  const buildCancelledPacket = (execState: "not_executed" | "execution_unknown"): EvidencePacket => {
+    const actualReads = allSources.filter(isClaimSupportEligible);
+    const hasExecuted = actionsPerformed.some((a) => a.status === "EXECUTED");
+    const hasUnknown =
+      execState === "execution_unknown" || actionsPerformed.some((a) => a.status === "UNKNOWN");
+    const status: EvidencePacket["status"] =
+      hasExecuted || hasUnknown || actualReads.length > 0 ? "PARTIAL" : "NOT_EXECUTED";
+    const gaps = uniqueStrings([
+      ...latestExtraction.decisiveGaps,
+      "Người dùng đã dừng quá trình AIS trước khi hoàn tất tất cả bước.",
+    ]);
+    return {
+      status,
+      executor: executorLabel,
+      observedExecutor: hasExecuted ? executorLabel : "UNKNOWN",
+      reason:
+        status === "NOT_EXECUTED"
+          ? "Local AIS Pipeline đã dừng theo yêu cầu trước khi gửi bước ngoài nào."
+          : `Local AIS Pipeline đã dừng theo yêu cầu (giữ lại ${actualReads.length} nguồn đã đọc trước khi dừng).`,
+      contract,
+      requestedSpans: contract.requestedSpans,
+      semanticScope: contract.evidencePurpose,
+      queries,
+      cacheHits,
       bypassCache,
-      executorLabel,
-      actionsPerformed
-    );
-    if (cacheHit) {
-      cacheHits++;
-    } else {
-      didFreshExternalAction = true;
+      supportedFindings: actualReads.length > 0 ? latestExtraction.supportedFindings : [],
+      sources: stripContentForPacket(allSources),
+      actualReads: stripContentForPacket(actualReads),
+      applicability: computeApplicability(contract),
+      materialInferences: latestExtraction.materialInferences ?? [],
+      conflicts: latestExtraction.conflicts,
+      decisiveGaps: gaps,
+      qualityTarget: contract.researchStrategy.qualityTarget,
+      achievedCoverage: `Dừng sớm theo yêu cầu (${actualReads.length} nguồn đã đọc trước khi dừng).`,
+      toolAccessLimits: uniqueStrings([...toolAccessLimits, "user_cancelled"]),
+      actionsPerformed,
+      usage: totalUsage,
+    };
+  };
+
+  const rethrowCancelled = (err: unknown, defaultState: "not_executed" | "execution_unknown"): never => {
+    const normalized = normalizeCancellationOrExecutionError(err, undefined, {
+      signal: params.signal,
+      dispatched: defaultState === "execution_unknown",
+    });
+    const execState: "not_executed" | "execution_unknown" =
+      normalized.executionState === "not_executed" &&
+      !actionsPerformed.some((a) => a.status === "UNKNOWN")
+        ? "not_executed"
+        : "execution_unknown";
+    throw new UserCancelledError(execState, normalized.message, {
+      partialAis: buildCancelledPacket(execState),
+    });
+  };
+
+  if (params.signal?.aborted) {
+    rethrowCancelled(new UserCancelledError("not_executed"), "not_executed");
+  }
+
+  let roundsExecuted = 0;
+  let reachedSufficiency = false;
+  const maxRounds = maxPipelineRoundsForDepth(contract.depth);
+
+  try {
+    // Direct current read optimization: if fresh execution is required and known decisive URL(s)
+    // are supplied in the contract, attempt direct current fetch before issuing redundant queries.
+    const suppliedUrls = contract.known.suppliedSources.filter((u) => /^https?:\/\//i.test(u));
+    if (suppliedUrls.length > 0) {
+      for (let i = 0; i < Math.min(2, suppliedUrls.length); i += 1) {
+        const u = suppliedUrls[i];
+        if (seenUrls.has(u) && !bypassCache) continue;
+        if (params.signal?.aborted) {
+          actionsPerformed.push({
+            action: "READ",
+            target: u,
+            executor: `${executorLabel}/safe_fetch`,
+            status: "NOT_EXECUTED",
+            evidenceBasis: "user_cancelled before dispatch",
+          });
+          rethrowCancelled(new UserCancelledError("not_executed"), "not_executed");
+        }
+        seenUrls.add(u);
+        const nextIdx = allSources.length + 1;
+        const fetched = await cachedFetchAndExtract(
+          params.transport,
+          { title: u, url: u, description: "" },
+          nextIdx,
+          bypassCache,
+          executorLabel,
+          actionsPerformed,
+          params.signal
+        );
+        if (fetched.cacheHit) cacheHits++;
+        if (fetched.freshNetworkRead) didFreshExternalAction = true;
+        allSources.push(fetched.source);
+      }
     }
 
-    const ranked = rankSearchResults(hits, contract.question.target, currentQuery)
-      .filter((h) => h.url && !seenUrls.has(h.url))
-      .slice(0, 3);
+    // Step 1: Compact query rewrite constrained to the locked contract
+    let searchQuery = contract.question.target;
+    if (params.signal?.aborted) {
+      rethrowCancelled(new UserCancelledError("not_executed"), "not_executed");
+    }
+    try {
+      params.onStatus?.(
+        `AIS (Local Pipeline · ${contract.mode}/${contract.depth}): đang chuẩn hóa truy vấn…`
+      );
+      const rw = await params.modelAdapter.complete({
+        instructions: [
+          renderContractForToolInstruction(contract),
+          'Rewrite the locked target question into one concise web search query keeping the exact same target/time/version unchanged. Return JSON only: {"rewritten_query":"..."}',
+        ].join("\n\n"),
+        messages: [{ role: "user", content: contract.question.target }],
+        temperature: 0,
+        jsonMode: true,
+        signal: params.signal,
+      });
+      totalUsage = addUsage(totalUsage, rw.usage);
+      const parsed = extractJsonObject(rw.text);
+      if (
+        typeof parsed.rewritten_query === "string" &&
+        parsed.rewritten_query.trim() &&
+        !isMaterialTargetShift(contract, parsed.rewritten_query.trim())
+      ) {
+        searchQuery = parsed.rewritten_query.trim();
+      }
+    } catch (rwErr) {
+      if (isUserCancelledError(rwErr) || params.signal?.aborted) {
+        rethrowCancelled(rwErr, "execution_unknown");
+      }
+      // fallback to locked target
+    }
 
-    params.onStatus?.(`AIS (Local Pipeline): đang tải và đọc ${ranked.length} trang nguồn…`);
-    for (const hit of ranked) {
-      seenUrls.add(hit.url);
-      const nextIdx = allSources.length + 1;
-      const fetched = await cachedFetchAndExtract(
+    let currentQuery = searchQuery;
+
+    for (let round = 1; round <= maxRounds; round++) {
+      if (params.signal?.aborted) {
+        actionsPerformed.push({
+          action: "SEARCH",
+          target: currentQuery,
+          executor: `${executorLabel}/brave`,
+          status: "NOT_EXECUTED",
+          evidenceBasis: "user_cancelled before dispatch",
+        });
+        rethrowCancelled(new UserCancelledError("not_executed"), "not_executed");
+      }
+      roundsExecuted = round;
+      queries.push(currentQuery);
+      params.onStatus?.(
+        `AIS (Local Pipeline · ${contract.mode}/${contract.depth}): tìm kiếm Brave (vòng ${round}/${maxRounds})…`
+      );
+      const { hits, cacheHit } = await cachedBraveSearch(
         params.transport,
-        hit,
-        nextIdx,
+        currentQuery,
+        params.braveSecretRef,
         bypassCache,
         executorLabel,
-        actionsPerformed
+        actionsPerformed,
+        params.signal
       );
-      if (fetched.cacheHit) cacheHits++;
-      if (fetched.freshNetworkRead) didFreshExternalAction = true;
-      allSources.push(fetched.source);
-    }
+      if (cacheHit) {
+        cacheHits++;
+      } else {
+        didFreshExternalAction = true;
+      }
 
-    const eligibleReads = allSources.filter(isClaimSupportEligible);
-    if (eligibleReads.length === 0) {
-      const hasSnippets = allSources.some((s) => s.readLevel === "search_snippet_only");
+      const ranked = rankSearchResults(hits, contract.question.target, currentQuery)
+        .filter((h) => h.url && !seenUrls.has(h.url))
+        .slice(0, 3);
+
+      params.onStatus?.(`AIS (Local Pipeline): đang tải và đọc ${ranked.length} trang nguồn…`);
+      for (let hi = 0; hi < ranked.length; hi += 1) {
+        const hit = ranked[hi];
+        if (params.signal?.aborted) {
+          for (let rem = hi; rem < ranked.length; rem += 1) {
+            actionsPerformed.push({
+              action: "READ",
+              target: ranked[rem].url,
+              executor: `${executorLabel}/safe_fetch`,
+              status: "NOT_EXECUTED",
+              evidenceBasis: "user_cancelled before dispatch",
+            });
+          }
+          rethrowCancelled(new UserCancelledError("not_executed"), "not_executed");
+        }
+        seenUrls.add(hit.url);
+        const nextIdx = allSources.length + 1;
+        try {
+          const fetched = await cachedFetchAndExtract(
+            params.transport,
+            hit,
+            nextIdx,
+            bypassCache,
+            executorLabel,
+            actionsPerformed,
+            params.signal
+          );
+          if (fetched.cacheHit) cacheHits++;
+          if (fetched.freshNetworkRead) didFreshExternalAction = true;
+          allSources.push(fetched.source);
+        } catch (fetchErr) {
+          if (isUserCancelledError(fetchErr) || params.signal?.aborted) {
+            for (let rem = hi + 1; rem < ranked.length; rem += 1) {
+              actionsPerformed.push({
+                action: "READ",
+                target: ranked[rem].url,
+                executor: `${executorLabel}/safe_fetch`,
+                status: "NOT_EXECUTED",
+                evidenceBasis: "user_cancelled before dispatch",
+              });
+            }
+            rethrowCancelled(fetchErr, "execution_unknown");
+          }
+          throw fetchErr;
+        }
+      }
+
+      if (params.signal?.aborted) {
+        rethrowCancelled(new UserCancelledError("not_executed"), "not_executed");
+      }
+
+      const eligibleReads = allSources.filter(isClaimSupportEligible);
+      if (eligibleReads.length === 0) {
+        const hasSnippets = allSources.some((s) => s.readLevel === "search_snippet_only");
+        latestExtraction = {
+          supportedFindings: [...retainedFindings],
+          materialInferences: [...retainedInferences],
+          conflicts: [...retainedConflicts],
+          decisiveGaps: uniqueStrings([
+            ...(params.priorEvidence?.decisiveGaps ?? []),
+            hasSnippets
+              ? "Không đọc được toàn văn trang nguồn nào (chỉ có search_snippet_only — không đủ tư cách hỗ trợ supportedFindings)."
+              : "Không tải hoặc đọc được nội dung nào từ các nguồn tìm kiếm.",
+          ]),
+          sufficient: false,
+        };
+        if (round < maxRounds && hits.length === 0) {
+          break;
+        }
+        if (round >= maxRounds) {
+          break;
+        }
+        continue;
+      }
+
+      const chunked = selectContextChunks(contract.question.target, currentQuery, eligibleReads);
+      params.onStatus?.("AIS (Local Pipeline): đang rút trích và kiểm chứng hỗ trợ [Sn]…");
+      const extracted = await extractEvidenceWithModel(
+        params.modelAdapter,
+        contract,
+        chunked,
+        round < maxRounds,
+        retainedFindings,
+        params.signal
+      );
+      totalUsage = addUsage(totalUsage, extracted.usage);
       latestExtraction = {
-        supportedFindings: [...retainedFindings],
-        materialInferences: [...retainedInferences],
-        conflicts: [...retainedConflicts],
-        decisiveGaps: uniqueStrings([
-          ...(params.priorEvidence?.decisiveGaps ?? []),
-          hasSnippets
-            ? "Không đọc được toàn văn trang nguồn nào (chỉ có search_snippet_only — không đủ tư cách hỗ trợ supportedFindings)."
-            : "Không tải hoặc đọc được nội dung nào từ các nguồn tìm kiếm.",
+        ...extracted.payload,
+        supportedFindings: uniqueStrings([
+          ...retainedFindings,
+          ...extracted.payload.supportedFindings,
         ]),
-        sufficient: false,
+        materialInferences: uniqueStrings([
+          ...retainedInferences,
+          ...(extracted.payload.materialInferences ?? []),
+        ]),
+        conflicts: uniqueStrings([...retainedConflicts, ...extracted.payload.conflicts]),
       };
-      if (round < maxRounds && hits.length === 0) {
+
+      const freshSatisfied = !contract.freshExecutionRequired || didFreshExternalAction;
+      if (
+        freshSatisfied &&
+        (latestExtraction.sufficient || latestExtraction.decisiveGaps.length === 0) &&
+        !latestExtraction.followUpQuery
+      ) {
+        reachedSufficiency = true;
         break;
       }
-      if (round >= maxRounds) {
+
+      if (
+        round < maxRounds &&
+        latestExtraction.followUpQuery &&
+        !isMaterialTargetShift(contract, latestExtraction.followUpQuery)
+      ) {
+        currentQuery = latestExtraction.followUpQuery;
+      } else if (round < maxRounds && latestExtraction.followUpQuery) {
+        toolAccessLimits.push(
+          `Bỏ qua truy vấn mở rộng vượt phạm vi hợp đồng khóa: "${latestExtraction.followUpQuery}".`
+        );
+        break;
+      } else {
         break;
       }
-      continue;
     }
-
-    const chunked = selectContextChunks(contract.question.target, currentQuery, eligibleReads);
-    params.onStatus?.("AIS (Local Pipeline): đang rút trích và kiểm chứng hỗ trợ [Sn]…");
-    const extracted = await extractEvidenceWithModel(
-      params.modelAdapter,
-      contract,
-      chunked,
-      round < maxRounds,
-      retainedFindings
-    );
-    totalUsage = addUsage(totalUsage, extracted.usage);
-    latestExtraction = {
-      ...extracted.payload,
-      supportedFindings: uniqueStrings([
-        ...retainedFindings,
-        ...extracted.payload.supportedFindings,
-      ]),
-      materialInferences: uniqueStrings([
-        ...retainedInferences,
-        ...(extracted.payload.materialInferences ?? []),
-      ]),
-      conflicts: uniqueStrings([...retainedConflicts, ...extracted.payload.conflicts]),
-    };
-
-    const freshSatisfied = !contract.freshExecutionRequired || didFreshExternalAction;
-    if (
-      freshSatisfied &&
-      (latestExtraction.sufficient || latestExtraction.decisiveGaps.length === 0) &&
-      !latestExtraction.followUpQuery
-    ) {
-      reachedSufficiency = true;
-      break;
+  } catch (err) {
+    if (isUserCancelledError(err) || params.signal?.aborted) {
+      if (err instanceof UserCancelledError && err.partialAis) {
+        throw err;
+      }
+      rethrowCancelled(err, "execution_unknown");
     }
-
-    if (
-      round < maxRounds &&
-      latestExtraction.followUpQuery &&
-      !isMaterialTargetShift(contract, latestExtraction.followUpQuery)
-    ) {
-      currentQuery = latestExtraction.followUpQuery;
-    } else if (round < maxRounds && latestExtraction.followUpQuery) {
-      toolAccessLimits.push(
-        `Bỏ qua truy vấn mở rộng vượt phạm vi hợp đồng khóa: "${latestExtraction.followUpQuery}".`
-      );
-      break;
-    } else {
-      break;
-    }
+    throw err;
   }
 
   const actualReads = allSources.filter(isClaimSupportEligible);
@@ -676,6 +905,7 @@ export async function runLocalToolLoopAis(params: {
   braveSecretRef: string;
   modelAdapter: ModelAdapter;
   transport: AisTransport;
+  signal?: AbortSignal;
   onStatus?: (msg: string) => void;
 }): Promise<EvidencePacket> {
   let activeContract =
@@ -705,6 +935,64 @@ export async function runLocalToolLoopAis(params: {
   let cacheHits = 0;
   let didFreshExternalAction = false;
   const searchHitsByUrl = new Map<string, BraveSearchHit>();
+
+  const buildCancelledPacket = (execState: "not_executed" | "execution_unknown"): EvidencePacket => {
+    const actualReads = readSources.filter(isClaimSupportEligible);
+    const hasExecuted = actionsPerformed.some((a) => a.status === "EXECUTED");
+    const hasUnknown =
+      execState === "execution_unknown" || actionsPerformed.some((a) => a.status === "UNKNOWN");
+    const status: EvidencePacket["status"] =
+      hasExecuted || hasUnknown || actualReads.length > 0 ? "PARTIAL" : "NOT_EXECUTED";
+    return {
+      status,
+      executor: executorLabel,
+      observedExecutor: hasExecuted ? executorLabel : "UNKNOWN",
+      reason:
+        status === "NOT_EXECUTED"
+          ? "AIS Tool Loop đã dừng theo yêu cầu trước khi gửi bước ngoài nào."
+          : `AIS Tool Loop đã dừng theo yêu cầu (giữ lại ${actualReads.length} nguồn đã đọc trước khi dừng).`,
+      contract: activeContract,
+      requestedSpans: activeContract.requestedSpans,
+      semanticScope: activeContract.evidencePurpose,
+      queries,
+      cacheHits,
+      bypassCache,
+      supportedFindings: actualReads.length > 0 ? [...retainedFindings] : [],
+      sources: stripContentForPacket(readSources),
+      actualReads: stripContentForPacket(actualReads),
+      applicability: computeApplicability(activeContract),
+      materialInferences: [...retainedInferences],
+      conflicts: [...retainedConflicts],
+      decisiveGaps: uniqueStrings([
+        ...(params.priorEvidence?.decisiveGaps ?? []),
+        "Người dùng đã dừng vòng lặp AIS Tool Loop trước khi hoàn tất.",
+      ]),
+      qualityTarget: activeContract.researchStrategy.qualityTarget,
+      achievedCoverage: `Dừng sớm theo yêu cầu (${actualReads.length} nguồn đã đọc trước khi dừng).`,
+      toolAccessLimits: uniqueStrings([...toolAccessLimits, "user_cancelled"]),
+      actionsPerformed,
+      usage: totalUsage,
+    };
+  };
+
+  const rethrowCancelled = (err: unknown, defaultState: "not_executed" | "execution_unknown"): never => {
+    const normalized = normalizeCancellationOrExecutionError(err, undefined, {
+      signal: params.signal,
+      dispatched: defaultState === "execution_unknown",
+    });
+    const execState: "not_executed" | "execution_unknown" =
+      normalized.executionState === "not_executed" &&
+      !actionsPerformed.some((a) => a.status === "UNKNOWN")
+        ? "not_executed"
+        : "execution_unknown";
+    throw new UserCancelledError(execState, normalized.message, {
+      partialAis: buildCancelledPacket(execState),
+    });
+  };
+
+  if (params.signal?.aborted) {
+    rethrowCancelled(new UserCancelledError("not_executed"), "not_executed");
+  }
 
   const instructions = [
     params.aisPipelineContract,
@@ -739,260 +1027,303 @@ export async function runLocalToolLoopAis(params: {
     },
   ];
 
-  for (let step = 1; step <= maxSteps; step++) {
-    params.onStatus?.(
-      `AIS (Tool Loop · ${activeContract.mode}/${activeContract.depth}): bước ${step}/${maxSteps}…`
-    );
-    const resp = await params.modelAdapter.complete({
-      instructions,
-      messages: loopMessages,
-      temperature: 0,
-      jsonMode: true,
-    });
-    totalUsage = addUsage(totalUsage, resp.usage);
-    loopMessages.push({ role: "assistant", content: resp.text });
-
-    const cmd = extractJsonObject(resp.text);
-    const action = typeof cmd.action === "string" ? cmd.action.trim() : "";
-
-    if (action === "contract_update") {
-      const nextTarget = typeof cmd.target === "string" ? cmd.target.trim() : "";
-      if (!nextTarget) {
-        loopMessages.push({
-          role: "user",
-          content: "contract_update rejected: thiếu trường 'target'.",
-        });
-        continue;
+  try {
+    for (let step = 1; step <= maxSteps; step++) {
+      if (params.signal?.aborted) {
+        rethrowCancelled(new UserCancelledError("not_executed"), "not_executed");
       }
-      activeContract = updateContractForScopeChange(activeContract, {
-        target: nextTarget,
-        decisiveUnknowns: toStringArray(cmd.decisive_unknowns),
-      });
-      loopMessages.push({
-        role: "user",
-        content: `Contract updated before external tool execution. New target: "${activeContract.question.target}". Protected state and source authority remain locked.`,
-      });
-      continue;
-    }
-
-    if (action === "ais_search") {
-      const q = typeof cmd.query === "string" ? cmd.query.trim() : "";
-      if (!q) {
-        loopMessages.push({
-          role: "user",
-          content: "Tool error: 'query' rỗng. Hãy thử lại hoặc kết thúc bằng action='done'.",
-        });
-        continue;
-      }
-      if (isMaterialTargetShift(activeContract, q)) {
-        loopMessages.push({
-          role: "user",
-          content: `Scope lock blocked query "${q}": truy vấn khác mục tiêu đã khóa ("${activeContract.question.target}"). Hãy tinh chỉnh trong cùng mục tiêu hoặc gửi action='contract_update' trước khi gọi công cụ ngoài.`,
-        });
-        continue;
-      }
-      queries.push(q);
-      params.onStatus?.(`AIS (Tool Loop): đang gọi ais_search("${q.slice(0, 45)}")…`);
-      const { hits, cacheHit } = await cachedBraveSearch(
-        params.transport,
-        q,
-        params.braveSecretRef,
-        bypassCache,
-        executorLabel,
-        actionsPerformed
+      params.onStatus?.(
+        `AIS (Tool Loop · ${activeContract.mode}/${activeContract.depth}): bước ${step}/${maxSteps}…`
       );
-      if (cacheHit) {
-        cacheHits++;
-      } else {
-        didFreshExternalAction = true;
-      }
-      for (const h of hits) searchHitsByUrl.set(h.url, h);
-
-      const hitList = hits
-        .slice(0, 6)
-        .map(
-          (h, i) =>
-            `${i + 1}. ${h.title}\n   URL: ${h.url}\n   Snippet (DISCOVERY ONLY — NOT READ YET): ${h.description}`
-        )
-        .join("\n");
-
-      loopMessages.push({
-        role: "user",
-        content:
-          hits.length > 0
-            ? `ais_search results (${hits.length} hits; SEARCH HITS ONLY — call ais_read_url to actually read decisive sources):\n${hitList}`
-            : "ais_search returned 0 hits. Refine query or finish with action='done' and decisive_gaps.",
+      const resp = await params.modelAdapter.complete({
+        instructions,
+        messages: loopMessages,
+        temperature: 0,
+        jsonMode: true,
+        signal: params.signal,
       });
-      continue;
-    }
+      if (params.signal?.aborted) {
+        rethrowCancelled(new UserCancelledError("execution_unknown"), "execution_unknown");
+      }
+      totalUsage = addUsage(totalUsage, resp.usage);
+      loopMessages.push({ role: "assistant", content: resp.text });
 
-    if (action === "ais_read_url") {
-      const url = typeof cmd.url === "string" ? cmd.url.trim() : "";
-      if (!url) {
-        loopMessages.push({ role: "user", content: "Tool error: 'url' rỗng." });
+      const cmd = extractJsonObject(resp.text);
+      const action = typeof cmd.action === "string" ? cmd.action.trim() : "";
+
+      if (action === "contract_update") {
+        const nextTarget = typeof cmd.target === "string" ? cmd.target.trim() : "";
+        if (!nextTarget) {
+          loopMessages.push({
+            role: "user",
+            content: "contract_update rejected: thiếu trường 'target'.",
+          });
+          continue;
+        }
+        activeContract = updateContractForScopeChange(activeContract, {
+          target: nextTarget,
+          decisiveUnknowns: toStringArray(cmd.decisive_unknowns),
+        });
+        loopMessages.push({
+          role: "user",
+          content: `Contract updated before external tool execution. New target: "${activeContract.question.target}". Protected state and source authority remain locked.`,
+        });
         continue;
       }
-      params.onStatus?.(`AIS (Tool Loop): đang đọc trang ${url.slice(0, 50)}…`);
-      const knownHit = searchHitsByUrl.get(url) ?? { title: url, url, description: "" };
-      const idx = readSources.length + 1;
-      const fetched = await cachedFetchAndExtract(
-        params.transport,
-        knownHit,
-        idx,
-        bypassCache,
-        executorLabel,
-        actionsPerformed
-      );
-      if (fetched.cacheHit) cacheHits++;
-      if (fetched.freshNetworkRead) didFreshExternalAction = true;
-      readSources.push(fetched.source);
 
-      if (fetched.source.readLevel === "extracted_page") {
-        const chunked = selectContextChunks(
-          activeContract.question.target,
-          queries[queries.length - 1] ?? activeContract.question.target,
-          [fetched.source]
+      if (action === "ais_search") {
+        const q = typeof cmd.query === "string" ? cmd.query.trim() : "";
+        if (!q) {
+          loopMessages.push({
+            role: "user",
+            content: "Tool error: 'query' rỗng. Hãy thử lại hoặc kết thúc bằng action='done'.",
+          });
+          continue;
+        }
+        if (isMaterialTargetShift(activeContract, q)) {
+          loopMessages.push({
+            role: "user",
+            content: `Scope lock blocked query "${q}": truy vấn khác mục tiêu đã khóa ("${activeContract.question.target}"). Hãy tinh chỉnh trong cùng mục tiêu hoặc gửi action='contract_update' trước khi gọi công cụ ngoài.`,
+          });
+          continue;
+        }
+        if (params.signal?.aborted) {
+          actionsPerformed.push({
+            action: "SEARCH",
+            target: q,
+            executor: `${executorLabel}/brave`,
+            status: "NOT_EXECUTED",
+            evidenceBasis: "user_cancelled before dispatch",
+          });
+          rethrowCancelled(new UserCancelledError("not_executed"), "not_executed");
+        }
+        queries.push(q);
+        params.onStatus?.(`AIS (Tool Loop): đang gọi ais_search("${q.slice(0, 45)}")…`);
+        const { hits, cacheHit } = await cachedBraveSearch(
+          params.transport,
+          q,
+          params.braveSecretRef,
+          bypassCache,
+          executorLabel,
+          actionsPerformed,
+          params.signal
         );
-        const wrapped = wrapUntrustedSource(chunked[0] ?? fetched.source, nonce);
-        loopMessages.push({
-          role: "user",
-          content: `ais_read_url succeeded as [S${idx}] (ACTUAL SOURCE READ):\n${wrapped}`,
-        });
-      } else {
-        loopMessages.push({
-          role: "user",
-          content: `ais_read_url failed to extract full page for ${url} (${fetched.source.error ?? "unknown error"}). Read level is ${fetched.source.readLevel} (NOT eligible for claim support).`,
-        });
-      }
-      continue;
-    }
+        if (cacheHit) {
+          cacheHits++;
+        } else {
+          didFreshExternalAction = true;
+        }
+        for (const h of hits) searchHitsByUrl.set(h.url, h);
 
-    if (action === "done") {
-      if (activeContract.freshExecutionRequired && !didFreshExternalAction) {
+        const hitList = hits
+          .slice(0, 6)
+          .map(
+            (h, i) =>
+              `${i + 1}. ${h.title}\n   URL: ${h.url}\n   Snippet (DISCOVERY ONLY — NOT READ YET): ${h.description}`
+          )
+          .join("\n");
+
         loopMessages.push({
           role: "user",
           content:
-            "Fresh execution required by locked contract: you MUST perform at least one fresh external ais_search or ais_read_url before calling action='done'.",
+            hits.length > 0
+              ? `ais_search results (${hits.length} hits; SEARCH HITS ONLY — call ais_read_url to actually read decisive sources):\n${hitList}`
+              : "ais_search returned 0 hits. Refine query or finish with action='done' and decisive_gaps.",
         });
         continue;
       }
 
-      const payload: ExtractedEvidencePayload = {
-        supportedFindings: uniqueStrings([
-          ...retainedFindings,
-          ...toStringArray(cmd.supported_findings),
-        ]),
-        materialInferences: uniqueStrings([
-          ...retainedInferences,
-          ...toStringArray(cmd.material_inferences),
-        ]),
-        conflicts: uniqueStrings([...retainedConflicts, ...toStringArray(cmd.conflicts)]),
-        decisiveGaps: toStringArray(cmd.decisive_gaps),
-        claimChecks: parseClaimChecks(cmd.claim_checks),
-      };
-      const check = validateEvidenceExtraction(payload, readSources);
-      if (!check.ok) {
-        loopMessages.push({
-          role: "user",
-          content: `Citation/support validation rejected: ${check.error}. Cite ONLY actually read eligible [Sn] IDs or move unsupported claims to decisive_gaps, then return action='done'.`,
-        });
+      if (action === "ais_read_url") {
+        const url = typeof cmd.url === "string" ? cmd.url.trim() : "";
+        if (!url) {
+          loopMessages.push({ role: "user", content: "Tool error: 'url' rỗng." });
+          continue;
+        }
+        if (params.signal?.aborted) {
+          actionsPerformed.push({
+            action: "READ",
+            target: url,
+            executor: `${executorLabel}/safe_fetch`,
+            status: "NOT_EXECUTED",
+            evidenceBasis: "user_cancelled before dispatch",
+          });
+          rethrowCancelled(new UserCancelledError("not_executed"), "not_executed");
+        }
+        params.onStatus?.(`AIS (Tool Loop): đang đọc trang ${url.slice(0, 50)}…`);
+        const knownHit = searchHitsByUrl.get(url) ?? { title: url, url, description: "" };
+        const idx = readSources.length + 1;
+        const fetched = await cachedFetchAndExtract(
+          params.transport,
+          knownHit,
+          idx,
+          bypassCache,
+          executorLabel,
+          actionsPerformed,
+          params.signal
+        );
+        if (fetched.cacheHit) cacheHits++;
+        if (fetched.freshNetworkRead) didFreshExternalAction = true;
+        readSources.push(fetched.source);
+
+        if (fetched.source.readLevel === "extracted_page") {
+          const chunked = selectContextChunks(
+            activeContract.question.target,
+            queries[queries.length - 1] ?? activeContract.question.target,
+            [fetched.source]
+          );
+          const wrapped = wrapUntrustedSource(chunked[0] ?? fetched.source, nonce);
+          loopMessages.push({
+            role: "user",
+            content: `ais_read_url succeeded as [S${idx}] (ACTUAL SOURCE READ):\n${wrapped}`,
+          });
+        } else {
+          loopMessages.push({
+            role: "user",
+            content: `ais_read_url failed to extract full page for ${url} (${fetched.source.error ?? "unknown error"}). Read level is ${fetched.source.readLevel} (NOT eligible for claim support).`,
+          });
+        }
         continue;
       }
 
-      const actualReads = readSources.filter(isClaimSupportEligible);
-      const isComplete =
-        actualReads.length > 0 &&
-        payload.decisiveGaps.length === 0 &&
-        (!activeContract.freshExecutionRequired || didFreshExternalAction);
+      if (action === "done") {
+        if (activeContract.freshExecutionRequired && !didFreshExternalAction) {
+          loopMessages.push({
+            role: "user",
+            content:
+              "Fresh execution required by locked contract: you MUST perform at least one fresh external ais_search or ais_read_url before calling action='done'.",
+          });
+          continue;
+        }
 
+        const payload: ExtractedEvidencePayload = {
+          supportedFindings: uniqueStrings([
+            ...retainedFindings,
+            ...toStringArray(cmd.supported_findings),
+          ]),
+          materialInferences: uniqueStrings([
+            ...retainedInferences,
+            ...toStringArray(cmd.material_inferences),
+          ]),
+          conflicts: uniqueStrings([...retainedConflicts, ...toStringArray(cmd.conflicts)]),
+          decisiveGaps: toStringArray(cmd.decisive_gaps),
+          claimChecks: parseClaimChecks(cmd.claim_checks),
+        };
+        const check = validateEvidenceExtraction(payload, readSources);
+        if (!check.ok) {
+          loopMessages.push({
+            role: "user",
+            content: `Citation/support validation rejected: ${check.error}. Cite ONLY actually read eligible [Sn] IDs or move unsupported claims to decisive_gaps, then return action='done'.`,
+          });
+          continue;
+        }
+
+        const actualReads = readSources.filter(isClaimSupportEligible);
+        const isComplete =
+          actualReads.length > 0 &&
+          payload.decisiveGaps.length === 0 &&
+          (!activeContract.freshExecutionRequired || didFreshExternalAction);
+
+        return {
+          status: isComplete ? "EXECUTED" : "PARTIAL",
+          executor: executorLabel,
+          observedExecutor: executorLabel,
+          reason: `Đã chạy AIS Runtime Tool Loop (${activeContract.mode}/${activeContract.depth}, ${step}/${maxSteps} bước, ${queries.length} truy vấn, ${actualReads.length} trang đã đọc).`,
+          contract: activeContract,
+          requestedSpans: activeContract.requestedSpans,
+          semanticScope: activeContract.evidencePurpose,
+          queries,
+          cacheHits,
+          bypassCache,
+          supportedFindings: payload.supportedFindings,
+          sources: stripContentForPacket(readSources),
+          actualReads: stripContentForPacket(actualReads),
+          applicability: computeApplicability(activeContract),
+          materialInferences: payload.materialInferences ?? [],
+          conflicts: payload.conflicts,
+          decisiveGaps: payload.decisiveGaps,
+          qualityTarget: activeContract.researchStrategy.qualityTarget,
+          achievedCoverage: isComplete
+            ? `Đủ bằng chứng và dừng sớm tại bước ${step}/${maxSteps} (${actualReads.length} nguồn đã đọc).`
+            : `Bao phủ một phần tại bước ${step}/${maxSteps} (${actualReads.length} nguồn đã đọc, còn ${payload.decisiveGaps.length} khoảng trống).`,
+          toolAccessLimits: uniqueStrings(toolAccessLimits),
+          actionsPerformed,
+          usage: totalUsage,
+        };
+      }
+
+      loopMessages.push({
+        role: "user",
+        content: `Invalid action '${action}'. Use ONLY 'ais_search', 'ais_read_url', 'contract_update', or 'done'.`,
+      });
+    }
+
+    // Step limit reached: exhausting budget != sufficiency -> MUST return PARTIAL with open gap
+    toolAccessLimits.push(
+      `Đạt giới hạn ${maxSteps} bước của Tool Loop (depth=${activeContract.depth}); hết ngân sách bước không đồng nghĩa đủ bằng chứng.`
+    );
+    const actualReads = readSources.filter(isClaimSupportEligible);
+
+    if (actualReads.length > 0) {
+      if (params.signal?.aborted) {
+        rethrowCancelled(new UserCancelledError("not_executed"), "not_executed");
+      }
+      const chunked = selectContextChunks(
+        activeContract.question.target,
+        queries.join(" "),
+        actualReads
+      );
+      const fallbackExtract = await extractEvidenceWithModel(
+        params.modelAdapter,
+        activeContract,
+        chunked,
+        false,
+        retainedFindings,
+        params.signal
+      );
+      totalUsage = addUsage(totalUsage, fallbackExtract.usage);
+      const gaps = uniqueStrings([
+        ...fallbackExtract.payload.decisiveGaps,
+        `Đạt giới hạn ${maxSteps} bước của vòng lặp AIS trước khi xác nhận đủ bằng chứng.`,
+      ]);
       return {
-        status: isComplete ? "EXECUTED" : "PARTIAL",
+        status: "PARTIAL",
         executor: executorLabel,
         observedExecutor: executorLabel,
-        reason: `Đã chạy AIS Runtime Tool Loop (${activeContract.mode}/${activeContract.depth}, ${step}/${maxSteps} bước, ${queries.length} truy vấn, ${actualReads.length} trang đã đọc).`,
+        reason: `Đạt giới hạn ${maxSteps} bước; trả về bằng chứng một phần từ ${actualReads.length} nguồn đã đọc.`,
         contract: activeContract,
         requestedSpans: activeContract.requestedSpans,
         semanticScope: activeContract.evidencePurpose,
         queries,
         cacheHits,
         bypassCache,
-        supportedFindings: payload.supportedFindings,
+        supportedFindings: uniqueStrings([
+          ...retainedFindings,
+          ...fallbackExtract.payload.supportedFindings,
+        ]),
         sources: stripContentForPacket(readSources),
         actualReads: stripContentForPacket(actualReads),
         applicability: computeApplicability(activeContract),
-        materialInferences: payload.materialInferences ?? [],
-        conflicts: payload.conflicts,
-        decisiveGaps: payload.decisiveGaps,
+        materialInferences: uniqueStrings([
+          ...retainedInferences,
+          ...(fallbackExtract.payload.materialInferences ?? []),
+        ]),
+        conflicts: uniqueStrings([...retainedConflicts, ...fallbackExtract.payload.conflicts]),
+        decisiveGaps: gaps,
         qualityTarget: activeContract.researchStrategy.qualityTarget,
-        achievedCoverage: isComplete
-          ? `Đủ bằng chứng và dừng sớm tại bước ${step}/${maxSteps} (${actualReads.length} nguồn đã đọc).`
-          : `Bao phủ một phần tại bước ${step}/${maxSteps} (${actualReads.length} nguồn đã đọc, còn ${payload.decisiveGaps.length} khoảng trống).`,
+        achievedCoverage: `Chưa đủ (đạt giới hạn ${maxSteps} bước, ${actualReads.length} nguồn đã đọc, còn ${gaps.length} khoảng trống).`,
         toolAccessLimits: uniqueStrings(toolAccessLimits),
         actionsPerformed,
         usage: totalUsage,
       };
     }
-
-    loopMessages.push({
-      role: "user",
-      content: `Invalid action '${action}'. Use ONLY 'ais_search', 'ais_read_url', 'contract_update', or 'done'.`,
-    });
-  }
-
-  // Step limit reached: exhausting budget != sufficiency -> MUST return PARTIAL with open gap
-  toolAccessLimits.push(
-    `Đạt giới hạn ${maxSteps} bước của Tool Loop (depth=${activeContract.depth}); hết ngân sách bước không đồng nghĩa đủ bằng chứng.`
-  );
-  const actualReads = readSources.filter(isClaimSupportEligible);
-
-  if (actualReads.length > 0) {
-    const chunked = selectContextChunks(
-      activeContract.question.target,
-      queries.join(" "),
-      actualReads
-    );
-    const fallbackExtract = await extractEvidenceWithModel(
-      params.modelAdapter,
-      activeContract,
-      chunked,
-      false,
-      retainedFindings
-    );
-    totalUsage = addUsage(totalUsage, fallbackExtract.usage);
-    const gaps = uniqueStrings([
-      ...fallbackExtract.payload.decisiveGaps,
-      `Đạt giới hạn ${maxSteps} bước của vòng lặp AIS trước khi xác nhận đủ bằng chứng.`,
-    ]);
-    return {
-      status: "PARTIAL",
-      executor: executorLabel,
-      observedExecutor: executorLabel,
-      reason: `Đạt giới hạn ${maxSteps} bước; trả về bằng chứng một phần từ ${actualReads.length} nguồn đã đọc.`,
-      contract: activeContract,
-      requestedSpans: activeContract.requestedSpans,
-      semanticScope: activeContract.evidencePurpose,
-      queries,
-      cacheHits,
-      bypassCache,
-      supportedFindings: uniqueStrings([
-        ...retainedFindings,
-        ...fallbackExtract.payload.supportedFindings,
-      ]),
-      sources: stripContentForPacket(readSources),
-      actualReads: stripContentForPacket(actualReads),
-      applicability: computeApplicability(activeContract),
-      materialInferences: uniqueStrings([
-        ...retainedInferences,
-        ...(fallbackExtract.payload.materialInferences ?? []),
-      ]),
-      conflicts: uniqueStrings([...retainedConflicts, ...fallbackExtract.payload.conflicts]),
-      decisiveGaps: gaps,
-      qualityTarget: activeContract.researchStrategy.qualityTarget,
-      achievedCoverage: `Chưa đủ (đạt giới hạn ${maxSteps} bước, ${actualReads.length} nguồn đã đọc, còn ${gaps.length} khoảng trống).`,
-      toolAccessLimits: uniqueStrings(toolAccessLimits),
-      actionsPerformed,
-      usage: totalUsage,
-    };
+  } catch (err) {
+    if (isUserCancelledError(err) || params.signal?.aborted) {
+      if (err instanceof UserCancelledError && err.partialAis) {
+        throw err;
+      }
+      rethrowCancelled(err, "execution_unknown");
+    }
+    throw err;
   }
 
   return {
@@ -1043,6 +1374,7 @@ export async function runCliNativeAis(params: {
   semanticScope?: string;
   bypassCache?: boolean;
   transport: AisTransport;
+  signal?: AbortSignal;
   onStatus?: (msg: string) => void;
 }): Promise<EvidencePacket> {
   const contract =
@@ -1053,6 +1385,10 @@ export async function runCliNativeAis(params: {
       semanticScope: params.semanticScope,
       freshExecutionRequired: params.bypassCache,
     });
+
+  if (params.signal?.aborted) {
+    throw new UserCancelledError("not_executed");
+  }
 
   const executorLabel = `cli_native (${params.cliProfileName})`;
   const instructions = [
@@ -1102,45 +1438,114 @@ export async function runCliNativeAis(params: {
   let observedSearchUrls: string[] = [];
   let observedReadUrls: string[] = [];
 
-  if (params.cliKind === "cli-codex") {
-    params.onStatus?.(
-      `AIS (CLI Native · ${contract.mode}/${contract.depth}): đang tìm kiếm live bằng ${params.cliProfileName}…`
-    );
-    const res = await params.transport.codexSearchTurn({
-      model: params.cliModel.trim() || undefined,
-      instructions,
-      userText: contract.question.target,
-      outputSchema: schema,
-    });
-    rawText = res.text;
-    if (res.usage) {
-      usage = {
-        inputTokens: res.usage.inputTokens,
-        outputTokens: res.usage.outputTokens,
-        totalTokens: res.usage.totalTokens,
-        ...(res.usage.cachedTokens ? { cachedTokens: res.usage.cachedTokens } : {}),
-      };
+  try {
+    if (params.cliKind === "cli-codex") {
+      params.onStatus?.(
+        `AIS (CLI Native · ${contract.mode}/${contract.depth}): đang tìm kiếm live bằng ${params.cliProfileName}…`
+      );
+      const res = await params.transport.codexSearchTurn({
+        model: params.cliModel.trim() || undefined,
+        instructions,
+        userText: contract.question.target,
+        outputSchema: schema,
+        signal: params.signal,
+      });
+      rawText = res.text;
+      if (res.usage) {
+        usage = {
+          inputTokens: res.usage.inputTokens,
+          outputTokens: res.usage.outputTokens,
+          totalTokens: res.usage.totalTokens,
+          ...(res.usage.cachedTokens ? { cachedTokens: res.usage.cachedTokens } : {}),
+        };
+      }
+      observedSearchQueries = uniqueStrings(
+        res.observedSearchQueries ?? res.webSearchQueries ?? []
+      );
+      observedSearchUrls = uniqueStrings(res.observedSearchUrls ?? res.observedUrls ?? []);
+      observedReadUrls = uniqueStrings(res.observedReadUrls ?? []);
+    } else {
+      params.onStatus?.(
+        `AIS (CLI Native · ${contract.mode}/${contract.depth}): đang tìm kiếm web bằng ${params.cliProfileName}…`
+      );
+      const res = await params.transport.claudeSearchTurn({
+        model: params.cliModel.trim() || undefined,
+        instructions,
+        userText: contract.question.target,
+        jsonSchema: schema,
+        signal: params.signal,
+      });
+      rawText = res.text;
+      usage = res.usage;
+      observedSearchQueries = uniqueStrings(res.observedSearchQueries ?? res.observedQueries ?? []);
+      observedSearchUrls = uniqueStrings(res.observedSearchUrls ?? res.observedUrls ?? []);
+      observedReadUrls = uniqueStrings(res.observedReadUrls ?? []);
     }
-    observedSearchQueries = uniqueStrings(
-      res.observedSearchQueries ?? res.webSearchQueries ?? []
-    );
-    observedSearchUrls = uniqueStrings(res.observedSearchUrls ?? res.observedUrls ?? []);
-    observedReadUrls = uniqueStrings(res.observedReadUrls ?? []);
-  } else {
-    params.onStatus?.(
-      `AIS (CLI Native · ${contract.mode}/${contract.depth}): đang tìm kiếm web bằng ${params.cliProfileName}…`
-    );
-    const res = await params.transport.claudeSearchTurn({
-      model: params.cliModel.trim() || undefined,
-      instructions,
-      userText: contract.question.target,
-      jsonSchema: schema,
-    });
-    rawText = res.text;
-    usage = res.usage;
-    observedSearchQueries = uniqueStrings(res.observedSearchQueries ?? res.observedQueries ?? []);
-    observedSearchUrls = uniqueStrings(res.observedSearchUrls ?? res.observedUrls ?? []);
-    observedReadUrls = uniqueStrings(res.observedReadUrls ?? []);
+  } catch (err) {
+    if (isUserCancelledError(err) || params.signal?.aborted) {
+      const normalized = normalizeCancellationOrExecutionError(err, undefined, {
+        signal: params.signal,
+        dispatched: true,
+      });
+      const isPre = normalized.executionState === "not_executed";
+      const bypass = contract.freshExecutionRequired && !contract.explicitReuseAllowed;
+      const partialAis: EvidencePacket = {
+        status: isPre ? "NOT_EXECUTED" : "PARTIAL",
+        executor: executorLabel,
+        observedExecutor: "UNKNOWN",
+        reason: isPre
+          ? `AIS CLI Native (${params.cliProfileName}) đã dừng trước khi khởi chạy tiến trình.`
+          : `AIS CLI Native (${params.cliProfileName}) đã dừng theo yêu cầu sau khi gửi lệnh (trạng thái UNKNOWN).`,
+        contract,
+        requestedSpans: contract.requestedSpans,
+        semanticScope: contract.evidencePurpose,
+        queries: [],
+        cacheHits: 0,
+        bypassCache: bypass,
+        supportedFindings: [],
+        sources: [],
+        actualReads: [],
+        applicability: computeApplicability(contract),
+        materialInferences: [],
+        conflicts: [],
+        decisiveGaps: [
+          isPre
+            ? "Người dùng đã dừng AIS CLI Native trước khi thực thi."
+            : "Người dùng đã dừng AIS CLI Native sau khi gửi lệnh; không xác nhận được kết quả phía CLI/provider.",
+        ],
+        qualityTarget: contract.researchStrategy.qualityTarget,
+        achievedCoverage: isPre
+          ? "Chưa thực thi do dừng sớm."
+          : "Không xác định do dừng sau khi gửi lệnh (SEARCH/READ = UNKNOWN).",
+        toolAccessLimits: ["user_cancelled"],
+        actionsPerformed: [
+          {
+            action: "SEARCH",
+            target: contract.question.target,
+            executor: executorLabel,
+            status: isPre ? "NOT_EXECUTED" : "UNKNOWN",
+            evidenceBasis: isPre
+              ? "user_cancelled before CLI spawn"
+              : "user_cancelled after CLI submission (execution_unknown)",
+          },
+          {
+            action: "READ",
+            target: contract.question.target,
+            executor: executorLabel,
+            status: isPre ? "NOT_EXECUTED" : "UNKNOWN",
+            evidenceBasis: isPre
+              ? "user_cancelled before CLI spawn"
+              : "user_cancelled after CLI submission; no host read trace observed",
+          },
+        ],
+      };
+      throw new UserCancelledError(
+        isPre ? "not_executed" : "execution_unknown",
+        normalized.message,
+        { partialAis }
+      );
+    }
+    throw err;
   }
 
   const obj = extractJsonObject(rawText);

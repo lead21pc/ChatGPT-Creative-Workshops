@@ -1,7 +1,12 @@
 import type { FallbackRecord } from "../ais/types";
 import type { ExecutionState } from "../hub/types";
 import { isCliProfileKind } from "./factory";
-import { classifyExecutionError, type ModelAdapter } from "./types";
+import {
+  classifyExecutionError,
+  isUserCancelledError,
+  UserCancelledError,
+  type ModelAdapter,
+} from "./types";
 
 /**
  * Failure classes that must NEVER silently trigger CLI -> API fallback:
@@ -32,6 +37,9 @@ const QUOTA_OR_RATE_LIMIT_PATTERNS: RegExp[] = [
 ];
 
 export function isQuotaOrRateLimitError(err: unknown): boolean {
+  if (isUserCancelledError(err)) {
+    return false;
+  }
   const msg = err instanceof Error ? err.message : String(err ?? "");
   if (NON_FALLBACK_FAILURE_PATTERNS.some((re) => re.test(msg))) {
     return false;
@@ -44,6 +52,7 @@ export async function runWithCliFallback<T>(params: {
   primaryAdapter: ModelAdapter;
   fallbackApiAdapter: ModelAdapter | null;
   fallbackEnabled: boolean;
+  signal?: AbortSignal;
   onFallback?: (rec: FallbackRecord, primaryExecutionState: ExecutionState) => void;
   execute: (adapter: ModelAdapter) => Promise<T>;
 }): Promise<{
@@ -52,10 +61,20 @@ export async function runWithCliFallback<T>(params: {
   fallback?: FallbackRecord;
   primaryExecutionState?: ExecutionState;
 }> {
+  if (params.signal?.aborted) {
+    throw new UserCancelledError("not_executed");
+  }
   try {
     const value = await params.execute(params.primaryAdapter);
     return { value, usedAdapter: params.primaryAdapter };
   } catch (err) {
+    // User cancellation MUST NEVER trigger CLI -> API fallback.
+    if (isUserCancelledError(err)) {
+      throw err;
+    }
+    if (params.signal?.aborted) {
+      throw new UserCancelledError("execution_unknown");
+    }
     const primaryState = classifyExecutionError(err);
     const canFallback =
       params.fallbackEnabled &&

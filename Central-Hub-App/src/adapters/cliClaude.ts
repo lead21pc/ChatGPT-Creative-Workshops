@@ -1,9 +1,10 @@
 import type { ExecutorCapabilities, ProviderProfile } from "../hub/types";
 import { formatMessagesForCli, type CliTransport } from "./cliShared";
 import {
-  classifyExecutionError,
   ExecutionError,
   getExecutorCapabilities,
+  normalizeCancellationOrExecutionError,
+  UserCancelledError,
   type ModelAdapter,
   type ModelRequest,
   type ModelResponse,
@@ -68,6 +69,9 @@ export class ClaudeCliAdapter implements ModelAdapter {
   }
 
   private async runTurn(req: ModelRequest, onDelta?: (delta: string) => void): Promise<ModelResponse> {
+    if (req.signal?.aborted) {
+      throw new UserCancelledError("not_executed");
+    }
     let streamedText = "";
     let resultText = "";
     let structuredText = "";
@@ -87,6 +91,7 @@ export class ClaudeCliAdapter implements ModelAdapter {
           timeoutSecs: 240,
         },
         (rawLine) => {
+          if (req.signal?.aborted) return;
           const line = rawLine.trim();
           if (!line) return;
           let evt: Record<string, unknown>;
@@ -102,7 +107,9 @@ export class ClaudeCliAdapter implements ModelAdapter {
               const d = inner.delta as Record<string, unknown>;
               if (d.type === "text_delta" && typeof d.text === "string" && d.text.length > 0) {
                 streamedText += d.text;
-                onDelta?.(d.text);
+                if (!req.signal?.aborted) {
+                  onDelta?.(d.text);
+                }
               }
             }
             return;
@@ -141,13 +148,14 @@ export class ClaudeCliAdapter implements ModelAdapter {
             const u = parseClaudeUsage(evt.usage);
             if (u) usage = u;
           }
-        }
+        },
+        req.signal
       );
     } catch (err) {
-      throw new ExecutionError(
-        classifyExecutionError(err),
-        err instanceof Error ? err.message : String(err)
-      );
+      throw normalizeCancellationOrExecutionError(err, undefined, {
+        signal: req.signal,
+        dispatched: true,
+      });
     }
 
     if (errorFromResult) {

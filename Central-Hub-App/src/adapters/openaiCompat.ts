@@ -1,9 +1,11 @@
 import type { HttpBridgeRequest, HttpBridgeResponse } from "../bridge/tauriBridge";
 import type { ExecutorCapabilities, ProviderProfile } from "../hub/types";
 import {
-  classifyExecutionError,
   ExecutionError,
   getExecutorCapabilities,
+  isUserCancelledError,
+  normalizeCancellationOrExecutionError,
+  UserCancelledError,
   type ModelAdapter,
   type ModelRequest,
   type ModelResponse,
@@ -11,8 +13,12 @@ import {
 } from "./types";
 
 export interface HttpTransport {
-  json(payload: HttpBridgeRequest): Promise<HttpBridgeResponse>;
-  stream(payload: HttpBridgeRequest, onLine: (line: string) => void): Promise<HttpBridgeResponse>;
+  json(payload: HttpBridgeRequest, signal?: AbortSignal): Promise<HttpBridgeResponse>;
+  stream(
+    payload: HttpBridgeRequest,
+    onLine: (line: string) => void,
+    signal?: AbortSignal
+  ): Promise<HttpBridgeResponse>;
 }
 
 function normalizeBaseUrl(baseUrl: string): string {
@@ -173,20 +179,35 @@ export class OpenAICompatibleAdapter implements ModelAdapter {
   }
 
   async complete(req: ModelRequest): Promise<ModelResponse> {
+    if (req.signal?.aborted) {
+      throw new UserCancelledError("not_executed");
+    }
     const body = this.buildBody(req, false);
     let resp: HttpBridgeResponse;
     try {
-      resp = await this.transport.json({
-        profileId: this.profile.id,
-        url: this.endpointUrl(),
-        method: "POST",
-        secretRef: this.profile.secretRef || undefined,
-        body: JSON.stringify(body),
-        timeoutSecs: 120,
-      });
+      resp = await this.transport.json(
+        {
+          profileId: this.profile.id,
+          url: this.endpointUrl(),
+          method: "POST",
+          secretRef: this.profile.secretRef || undefined,
+          body: JSON.stringify(body),
+          timeoutSecs: 120,
+        },
+        req.signal
+      );
     } catch (err) {
+      if (isUserCancelledError(err)) {
+        throw normalizeCancellationOrExecutionError(err, undefined, {
+          signal: req.signal,
+          dispatched: true,
+        });
+      }
       const msg = redactSecretLikeTokens(err instanceof Error ? err.message : String(err));
-      throw new ExecutionError(classifyExecutionError(err), msg);
+      throw normalizeCancellationOrExecutionError(err, msg, {
+        signal: req.signal,
+        dispatched: true,
+      });
     }
 
     if (resp.status >= 300 && resp.status < 400) {
@@ -225,13 +246,21 @@ export class OpenAICompatibleAdapter implements ModelAdapter {
   }
 
   async stream(req: ModelRequest, onDelta: (delta: string) => void): Promise<ModelResponse> {
+    if (req.signal?.aborted) {
+      throw new UserCancelledError("not_executed");
+    }
     if (!this.capabilities.supportsStreaming) {
       const res = await this.complete(req);
-      onDelta(res.text);
+      if (!req.signal?.aborted) {
+        onDelta(res.text);
+      }
       return res;
     }
 
     const runStream = async (includeUsageOption: boolean) => {
+      if (req.signal?.aborted) {
+        throw new UserCancelledError("not_executed");
+      }
       const body = this.buildBody(req, true);
       if (!includeUsageOption) {
         delete body.stream_options;
@@ -253,6 +282,7 @@ export class OpenAICompatibleAdapter implements ModelAdapter {
             timeoutSecs: 180,
           },
           (rawLine) => {
+            if (req.signal?.aborted) return;
             const line = rawLine.trim();
             if (!line.startsWith("data:")) return;
             const payload = line.slice(5).trim();
@@ -276,7 +306,7 @@ export class OpenAICompatibleAdapter implements ModelAdapter {
               if (this.profile.apiMode === "responses") {
                 if (evt.type === "response.output_text.delta" && typeof evt.delta === "string") {
                   accumulated += evt.delta;
-                  onDelta(evt.delta);
+                  if (!req.signal?.aborted) onDelta(evt.delta);
                 } else if (evt.type === "response.completed") {
                   sawTerminalEvent = true;
                   if (evt.response && typeof evt.response === "object") {
@@ -299,7 +329,7 @@ export class OpenAICompatibleAdapter implements ModelAdapter {
                   const delta = first.delta as Record<string, unknown> | undefined;
                   if (typeof delta?.content === "string" && delta.content.length > 0) {
                     accumulated += delta.content;
-                    onDelta(delta.content);
+                    if (!req.signal?.aborted) onDelta(delta.content);
                   }
                   if (typeof first.finish_reason === "string" && first.finish_reason.trim().length > 0) {
                     sawTerminalEvent = true;
@@ -309,11 +339,21 @@ export class OpenAICompatibleAdapter implements ModelAdapter {
             } catch {
               // ignore non-JSON keepalive lines
             }
-          }
+          },
+          req.signal
         );
       } catch (err) {
+        if (isUserCancelledError(err)) {
+          throw normalizeCancellationOrExecutionError(err, undefined, {
+            signal: req.signal,
+            dispatched: true,
+          });
+        }
         const msg = redactSecretLikeTokens(err instanceof Error ? err.message : String(err));
-        throw new ExecutionError(classifyExecutionError(err), msg);
+        throw normalizeCancellationOrExecutionError(err, msg, {
+          signal: req.signal,
+          dispatched: true,
+        });
       }
 
       return { resp, accumulated, capturedUsage, sawTerminalEvent, streamErrorMessage };

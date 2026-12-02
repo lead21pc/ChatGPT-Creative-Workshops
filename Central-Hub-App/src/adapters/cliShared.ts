@@ -9,8 +9,16 @@ import type { ModelMessage } from "./types";
 
 export interface CliTransport {
   checkTool(tool: "codex" | "claude"): Promise<CliCheckResult>;
-  runProcess(req: CliProcessRequest, onLine: (line: string) => void): Promise<CliProcessResult>;
-  codexTurn(req: CodexTurnRequest, onDelta?: (delta: string) => void): Promise<CodexTurnResult>;
+  runProcess(
+    req: CliProcessRequest,
+    onLine: (line: string) => void,
+    signal?: AbortSignal
+  ): Promise<CliProcessResult>;
+  codexTurn(
+    req: CodexTurnRequest,
+    onDelta?: (delta: string) => void,
+    signal?: AbortSignal
+  ): Promise<CodexTurnResult>;
 }
 
 /**

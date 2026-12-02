@@ -9,10 +9,15 @@ import {
   RotateCcw,
   Send,
   Settings,
+  Square,
   X,
 } from "lucide-react";
 import { createModelAdapter, isCliProfileKind, providerKindBadge } from "./adapters/factory";
-import { classifyExecutionError, type ModelMessage } from "./adapters/types";
+import {
+  classifyExecutionError,
+  isUserCancelledError,
+  type ModelMessage,
+} from "./adapters/types";
 import { createTauriAisTransport } from "./ais/tauriAisTransport";
 import {
   checkCliTool,
@@ -33,6 +38,7 @@ import {
   writeExportFile,
 } from "./bridge/tauriBridge";
 import {
+  applyTurnCancelledToSessions,
   applyTurnFailureToSessions,
   applyTurnSuccessToSessions,
   clearSessionDraft,
@@ -45,6 +51,7 @@ import {
   getSessionDraft,
   isViewportNearBottom,
   resolveRetryPromptForError,
+  restoreDraftIfEmpty,
   setSessionDraft,
   shouldAutoFocusComposer,
   shouldSendOnComposerKeyDown,
@@ -99,6 +106,7 @@ export function App() {
   const [draftsBySession, setDraftsBySession] = useState<Record<string, string>>({});
   const [pendingUserMessage, setPendingUserMessage] = useState<PendingUserMessage | null>(null);
   const [busy, setBusy] = useState(false);
+  const [stopping, setStopping] = useState(false);
   const [phaseText, setPhaseText] = useState("");
   const [streamingText, setStreamingText] = useState("");
   const [showSettings, setShowSettings] = useState(false);
@@ -124,6 +132,8 @@ export function App() {
   const isComposingRef = useRef<boolean>(false);
   const prevBusyRef = useRef<boolean>(false);
   const copyTimerRef = useRef<number | null>(null);
+  const activeTurnControllerRef = useRef<AbortController | null>(null);
+  const activeTurnIdRef = useRef<number>(0);
 
   const sessionsRef = useRef<ChatSession[]>([]);
   const settingsRef = useRef<AppSettings>(DEFAULT_APP_SETTINGS);
@@ -555,6 +565,13 @@ export function App() {
     }
   };
 
+  const handleStop = () => {
+    if (!busy || stopping) return;
+    setStopping(true);
+    setPhaseText("Đang dừng lượt hiện tại…");
+    activeTurnControllerRef.current?.abort();
+  };
+
   const handleSend = async (overridePrompt?: string) => {
     if (busy || !activeSession) return;
     const targetSessionId = activeSession.id;
@@ -623,6 +640,12 @@ export function App() {
       createdAt: startedIso,
     };
 
+    const controller = new AbortController();
+    const turnId = activeTurnIdRef.current + 1;
+    activeTurnIdRef.current = turnId;
+    activeTurnControllerRef.current = controller;
+    let finalized = false;
+
     // Show user prompt immediately as ephemeral pending bubble and avoid duplicate text in composer
     const existingDraft = getSessionDraft(draftsRef.current, targetSessionId);
     if (overridePrompt === undefined || existingDraft.trim() === trimmed) {
@@ -635,6 +658,7 @@ export function App() {
       createdAt: startedIso,
     });
     setBusy(true);
+    setStopping(false);
     setStreamingText("");
     setPhaseText("Đang khởi chạy lượt Central Hub…");
 
@@ -651,9 +675,19 @@ export function App() {
         aisSettings: aisCfg,
         fallbackSettings: fallbackCfg,
         aisTransport: createTauriAisTransport(),
-        onPhase: (_phase: TurnPhase, detail: string) => setPhaseText(detail),
-        onDelta: (delta: string) => setStreamingText((prev) => prev + delta),
+        signal: controller.signal,
+        onPhase: (_phase: TurnPhase, detail: string) => {
+          if (finalized || turnId !== activeTurnIdRef.current || controller.signal.aborted) return;
+          setPhaseText(detail);
+        },
+        onDelta: (delta: string) => {
+          if (finalized || turnId !== activeTurnIdRef.current || controller.signal.aborted) return;
+          setStreamingText((prev) => prev + delta);
+        },
       });
+
+      if (finalized || turnId !== activeTurnIdRef.current) return;
+      finalized = true;
 
       setHubSnapshot(result.snapshot);
       setHubError(null);
@@ -673,26 +707,48 @@ export function App() {
         })
       );
     } catch (err) {
-      const errMsg = err instanceof Error ? err.message : String(err);
-      const execState = classifyExecutionError(err);
+      if (finalized || turnId !== activeTurnIdRef.current) return;
+      finalized = true;
 
       setPendingUserMessage(null);
       setStreamingText("");
       setPhaseText("");
-      // Restore failed prompt to that session's composer draft so user can edit/resend immediately
-      updateDrafts((prev) => setSessionDraft(prev, targetSessionId, rawPrompt));
+      // Restore prompt only if user has not entered a newer draft in this session
+      updateDrafts((prev) => restoreDraftIfEmpty(prev, targetSessionId, rawPrompt));
 
-      await mutateAndPersistSessions((prev) =>
-        applyTurnFailureToSessions({
-          sessions: prev,
-          targetSessionId,
-          sentPrompt: rawPrompt,
-          errMsg,
-          executionState: execState,
-        })
-      );
+      if (isUserCancelledError(err)) {
+        const cancelState: "not_executed" | "execution_unknown" =
+          err.executionState === "not_executed" ? "not_executed" : "execution_unknown";
+        await mutateAndPersistSessions((prev) =>
+          applyTurnCancelledToSessions({
+            sessions: prev,
+            targetSessionId,
+            sentPrompt: rawPrompt,
+            executionState: cancelState,
+            detail: err.message,
+            partialTrace: err.partialTrace,
+          })
+        );
+      } else {
+        const errMsg = err instanceof Error ? err.message : String(err);
+        const execState = classifyExecutionError(err);
+
+        await mutateAndPersistSessions((prev) =>
+          applyTurnFailureToSessions({
+            sessions: prev,
+            targetSessionId,
+            sentPrompt: rawPrompt,
+            errMsg,
+            executionState: execState,
+          })
+        );
+      }
     } finally {
-      setBusy(false);
+      if (turnId === activeTurnIdRef.current) {
+        activeTurnControllerRef.current = null;
+        setStopping(false);
+        setBusy(false);
+      }
     }
   };
 
@@ -1053,15 +1109,28 @@ export function App() {
               placeholder="Nhập yêu cầu của bạn… (Enter để gửi, Shift+Enter xuống dòng)"
               rows={2}
             />
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={busy || !currentDraft.trim()}
-              onClick={() => void handleSend()}
-              style={{ height: 46 }}
-            >
-              <Send size={15} /> Gửi
-            </button>
+            {busy ? (
+              <button
+                type="button"
+                className="btn btn-stop"
+                disabled={stopping}
+                onClick={handleStop}
+                style={{ height: 46 }}
+                title="Dừng lượt đang chạy hiện tại"
+              >
+                <Square size={14} /> {stopping ? "Đang dừng…" : "Dừng"}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={!currentDraft.trim()}
+                onClick={() => void handleSend()}
+                style={{ height: 46 }}
+              >
+                <Send size={15} /> Gửi
+              </button>
+            )}
           </div>
         </footer>
       </main>

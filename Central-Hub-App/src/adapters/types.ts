@@ -1,4 +1,14 @@
-import type { ExecutionState, ExecutorCapabilities, ProviderProfile } from "../hub/types";
+import type {
+  ExecutionState,
+  ExecutionStepRecord,
+  ExecutorCapabilities,
+  ProviderProfile,
+  TurnTrace,
+} from "../hub/types";
+import type { EvidencePacket } from "../ais/types";
+
+export const NATIVE_CANCEL_PRE_DISPATCH_PREFIX = "USER_CANCELLED_PRE_DISPATCH:";
+export const NATIVE_CANCEL_POST_DISPATCH_PREFIX = "USER_CANCELLED_POST_DISPATCH:";
 
 export interface ModelMessage {
   role: "user" | "assistant";
@@ -11,6 +21,7 @@ export interface ModelRequest {
   temperature?: number;
   jsonMode?: boolean;
   jsonSchema?: Record<string, unknown>;
+  signal?: AbortSignal;
 }
 
 export interface TokenUsage {
@@ -36,11 +47,114 @@ export class ExecutionError extends Error {
   }
 }
 
+export interface CancellationMetadata {
+  executionSteps?: ExecutionStepRecord[];
+  partialAis?: EvidencePacket;
+  partialTrace?: TurnTrace;
+}
+
+export class UserCancelledError extends ExecutionError {
+  readonly cancelledByUser = true as const;
+  readonly reason = "user_cancelled" as const;
+  readonly executionSteps?: ExecutionStepRecord[];
+  readonly partialAis?: EvidencePacket;
+  readonly partialTrace?: TurnTrace;
+
+  constructor(
+    executionState: "not_executed" | "execution_unknown",
+    message?: string,
+    meta?: CancellationMetadata
+  ) {
+    const defaultMsg =
+      executionState === "not_executed"
+        ? "Đã dừng theo yêu cầu trước khi gửi ra bên ngoài."
+        : "Đã dừng theo yêu cầu. Yêu cầu đã được gửi; phía provider có thể vẫn tiếp tục xử lý.";
+    super(executionState, message && message.trim() ? message : defaultMsg);
+    this.name = "UserCancelledError";
+    this.executionSteps = meta?.executionSteps;
+    this.partialAis = meta?.partialAis;
+    this.partialTrace = meta?.partialTrace;
+  }
+}
+
+export function isUserCancelledError(err: unknown): err is UserCancelledError {
+  if (err instanceof UserCancelledError) {
+    return true;
+  }
+  if (
+    err &&
+    typeof err === "object" &&
+    ((err as { reason?: unknown }).reason === "user_cancelled" ||
+      (err as { cancelledByUser?: unknown }).cancelledByUser === true)
+  ) {
+    return true;
+  }
+  const msg = err instanceof Error ? err.message : typeof err === "string" ? err : "";
+  return (
+    msg.startsWith(NATIVE_CANCEL_PRE_DISPATCH_PREFIX) ||
+    msg.startsWith(NATIVE_CANCEL_POST_DISPATCH_PREFIX)
+  );
+}
+
+/**
+ * Normalize native cancellation sentinel strings or AbortError into a typed UserCancelledError
+ * while preserving exact pre-dispatch (`not_executed`) vs post-dispatch (`execution_unknown`) truth.
+ */
+export function normalizeCancellationOrExecutionError(
+  err: unknown,
+  fallbackMessage?: string,
+  opts?: { signal?: AbortSignal; dispatched?: boolean }
+): ExecutionError {
+  if (err instanceof UserCancelledError) {
+    return err;
+  }
+  if (
+    err &&
+    typeof err === "object" &&
+    ((err as { reason?: unknown }).reason === "user_cancelled" ||
+      (err as { cancelledByUser?: unknown }).cancelledByUser === true)
+  ) {
+    const rawState = (err as { executionState?: unknown }).executionState;
+    const state: "not_executed" | "execution_unknown" =
+      rawState === "not_executed" ? "not_executed" : "execution_unknown";
+    const msg = err instanceof Error ? err.message : fallbackMessage;
+    return new UserCancelledError(state, msg);
+  }
+
+  const rawMsg = err instanceof Error ? err.message : String(err ?? "");
+  if (rawMsg.startsWith(NATIVE_CANCEL_PRE_DISPATCH_PREFIX)) {
+    const detail = rawMsg.slice(NATIVE_CANCEL_PRE_DISPATCH_PREFIX.length).trim();
+    return new UserCancelledError("not_executed", detail || undefined);
+  }
+  if (rawMsg.startsWith(NATIVE_CANCEL_POST_DISPATCH_PREFIX)) {
+    const detail = rawMsg.slice(NATIVE_CANCEL_POST_DISPATCH_PREFIX.length).trim();
+    return new UserCancelledError("execution_unknown", detail || undefined);
+  }
+
+  if (
+    (err instanceof Error && err.name === "AbortError") ||
+    opts?.signal?.aborted
+  ) {
+    const state: "not_executed" | "execution_unknown" =
+      opts?.dispatched === false ? "not_executed" : "execution_unknown";
+    return new UserCancelledError(state);
+  }
+
+  const msg = fallbackMessage ?? rawMsg;
+  return new ExecutionError(classifyExecutionError(err), msg);
+}
+
 export function classifyExecutionError(err: unknown): ExecutionState {
   if (err instanceof ExecutionError) {
     return err.executionState;
   }
   const msg = err instanceof Error ? err.message : String(err ?? "");
+  if (msg.startsWith(NATIVE_CANCEL_PRE_DISPATCH_PREFIX)) {
+    return "not_executed";
+  }
+  if (msg.startsWith(NATIVE_CANCEL_POST_DISPATCH_PREFIX)) {
+    return "execution_unknown";
+  }
   if (
     /timed?\s*out|timeout|quá thời gian phản hồi|đóng kết nối trước khi hoàn tất|kết thúc stream.*thiếu|thiếu sự kiện 'result'|đứt kết nối|broken pipe|connection reset|unexpected eof|eof/i.test(
       msg

@@ -159,8 +159,13 @@ export interface ClaudeSearchTurnResult {
 
 export interface AisTransport {
   hasBraveKey(secretRef: string): Promise<boolean>;
-  braveSearch(query: string, count: number, secretRef: string): Promise<BraveSearchHit[]>;
-  fetchPage(url: string, timeoutSecs?: number): Promise<SafeFetchResult>;
+  braveSearch(
+    query: string,
+    count: number,
+    secretRef: string,
+    signal?: AbortSignal
+  ): Promise<BraveSearchHit[]>;
+  fetchPage(url: string, timeoutSecs?: number, signal?: AbortSignal): Promise<SafeFetchResult>;
   readCache(namespace: string, key: string, ttlSecs: number): Promise<AisCacheReadResult>;
   writeCache(namespace: string, key: string, data: string): Promise<void>;
   codexSearchTurn(params: {
@@ -168,11 +173,13 @@ export interface AisTransport {
     instructions: string;
     userText: string;
     outputSchema?: Record<string, unknown>;
+    signal?: AbortSignal;
   }): Promise<CodexTurnResult>;
   claudeSearchTurn(params: {
     model?: string;
     instructions: string;
     userText: string;
     jsonSchema?: Record<string, unknown>;
+    signal?: AbortSignal;
   }): Promise<ClaudeSearchTurnResult>;
 }

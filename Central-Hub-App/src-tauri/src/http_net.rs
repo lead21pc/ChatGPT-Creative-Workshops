@@ -1,3 +1,6 @@
+use crate::cancel_registry::{
+    format_post_dispatch_cancel, format_pre_dispatch_cancel, ActiveRequests,
+};
 use crate::storage::{resolve_secret_internal, verify_profile_endpoint_binding};
 use futures_util::StreamExt;
 use reqwest::header::{
@@ -7,8 +10,30 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::net::IpAddr;
 use std::time::Duration;
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, State};
+use tokio::sync::watch;
 use zeroize::Zeroizing;
+
+async fn wait_for_cancel(rx: &mut Option<watch::Receiver<bool>>) {
+    match rx {
+        Some(r) => {
+            if *r.borrow() {
+                return;
+            }
+            while r.changed().await.is_ok() {
+                if *r.borrow() {
+                    return;
+                }
+            }
+            std::future::pending::<()>().await;
+        }
+        None => std::future::pending::<()>().await,
+    }
+}
+
+fn is_cancelled(rx: &Option<watch::Receiver<bool>>) -> bool {
+    rx.as_ref().is_some_and(|r| *r.borrow())
+}
 
 const MAX_SAFE_FETCH_BYTES: usize = 2 * 1024 * 1024; // 2 MB cap
 const MAX_SAFE_REDIRECTS: usize = 5;
@@ -149,7 +174,14 @@ async fn execute_json_request_inner(
     body: Option<String>,
     timeout: Duration,
     secret_for_redaction: Option<&str>,
+    mut cancel_rx: Option<watch::Receiver<bool>>,
 ) -> Result<HttpJsonResponse, String> {
+    if is_cancelled(&cancel_rx) {
+        return Err(format_pre_dispatch_cancel(
+            "Đã dừng yêu cầu HTTP trước khi gửi ra mạng.",
+        ));
+    }
+
     let secrets: Vec<&str> = secret_for_redaction.into_iter().collect();
     // M1 baseline: block redirects on authenticated API HTTP requests so credentials cannot
     // cross binding boundaries via 3xx redirects.
@@ -164,10 +196,22 @@ async fn execute_json_request_inner(
         req = req.body(b);
     }
 
-    let resp = req
-        .send()
-        .await
-        .map_err(|e| sanitize_error_text(&format!("Lỗi kết nối tới endpoint: {e}"), &secrets))?;
+    if is_cancelled(&cancel_rx) {
+        return Err(format_pre_dispatch_cancel(
+            "Đã dừng yêu cầu HTTP trước khi gửi ra mạng.",
+        ));
+    }
+
+    let resp = tokio::select! {
+        _ = wait_for_cancel(&mut cancel_rx) => {
+            return Err(format_post_dispatch_cancel(
+                "Đã dừng yêu cầu HTTP đang chờ phản hồi; phía provider có thể vẫn tiếp tục xử lý.",
+            ));
+        }
+        res = req.send() => {
+            res.map_err(|e| sanitize_error_text(&format!("Lỗi kết nối tới endpoint: {e}"), &secrets))?
+        }
+    };
     let status = resp.status();
     if status.is_redirection() {
         return Err(format!(
@@ -177,10 +221,16 @@ async fn execute_json_request_inner(
     }
 
     let status_code = status.as_u16();
-    let raw_body = resp
-        .text()
-        .await
-        .map_err(|e| sanitize_error_text(&format!("Lỗi đọc phản hồi từ endpoint: {e}"), &secrets))?;
+    let raw_body = tokio::select! {
+        _ = wait_for_cancel(&mut cancel_rx) => {
+            return Err(format_post_dispatch_cancel(
+                "Đã dừng khi đang đọc phản hồi HTTP; phía provider có thể vẫn tiếp tục xử lý.",
+            ));
+        }
+        res = resp.text() => {
+            res.map_err(|e| sanitize_error_text(&format!("Lỗi đọc phản hồi từ endpoint: {e}"), &secrets))?
+        }
+    };
     let safe_body = if status_code >= 400 {
         sanitize_error_text(&raw_body, &secrets)
     } else {
@@ -200,11 +250,18 @@ async fn execute_stream_request_inner<F>(
     body: Option<String>,
     timeout: Duration,
     secret_for_redaction: Option<&str>,
+    mut cancel_rx: Option<watch::Receiver<bool>>,
     mut on_line: F,
 ) -> Result<HttpJsonResponse, String>
 where
     F: FnMut(String),
 {
+    if is_cancelled(&cancel_rx) {
+        return Err(format_pre_dispatch_cancel(
+            "Đã dừng yêu cầu HTTP stream trước khi gửi ra mạng.",
+        ));
+    }
+
     let secrets: Vec<&str> = secret_for_redaction.into_iter().collect();
     let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
@@ -218,10 +275,22 @@ where
         req = req.body(b);
     }
 
-    let resp = req
-        .send()
-        .await
-        .map_err(|e| sanitize_error_text(&format!("Lỗi kết nối stream tới endpoint: {e}"), &secrets))?;
+    if is_cancelled(&cancel_rx) {
+        return Err(format_pre_dispatch_cancel(
+            "Đã dừng yêu cầu HTTP stream trước khi gửi ra mạng.",
+        ));
+    }
+
+    let resp = tokio::select! {
+        _ = wait_for_cancel(&mut cancel_rx) => {
+            return Err(format_post_dispatch_cancel(
+                "Đã dừng yêu cầu HTTP stream đang gửi; phía provider có thể vẫn tiếp tục xử lý.",
+            ));
+        }
+        res = req.send() => {
+            res.map_err(|e| sanitize_error_text(&format!("Lỗi kết nối stream tới endpoint: {e}"), &secrets))?
+        }
+    };
     let status = resp.status();
     if status.is_redirection() {
         return Err(format!(
@@ -232,7 +301,14 @@ where
 
     let status_code = status.as_u16();
     if status_code >= 400 {
-        let err_body = resp.text().await.unwrap_or_default();
+        let err_body = tokio::select! {
+            _ = wait_for_cancel(&mut cancel_rx) => {
+                return Err(format_post_dispatch_cancel(
+                    "Đã dừng khi đang đọc phản hồi lỗi stream; phía provider có thể vẫn tiếp tục xử lý.",
+                ));
+            }
+            res = resp.text() => res.unwrap_or_default()
+        };
         return Ok(HttpJsonResponse {
             status: status_code,
             body: sanitize_error_text(&err_body, &secrets),
@@ -242,20 +318,39 @@ where
     let mut stream = resp.bytes_stream();
     let mut buffer = String::new();
 
-    while let Some(chunk_res) = stream.next().await {
+    loop {
+        let next_chunk = tokio::select! {
+            biased;
+            _ = wait_for_cancel(&mut cancel_rx) => {
+                return Err(format_post_dispatch_cancel(
+                    "Đã dừng luồng HTTP stream theo yêu cầu; phía provider có thể vẫn tiếp tục xử lý.",
+                ));
+            }
+            chunk = stream.next() => chunk,
+        };
+
+        let Some(chunk_res) = next_chunk else {
+            break;
+        };
+
         let chunk = chunk_res
             .map_err(|e| sanitize_error_text(&format!("Lỗi khi nhận dữ liệu stream: {e}"), &secrets))?;
         let text = String::from_utf8_lossy(&chunk);
         buffer.push_str(&text);
 
         while let Some(idx) = buffer.find('\n') {
+            if is_cancelled(&cancel_rx) {
+                return Err(format_post_dispatch_cancel(
+                    "Đã dừng luồng HTTP stream theo yêu cầu; phía provider có thể vẫn tiếp tục xử lý.",
+                ));
+            }
             let line = buffer[..idx].trim_end_matches('\r').to_string();
             buffer.drain(..=idx);
             on_line(line);
         }
     }
 
-    if !buffer.trim().is_empty() {
+    if !buffer.trim().is_empty() && !is_cancelled(&cancel_rx) {
         on_line(buffer.trim_end_matches('\r').to_string());
     }
 
@@ -282,8 +377,23 @@ fn resolve_bound_secret(
 #[tauri::command]
 pub async fn http_json_request(
     app: AppHandle,
+    active_requests: State<'_, ActiveRequests>,
+    request_id: Option<String>,
     payload: HttpRequestPayload,
 ) -> Result<HttpJsonResponse, String> {
+    let _guard = request_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .map(|id| active_requests.register(id));
+    let cancel_rx = _guard.as_ref().map(|g| g.receiver());
+
+    if is_cancelled(&cancel_rx) {
+        return Err(format_pre_dispatch_cancel(
+            "Đã dừng yêu cầu HTTP trước khi gửi ra mạng.",
+        ));
+    }
+
     let url = validate_endpoint_url(&payload.url)?;
     let secret = resolve_bound_secret(&app, &payload, &url)?;
     let headers = build_headers_with_secret(payload.headers.as_ref(), secret.as_ref())?;
@@ -298,6 +408,7 @@ pub async fn http_json_request(
         payload.body,
         timeout,
         secret.as_deref().map(String::as_str),
+        cancel_rx,
     )
     .await
 }
@@ -305,9 +416,19 @@ pub async fn http_json_request(
 #[tauri::command]
 pub async fn http_stream_request(
     app: AppHandle,
+    active_requests: State<'_, ActiveRequests>,
     stream_id: String,
     payload: HttpRequestPayload,
 ) -> Result<HttpJsonResponse, String> {
+    let _guard = active_requests.register(stream_id.clone());
+    let cancel_rx = Some(_guard.receiver());
+
+    if is_cancelled(&cancel_rx) {
+        return Err(format_pre_dispatch_cancel(
+            "Đã dừng yêu cầu HTTP stream trước khi gửi ra mạng.",
+        ));
+    }
+
     let url = validate_endpoint_url(&payload.url)?;
     let secret = resolve_bound_secret(&app, &payload, &url)?;
     let headers = build_headers_with_secret(payload.headers.as_ref(), secret.as_ref())?;
@@ -322,6 +443,7 @@ pub async fn http_stream_request(
         payload.body,
         timeout,
         secret.as_deref().map(String::as_str),
+        cancel_rx,
         |line| {
             let _ = app.emit(
                 "http-stream-line",
@@ -416,9 +538,24 @@ pub struct SafeFetchResult {
 
 #[tauri::command]
 pub async fn safe_fetch_web_page(
+    active_requests: State<'_, ActiveRequests>,
+    request_id: Option<String>,
     url: String,
     timeout_secs: Option<u64>,
 ) -> Result<SafeFetchResult, String> {
+    let _guard = request_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .map(|id| active_requests.register(id));
+    let mut cancel_rx = _guard.as_ref().map(|g| g.receiver());
+
+    if is_cancelled(&cancel_rx) {
+        return Err(format_pre_dispatch_cancel(
+            "Đã dừng tải trang web trước khi gửi yêu cầu mạng.",
+        ));
+    }
+
     let mut current = reqwest::Url::parse(url.trim())
         .map_err(|e| format!("URL không hợp lệ: {e}"))?;
     let timeout = Duration::from_secs(timeout_secs.unwrap_or(12).clamp(3, 30));
@@ -430,10 +567,26 @@ pub async fn safe_fetch_web_page(
         .build()
         .map_err(|e| format!("Lỗi khởi tạo trình tải trang: {e}"))?;
 
-    for _hop in 0..=MAX_SAFE_REDIRECTS {
+    for hop in 0..=MAX_SAFE_REDIRECTS {
+        if is_cancelled(&cancel_rx) {
+            return Err(if hop == 0 {
+                format_pre_dispatch_cancel("Đã dừng tải trang web trước khi gửi yêu cầu mạng.")
+            } else {
+                format_post_dispatch_cancel("Đã dừng tải trang web giữa các bước chuyển hướng.")
+            });
+        }
+
         validate_public_url(&current).await?;
 
-        let resp = client
+        if is_cancelled(&cancel_rx) {
+            return Err(if hop == 0 {
+                format_pre_dispatch_cancel("Đã dừng tải trang web trước khi gửi yêu cầu mạng.")
+            } else {
+                format_post_dispatch_cancel("Đã dừng tải trang web giữa các bước chuyển hướng.")
+            });
+        }
+
+        let req = client
             .get(current.clone())
             .header(
                 USER_AGENT,
@@ -442,10 +595,18 @@ pub async fn safe_fetch_web_page(
             .header(
                 ACCEPT,
                 HeaderValue::from_static("text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.1"),
-            )
-            .send()
-            .await
-            .map_err(|e| format!("Lỗi tải trang '{}': {e}", current))?;
+            );
+
+        let resp = tokio::select! {
+            _ = wait_for_cancel(&mut cancel_rx) => {
+                return Err(format_post_dispatch_cancel(
+                    "Đã dừng tải trang web đang chạy; kết nối phía máy chủ có thể vẫn tiếp tục.",
+                ));
+            }
+            res = req.send() => {
+                res.map_err(|e| format!("Lỗi tải trang '{}': {e}", current))?
+            }
+        };
 
         let status = resp.status();
         if status.is_redirection() {
@@ -484,7 +645,19 @@ pub async fn safe_fetch_web_page(
         let mut buf: Vec<u8> = Vec::new();
         let mut truncated = false;
         let mut stream = resp.bytes_stream();
-        while let Some(chunk_res) = stream.next().await {
+        loop {
+            let next_chunk = tokio::select! {
+                biased;
+                _ = wait_for_cancel(&mut cancel_rx) => {
+                    return Err(format_post_dispatch_cancel(
+                        "Đã dừng đọc nội dung trang web đang tải.",
+                    ));
+                }
+                chunk = stream.next() => chunk,
+            };
+            let Some(chunk_res) = next_chunk else {
+                break;
+            };
             let chunk = chunk_res.map_err(|e| format!("Lỗi đọc luồng trang web: {e}"))?;
             if buf.len() + chunk.len() > MAX_SAFE_FETCH_BYTES {
                 let remaining = MAX_SAFE_FETCH_BYTES.saturating_sub(buf.len());
@@ -510,10 +683,25 @@ pub async fn safe_fetch_web_page(
 
 #[tauri::command]
 pub async fn brave_web_search(
+    active_requests: State<'_, ActiveRequests>,
+    request_id: Option<String>,
     query: String,
     count: Option<u8>,
     secret_ref: Option<String>,
 ) -> Result<HttpJsonResponse, String> {
+    let _guard = request_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .map(|id| active_requests.register(id));
+    let mut cancel_rx = _guard.as_ref().map(|g| g.receiver());
+
+    if is_cancelled(&cancel_rx) {
+        return Err(format_pre_dispatch_cancel(
+            "Đã dừng truy vấn Brave Search trước khi gửi ra mạng.",
+        ));
+    }
+
     let q = query.trim();
     if q.is_empty() {
         return Err("Truy vấn Brave Search rỗng.".to_string());
@@ -539,13 +727,27 @@ pub async fn brave_web_search(
     let token_hdr = HeaderValue::from_str(api_key.trim())
         .map_err(|_| "Brave API key chứa ký tự không hợp lệ.".to_string())?;
 
-    let resp = client
+    if is_cancelled(&cancel_rx) {
+        return Err(format_pre_dispatch_cancel(
+            "Đã dừng truy vấn Brave Search trước khi gửi ra mạng.",
+        ));
+    }
+
+    let req = client
         .get(url)
         .header("X-Subscription-Token", token_hdr)
-        .header(ACCEPT, HeaderValue::from_static("application/json"))
-        .send()
-        .await
-        .map_err(|e| sanitize_error_text(&format!("Lỗi kết nối Brave Search API: {e}"), &secrets))?;
+        .header(ACCEPT, HeaderValue::from_static("application/json"));
+
+    let resp = tokio::select! {
+        _ = wait_for_cancel(&mut cancel_rx) => {
+            return Err(format_post_dispatch_cancel(
+                "Đã dừng truy vấn Brave Search đang gửi; phía máy chủ có thể vẫn tiếp tục xử lý.",
+            ));
+        }
+        res = req.send() => {
+            res.map_err(|e| sanitize_error_text(&format!("Lỗi kết nối Brave Search API: {e}"), &secrets))?
+        }
+    };
 
     let status = resp.status();
     if status.is_redirection() {
@@ -556,10 +758,16 @@ pub async fn brave_web_search(
     }
 
     let status_code = status.as_u16();
-    let raw_body = resp
-        .text()
-        .await
-        .map_err(|e| sanitize_error_text(&format!("Lỗi đọc phản hồi Brave Search API: {e}"), &secrets))?;
+    let raw_body = tokio::select! {
+        _ = wait_for_cancel(&mut cancel_rx) => {
+            return Err(format_post_dispatch_cancel(
+                "Đã dừng khi đang đọc phản hồi Brave Search API.",
+            ));
+        }
+        res = resp.text() => {
+            res.map_err(|e| sanitize_error_text(&format!("Lỗi đọc phản hồi Brave Search API: {e}"), &secrets))?
+        }
+    };
     let body = if status_code >= 400 {
         sanitize_error_text(&raw_body, &secrets)
     } else {
@@ -748,6 +956,7 @@ mod tests {
             Some("{}".to_string()),
             Duration::from_secs(5),
             Some(secret.as_str()),
+            None,
         )
         .await
         .unwrap_err();
@@ -762,6 +971,7 @@ mod tests {
             Some("{}".to_string()),
             Duration::from_secs(5),
             Some(secret.as_str()),
+            None,
         )
         .await
         .unwrap();
@@ -828,6 +1038,7 @@ mod tests {
             Some(r#"{"stream":true}"#.to_string()),
             Duration::from_secs(5),
             None,
+            None,
             |_line| {},
         )
         .await
@@ -836,5 +1047,154 @@ mod tests {
         assert_eq!(resp.status, 502);
         assert!(resp.body.contains("M4.2A Fixture lỗi giả lập lần 1"));
         server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn loopback_json_cancellation_stops_promptly_after_server_hit_and_cleans_registry() {
+        use std::sync::{
+            atomic::{AtomicBool, Ordering},
+            Arc,
+        };
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server_hit = Arc::new(AtomicBool::new(false));
+        let server_hit_clone = server_hit.clone();
+        let (hit_tx, hit_rx) = tokio::sync::oneshot::channel::<()>();
+
+        let server = tokio::spawn(async move {
+            if let Ok((mut sock, _)) = listener.accept().await {
+                let mut buf = [0u8; 4096];
+                let _ = sock.read(&mut buf).await;
+                server_hit_clone.store(true, Ordering::SeqCst);
+                let _ = hit_tx.send(());
+                // Hold connection open far longer than cancellation window
+                tokio::time::sleep(Duration::from_secs(10)).await;
+            }
+        });
+
+        let reg = ActiveRequests::new();
+        let started = tokio::time::Instant::now();
+        let err = {
+            let guard = reg.register("http_json_cancel_test");
+            let reg_cancel = reg.clone();
+            tokio::spawn(async move {
+                let _ = hit_rx.await;
+                reg_cancel.cancel("http_json_cancel_test");
+            });
+
+            let url = reqwest::Url::parse(&format!("http://{addr}/v1/chat/completions")).unwrap();
+            let headers = build_headers_with_secret(None, None).unwrap();
+            execute_json_request_inner(
+                url,
+                reqwest::Method::POST,
+                headers,
+                Some("{}".to_string()),
+                Duration::from_secs(15),
+                None,
+                Some(guard.receiver()),
+            )
+            .await
+            .unwrap_err()
+        };
+
+        assert!(server_hit.load(Ordering::SeqCst));
+        assert!(
+            err.starts_with(crate::cancel_registry::CANCEL_POST_DISPATCH_PREFIX),
+            "expected post-dispatch cancel prefix, got: {err}"
+        );
+        assert!(started.elapsed() < Duration::from_secs(2));
+        assert_eq!(reg.active_count(), 0);
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn loopback_stream_cancellation_stops_emitting_and_cleans_registry() {
+        use std::sync::{Arc, Mutex};
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+
+        let server = tokio::spawn(async move {
+            if let Ok((mut sock, _)) = listener.accept().await {
+                let mut buf = [0u8; 4096];
+                let _ = sock.read(&mut buf).await;
+                let header = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n";
+                let _ = sock.write_all(header.as_bytes()).await;
+                let _ = sock.write_all(b"data: chunk-1\n\n").await;
+                let _ = sock.flush().await;
+                tokio::time::sleep(Duration::from_millis(600)).await;
+                let _ = sock.write_all(b"data: chunk-2-late\n\n").await;
+                let _ = sock.flush().await;
+                tokio::time::sleep(Duration::from_secs(5)).await;
+            }
+        });
+
+        let reg = ActiveRequests::new();
+        let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+        let seen_clone = seen.clone();
+        let reg_cancel = reg.clone();
+
+        let started = tokio::time::Instant::now();
+        let err = {
+            let guard = reg.register("stream_cancel_test");
+            let url = reqwest::Url::parse(&format!("http://{addr}/v1/chat/completions")).unwrap();
+            let headers = build_headers_with_secret(None, None).unwrap();
+            execute_stream_request_inner(
+                url,
+                reqwest::Method::POST,
+                headers,
+                Some(r#"{"stream":true}"#.to_string()),
+                Duration::from_secs(15),
+                None,
+                Some(guard.receiver()),
+                move |line| {
+                    if !line.is_empty() {
+                        seen_clone.lock().unwrap().push(line);
+                        // Trigger cancel immediately after first chunk arrives
+                        reg_cancel.cancel("stream_cancel_test");
+                    }
+                },
+            )
+            .await
+            .unwrap_err()
+        };
+
+        assert!(
+            err.starts_with(crate::cancel_registry::CANCEL_POST_DISPATCH_PREFIX),
+            "expected post-dispatch cancel prefix, got: {err}"
+        );
+        assert!(started.elapsed() < Duration::from_secs(2));
+        let lines = seen.lock().unwrap().clone();
+        assert_eq!(lines, vec!["data: chunk-1".to_string()]);
+        assert_eq!(reg.active_count(), 0);
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn pre_dispatch_cancel_returns_not_executed_without_network() {
+        let reg = ActiveRequests::new();
+        reg.cancel("http_pre_cancel");
+        let err = {
+            let guard = reg.register("http_pre_cancel");
+            let url = reqwest::Url::parse("http://127.0.0.1:1/never-called").unwrap();
+            let headers = build_headers_with_secret(None, None).unwrap();
+            execute_json_request_inner(
+                url,
+                reqwest::Method::POST,
+                headers,
+                Some("{}".to_string()),
+                Duration::from_secs(5),
+                None,
+                Some(guard.receiver()),
+            )
+            .await
+            .unwrap_err()
+        };
+        assert!(
+            err.starts_with(crate::cancel_registry::CANCEL_PRE_DISPATCH_PREFIX),
+            "expected pre-dispatch cancel prefix, got: {err}"
+        );
+        assert_eq!(reg.active_count(), 0);
     }
 }

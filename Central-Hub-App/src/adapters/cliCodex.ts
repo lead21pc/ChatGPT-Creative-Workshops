@@ -1,9 +1,9 @@
 import type { ExecutorCapabilities, ProviderProfile } from "../hub/types";
 import { formatMessagesForCli, type CliTransport } from "./cliShared";
 import {
-  classifyExecutionError,
-  ExecutionError,
   getExecutorCapabilities,
+  normalizeCancellationOrExecutionError,
+  UserCancelledError,
   type ModelAdapter,
   type ModelRequest,
   type ModelResponse,
@@ -37,28 +37,38 @@ export class CodexCliAdapter implements ModelAdapter {
   }
 
   async complete(req: ModelRequest): Promise<ModelResponse> {
+    if (req.signal?.aborted) {
+      throw new UserCancelledError("not_executed");
+    }
     try {
-      const res = await this.transport.codexTurn({
-        model: this.profile.model.trim() || undefined,
-        instructions: req.instructions,
-        userText: formatMessagesForCli(req.messages),
-        outputSchema: this.capabilities.supportsJsonSchema && req.jsonMode ? req.jsonSchema : undefined,
-        timeoutSecs: 180,
-      });
+      const res = await this.transport.codexTurn(
+        {
+          model: this.profile.model.trim() || undefined,
+          instructions: req.instructions,
+          userText: formatMessagesForCli(req.messages),
+          outputSchema: this.capabilities.supportsJsonSchema && req.jsonMode ? req.jsonSchema : undefined,
+          timeoutSecs: 180,
+        },
+        undefined,
+        req.signal
+      );
       return {
         text: res.text,
         model: this.profile.model.trim() || "codex-default",
         usage: this.mapUsage(res.usage),
       };
     } catch (err) {
-      throw new ExecutionError(
-        classifyExecutionError(err),
-        err instanceof Error ? err.message : String(err)
-      );
+      throw normalizeCancellationOrExecutionError(err, undefined, {
+        signal: req.signal,
+        dispatched: true,
+      });
     }
   }
 
   async stream(req: ModelRequest, onDelta: (delta: string) => void): Promise<ModelResponse> {
+    if (req.signal?.aborted) {
+      throw new UserCancelledError("not_executed");
+    }
     let emitted = false;
     try {
       const res = await this.transport.codexTurn(
@@ -71,12 +81,14 @@ export class CodexCliAdapter implements ModelAdapter {
         },
         this.capabilities.supportsStreaming
           ? (delta) => {
+              if (req.signal?.aborted) return;
               emitted = true;
               onDelta(delta);
             }
-          : undefined
+          : undefined,
+        req.signal
       );
-      if (!emitted && res.text) {
+      if (!emitted && res.text && !req.signal?.aborted) {
         onDelta(res.text);
       }
       return {
@@ -85,10 +97,10 @@ export class CodexCliAdapter implements ModelAdapter {
         usage: this.mapUsage(res.usage),
       };
     } catch (err) {
-      throw new ExecutionError(
-        classifyExecutionError(err),
-        err instanceof Error ? err.message : String(err)
-      );
+      throw normalizeCancellationOrExecutionError(err, undefined, {
+        signal: req.signal,
+        dispatched: true,
+      });
     }
   }
 

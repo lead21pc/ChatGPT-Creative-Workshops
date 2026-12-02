@@ -123,6 +123,19 @@ textarea {
   border-color: rgba(239, 68, 68, 0.35);
 }
 
+.btn-stop {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(239, 68, 68, 0.55);
+  color: #fecaca;
+  min-width: 96px;
+  font-weight: 500;
+}
+
+.btn-stop:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.3);
+  border-color: rgba(239, 68, 68, 0.8);
+}
+
 .btn-sm {
   padding: 4px 8px;
   font-size: 12px;

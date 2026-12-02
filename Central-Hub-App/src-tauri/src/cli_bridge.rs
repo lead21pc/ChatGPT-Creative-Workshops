@@ -1,12 +1,29 @@
+use crate::cancel_registry::{
+    format_post_dispatch_cancel, format_pre_dispatch_cancel, ActiveRequests,
+};
+use crate::process_tree::ProcessTreeGuard;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, State};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command;
+use tokio::sync::watch;
+
+async fn wait_for_cancel(rx: &mut watch::Receiver<bool>) {
+    if *rx.borrow() {
+        return;
+    }
+    while rx.changed().await.is_ok() {
+        if *rx.borrow() {
+            return;
+        }
+    }
+    std::future::pending::<()>().await;
+}
 
 #[cfg(target_os = "windows")]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -323,9 +340,19 @@ pub async fn check_cli_tool(tool: String) -> Result<CliCheckResult, String> {
 #[tauri::command]
 pub async fn cli_run_process(
     app: AppHandle,
+    active_requests: State<'_, ActiveRequests>,
     stream_id: String,
     req: CliProcessRequest,
 ) -> Result<CliProcessResult, String> {
+    let req_guard = active_requests.register(stream_id.clone());
+    let mut cancel_rx = req_guard.receiver();
+
+    if *cancel_rx.borrow() {
+        return Err(format_pre_dispatch_cancel(
+            "Đã dừng trước khi khởi chạy tiến trình CLI.",
+        ));
+    }
+
     let allowed = validate_allowed_tool(&req.tool)?;
     let exe = resolve_executable(allowed)
         .ok_or_else(|| format!("Không tìm thấy CLI '{allowed}' trong PATH."))?;
@@ -355,9 +382,24 @@ pub async fn cli_run_process(
         }
     }
 
+    if *cancel_rx.borrow() {
+        return Err(format_pre_dispatch_cancel(
+            "Đã dừng trước khi khởi chạy tiến trình CLI.",
+        ));
+    }
+
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("Không thể khởi chạy CLI '{allowed}': {e}"))?;
+    let mut tree_guard = ProcessTreeGuard::attach(&child);
+
+    if *cancel_rx.borrow() {
+        let warn = tree_guard.terminate_tree(&mut child).await;
+        return Err(format_post_dispatch_cancel(&format!(
+            "Đã dừng tiến trình CLI '{allowed}' ngay sau khi khởi chạy; phía provider có thể vẫn xử lý.{}",
+            warn.map(|w| format!(" Cảnh báo dọn tiến trình: {w}")).unwrap_or_default()
+        )));
+    }
 
     if let Some(mut stdin) = child.stdin.take() {
         let input_bytes = req.stdin_text.into_bytes();
@@ -383,38 +425,90 @@ pub async fn cli_run_process(
     });
 
     let timeout = Duration::from_secs(req.timeout_secs.unwrap_or(180).clamp(15, 600));
-    let app_clone = app.clone();
-    let sid_clone = stream_id.clone();
+    let timeout_sleep = tokio::time::sleep(timeout);
+    tokio::pin!(timeout_sleep);
 
-    let read_fut = async move {
-        let mut lines = BufReader::new(stdout).lines();
-        while let Some(line) = lines
-            .next_line()
-            .await
-            .map_err(|e| format!("Lỗi đọc stdout từ CLI '{allowed}': {e}"))?
-        {
-            let _ = app_clone.emit(
-                "cli-stream-line",
-                CliStreamLineEvent {
-                    stream_id: sid_clone.clone(),
-                    line,
-                },
-            );
+    let mut lines = BufReader::new(stdout).lines();
+    let read_outcome: Result<(), Result<String, ()>> = loop {
+        tokio::select! {
+            biased;
+            _ = wait_for_cancel(&mut cancel_rx) => {
+                break Err(Err(()));
+            }
+            _ = &mut timeout_sleep => {
+                break Err(Ok(format!("CLI '{allowed}' quá thời gian phản hồi ({}s).", timeout.as_secs())));
+            }
+            line_res = lines.next_line() => {
+                match line_res {
+                    Ok(Some(line)) => {
+                        if !*cancel_rx.borrow() {
+                            let _ = app.emit(
+                                "cli-stream-line",
+                                CliStreamLineEvent {
+                                    stream_id: stream_id.clone(),
+                                    line,
+                                },
+                            );
+                        }
+                    }
+                    Ok(None) => break Ok(()),
+                    Err(e) => break Err(Ok(format!("Lỗi đọc stdout từ CLI '{allowed}': {e}"))),
+                }
+            }
         }
-        let status = child
-            .wait()
-            .await
-            .map_err(|e| format!("Lỗi chờ tiến trình CLI '{allowed}': {e}"))?;
-        let stderr = stderr_task.await.unwrap_or_default();
-        Ok::<CliProcessResult, String>(CliProcessResult {
-            exit_code: status.code().unwrap_or(-1),
-            stderr,
-        })
     };
 
-    tokio::time::timeout(timeout, read_fut)
-        .await
-        .map_err(|_| format!("CLI '{allowed}' quá thời gian phản hồi ({}s).", timeout.as_secs()))?
+    match read_outcome {
+        Ok(()) => {
+            let status_res = tokio::select! {
+                biased;
+                res = child.wait() => Ok(res),
+                _ = wait_for_cancel(&mut cancel_rx) => Err(None),
+                _ = &mut timeout_sleep => Err(Some(format!("CLI '{allowed}' quá thời gian phản hồi ({}s).", timeout.as_secs()))),
+            };
+            match status_res {
+                Ok(Ok(status)) => {
+                    let stderr = stderr_task.await.unwrap_or_default();
+                    let _ = tree_guard.terminate_tree(&mut child).await;
+                    Ok(CliProcessResult {
+                        exit_code: status.code().unwrap_or(-1),
+                        stderr,
+                    })
+                }
+                Ok(Err(e)) => {
+                    stderr_task.abort();
+                    let _ = tree_guard.terminate_tree(&mut child).await;
+                    Err(format!("Lỗi chờ tiến trình CLI '{allowed}': {e}"))
+                }
+                Err(None) => {
+                    stderr_task.abort();
+                    let warn = tree_guard.terminate_tree(&mut child).await;
+                    Err(format_post_dispatch_cancel(&format!(
+                        "Đã dừng tiến trình CLI '{allowed}' theo yêu cầu; phía provider có thể vẫn tiếp tục xử lý.{}",
+                        warn.map(|w| format!(" Cảnh báo dọn tiến trình: {w}")).unwrap_or_default()
+                    )))
+                }
+                Err(Some(timeout_msg)) => {
+                    stderr_task.abort();
+                    let _ = tree_guard.terminate_tree(&mut child).await;
+                    Err(timeout_msg)
+                }
+            }
+        }
+        Err(Err(())) => {
+            stderr_task.abort();
+            let warn = tree_guard.terminate_tree(&mut child).await;
+            Err(format_post_dispatch_cancel(&format!(
+                "Đã dừng tiến trình CLI '{allowed}' theo yêu cầu; phía provider có thể vẫn tiếp tục xử lý.{}",
+                warn.map(|w| format!(" Cảnh báo dọn tiến trình: {w}")).unwrap_or_default()
+            )))
+        }
+        Err(Ok(err_msg)) => {
+            stderr_task.abort();
+            let _ = tree_guard.terminate_tree(&mut child).await;
+            Err(err_msg)
+        }
+    }
 }
 
 async fn write_jsonrpc<W: AsyncWriteExt + Unpin>(stdin: &mut W, msg: &Value) -> Result<(), String> {
@@ -537,9 +631,19 @@ fn discover_user_codex_mcp_servers() -> Vec<String> {
 #[tauri::command]
 pub async fn cli_codex_turn(
     app: AppHandle,
+    active_requests: State<'_, ActiveRequests>,
     stream_id: String,
     req: CodexTurnRequest,
 ) -> Result<CodexTurnResult, String> {
+    let req_guard = active_requests.register(stream_id.clone());
+    let mut cancel_rx = req_guard.receiver();
+
+    if *cancel_rx.borrow() {
+        return Err(format_pre_dispatch_cancel(
+            "Đã dừng trước khi khởi chạy Codex CLI.",
+        ));
+    }
+
     let exe = resolve_executable("codex")
         .ok_or_else(|| "Không tìm thấy 'codex' trong PATH hệ thống.".to_string())?;
     let temp_dir = TempDirGuard::create("codex")?;
@@ -614,9 +718,24 @@ pub async fn cli_codex_turn(
         cmd.env_remove(var);
     }
 
+    if *cancel_rx.borrow() {
+        return Err(format_pre_dispatch_cancel(
+            "Đã dừng trước khi khởi chạy Codex CLI.",
+        ));
+    }
+
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("Không thể khởi chạy codex app-server: {e}"))?;
+    let mut tree_guard = ProcessTreeGuard::attach(&child);
+
+    if *cancel_rx.borrow() {
+        let warn = tree_guard.terminate_tree(&mut child).await;
+        return Err(format_post_dispatch_cancel(&format!(
+            "Đã dừng tiến trình Codex CLI ngay sau khi khởi chạy.{}",
+            warn.map(|w| format!(" Cảnh báo dọn tiến trình: {w}")).unwrap_or_default()
+        )));
+    }
 
     let mut stdin = child
         .stdin
@@ -639,6 +758,7 @@ pub async fn cli_codex_turn(
 
     let timeout = Duration::from_secs(req.timeout_secs.unwrap_or(180).clamp(15, 600));
     let work_dir_str = temp_dir.path().to_string_lossy().to_string();
+    let cancel_check = req_guard.receiver();
 
     let run_fut = async move {
         let mut lines = BufReader::new(stdout).lines();
@@ -722,13 +842,15 @@ pub async fn cli_codex_turn(
                         .filter(|s| !s.is_empty())
                     {
                         streamed_text.push_str(delta);
-                        let _ = app.emit(
-                            "cli-stream-delta",
-                            CliStreamDeltaEvent {
-                                stream_id: stream_id.clone(),
-                                delta: delta.to_string(),
-                            },
-                        );
+                        if !*cancel_check.borrow() {
+                            let _ = app.emit(
+                                "cli-stream-delta",
+                                CliStreamDeltaEvent {
+                                    stream_id: stream_id.clone(),
+                                    delta: delta.to_string(),
+                                },
+                            );
+                        }
                     }
                 }
                 "item/completed" => {
@@ -783,38 +905,66 @@ pub async fn cli_codex_turn(
             }
         }
 
-        let _ = child.kill().await;
         let final_text = if !final_parts.is_empty() {
             final_parts.join("\n").trim().to_string()
         } else {
             streamed_text.trim().to_string()
         };
 
-        if final_text.is_empty() {
-            let stderr = stderr_task.await.unwrap_or_default();
-            return Err(format!(
-                "Codex CLI không trả về nội dung trợ lý.{}",
-                if stderr.trim().is_empty() {
-                    String::new()
-                } else {
-                    format!(" Chi tiết stderr: {}", stderr.trim())
-                }
-            ));
-        }
-
-        Ok(CodexTurnResult {
-            text: final_text,
-            usage,
-            web_search_queries: web_trace.observed_search_queries.clone(),
-            observed_search_queries: web_trace.observed_search_queries,
-            observed_search_urls: web_trace.observed_search_urls,
-            observed_read_urls: web_trace.observed_read_urls,
-        })
+        Ok::<(String, Option<CodexUsage>, CodexWebTrace), String>((final_text, usage, web_trace))
     };
 
-    tokio::time::timeout(timeout, run_fut)
-        .await
-        .map_err(|_| format!("Codex CLI quá thời gian phản hồi ({}s).", timeout.as_secs()))?
+    let outcome = tokio::select! {
+        // Deterministic terminal race: if trusted `turn/completed` finishes right as cancel arrives,
+        // `run_fut` completes first and wins; otherwise cancellation terminates the owned tree.
+        res = run_fut => Some(Ok(res)),
+        _ = wait_for_cancel(&mut cancel_rx) => None,
+        _ = tokio::time::sleep(timeout) => Some(Err(format!("Codex CLI quá thời gian phản hồi ({}s).", timeout.as_secs()))),
+    };
+
+    match outcome {
+        Some(Ok(Ok((final_text, usage, web_trace)))) => {
+            let _ = tree_guard.terminate_tree(&mut child).await;
+            if final_text.is_empty() {
+                let stderr = stderr_task.await.unwrap_or_default();
+                return Err(format!(
+                    "Codex CLI không trả về nội dung trợ lý.{}",
+                    if stderr.trim().is_empty() {
+                        String::new()
+                    } else {
+                        format!(" Chi tiết stderr: {}", stderr.trim())
+                    }
+                ));
+            }
+            stderr_task.abort();
+            Ok(CodexTurnResult {
+                text: final_text,
+                usage,
+                web_search_queries: web_trace.observed_search_queries.clone(),
+                observed_search_queries: web_trace.observed_search_queries,
+                observed_search_urls: web_trace.observed_search_urls,
+                observed_read_urls: web_trace.observed_read_urls,
+            })
+        }
+        Some(Ok(Err(err))) => {
+            stderr_task.abort();
+            let _ = tree_guard.terminate_tree(&mut child).await;
+            Err(err)
+        }
+        Some(Err(timeout_err)) => {
+            stderr_task.abort();
+            let _ = tree_guard.terminate_tree(&mut child).await;
+            Err(timeout_err)
+        }
+        None => {
+            stderr_task.abort();
+            let warn = tree_guard.terminate_tree(&mut child).await;
+            Err(format_post_dispatch_cancel(&format!(
+                "Đã dừng tiến trình Codex CLI theo yêu cầu; phía provider có thể vẫn tiếp tục xử lý.{}",
+                warn.map(|w| format!(" Cảnh báo dọn tiến trình: {w}")).unwrap_or_default()
+            )))
+        }
+    }
 }
 
 #[cfg(test)]
@@ -924,5 +1074,118 @@ command = "python"
         assert!(!trace
             .observed_read_urls
             .contains(&"https://www.python.org/downloads/".to_string()));
+    }
+
+    #[cfg(target_os = "windows")]
+    #[tokio::test]
+    #[ignore = "Live Codex CLI probe (run explicitly with --ignored)"]
+    async fn live_codex_cli_cancellation_terminates_owned_tree_with_no_orphans() {
+        let exe = resolve_executable("codex").expect("codex executable must exist in PATH");
+        let temp_dir = TempDirGuard::create("live-codex-probe").unwrap();
+        let args = vec![
+            "app-server".to_string(),
+            "--stdio".to_string(),
+            "-c".to_string(),
+            "analytics.enabled=false".to_string(),
+        ];
+        let mut cmd = build_tokio_command(&exe, &args);
+        cmd.current_dir(temp_dir.path())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        for var in STRIPPED_API_ENV_VARS {
+            cmd.env_remove(var);
+        }
+
+        let mut child = cmd.spawn().expect("spawn codex app-server");
+        let mut tree_guard = ProcessTreeGuard::attach(&child);
+        let parent_pid = child.id().expect("codex parent pid");
+        let mut stdin = child.stdin.take().unwrap();
+        let stdout = child.stdout.take().unwrap();
+        let mut lines = BufReader::new(stdout).lines();
+
+        // Wait for real JSON-RPC `initialize` response to confirm full codex app-server tree is up
+        write_jsonrpc(
+            &mut stdin,
+            &json!({
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                    "clientInfo": { "name": "central-hub-probe", "version": "0.1.0" },
+                    "capabilities": { "experimentalApi": true }
+                }
+            }),
+        )
+        .await
+        .expect("send initialize");
+        let _init_res = tokio::time::timeout(
+            Duration::from_secs(15),
+            wait_jsonrpc_response(&mut lines, 1),
+        )
+        .await
+        .expect("initialize timeout")
+        .expect("initialize response");
+
+        // Enumerate descendant PIDs owned by `parent_pid` via PowerShell CIM before cancel
+        let ps_desc = format!(
+            "$all = Get-CimInstance Win32_Process; $q = [System.Collections.Queue]::new(); $q.Enqueue({parent_pid}); $out = @(); while ($q.Count -gt 0) {{ $p = $q.Dequeue(); foreach ($c in ($all | Where-Object {{ $_.ParentProcessId -eq $p }})) {{ $out += $c.ProcessId; $q.Enqueue($c.ProcessId) }} }}; $out -join ','"
+        );
+        let desc_out = tokio::process::Command::new("powershell")
+            .args(["-NoProfile", "-Command", &ps_desc])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+            .await
+            .expect("query descendants");
+        let desc_pids: Vec<u32> = String::from_utf8_lossy(&desc_out.stdout)
+            .trim()
+            .split(',')
+            .filter_map(|s| s.trim().parse::<u32>().ok())
+            .collect();
+
+        println!(
+            "LIVE_CODEX_PROBE_BEFORE_CANCEL exe={} parent_pid={} descendant_pids={:?}",
+            exe.display(),
+            parent_pid,
+            desc_pids
+        );
+        assert!(
+            crate::process_tree::is_pid_alive(parent_pid),
+            "parent PID {parent_pid} must be alive before cancel"
+        );
+        for &dpid in &desc_pids {
+            assert!(
+                crate::process_tree::is_pid_alive(dpid),
+                "descendant PID {dpid} must be alive before cancel"
+            );
+        }
+
+        // Trigger our exact Job Object tree termination
+        drop(stdin);
+        let warn = tree_guard.terminate_tree(&mut child).await;
+        assert!(warn.is_none(), "expected clean Codex tree termination, got: {warn:?}");
+
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        while (crate::process_tree::is_pid_alive(parent_pid)
+            || desc_pids.iter().any(|&p| crate::process_tree::is_pid_alive(p)))
+            && tokio::time::Instant::now() < deadline
+        {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+
+        assert!(
+            !crate::process_tree::is_pid_alive(parent_pid),
+            "parent PID {parent_pid} must be gone after cancel"
+        );
+        for &dpid in &desc_pids {
+            assert!(
+                !crate::process_tree::is_pid_alive(dpid),
+                "descendant PID {dpid} must be gone after cancel (orphan detected!)"
+            );
+        }
+        println!(
+            "LIVE_CODEX_PROBE_AFTER_CANCEL parent_alive={} any_descendant_alive={}",
+            crate::process_tree::is_pid_alive(parent_pid),
+            desc_pids.iter().any(|&p| crate::process_tree::is_pid_alive(p))
+        );
     }
 }

@@ -85,6 +85,21 @@ export function clearSessionDraft(
   return setSessionDraft(drafts, sessionId, "");
 }
 
+export function restoreDraftIfEmpty(
+  drafts: Readonly<Record<string, string>>,
+  sessionId: string,
+  prompt: string
+): Record<string, string> {
+  if (!sessionId || !prompt.trim()) {
+    return { ...drafts };
+  }
+  const existing = getSessionDraft(drafts, sessionId);
+  if (existing.trim().length > 0) {
+    return { ...drafts };
+  }
+  return setSessionDraft(drafts, sessionId, prompt);
+}
+
 export function findReusableEmptySession(
   sessions: readonly ChatSession[],
   drafts: Readonly<Record<string, string>>
@@ -275,6 +290,60 @@ export function applyTurnFailureToSessions(params: {
           ...s,
           updatedAt: nowIso,
           messages: [...s.messages, failureNotice],
+        }
+      : s
+  );
+  return sortSessionsByUpdatedAtDesc(next);
+}
+
+export function applyTurnCancelledToSessions(params: {
+  sessions: readonly ChatSession[];
+  targetSessionId: string;
+  sentPrompt: string;
+  executionState: "not_executed" | "execution_unknown";
+  detail?: string;
+  partialTrace?: TurnTrace;
+  nowIso?: string;
+}): ChatSession[] {
+  const nowIso = params.nowIso ?? new Date().toISOString();
+  const bodyLines: string[] = ["Đã dừng theo yêu cầu."];
+  if (params.executionState === "execution_unknown") {
+    bodyLines.push(
+      "Yêu cầu đã được gửi; phía provider có thể vẫn tiếp tục xử lý.",
+      "Trạng thái thực thi: execution_unknown (bấm Thử lại sẽ tạo một lượt mới độc lập)."
+    );
+  } else {
+    bodyLines.push(
+      "Yêu cầu đã dừng trước khi gửi ra bên ngoài.",
+      "Trạng thái thực thi: not_executed."
+    );
+  }
+  const cleanDetail = params.detail?.trim();
+  if (
+    cleanDetail &&
+    !bodyLines.some((line) => line.includes(cleanDetail)) &&
+    cleanDetail !== "Đã dừng theo yêu cầu."
+  ) {
+    bodyLines.push(`Chi tiết: ${cleanDetail}`);
+  }
+
+  const cancelNotice: ChatMessage = {
+    id: `m_${Date.now()}_cancel`,
+    role: "assistant",
+    content: bodyLines.join("\n\n"),
+    createdAt: nowIso,
+    error: `user_cancelled (${params.executionState})`,
+    retryText: params.sentPrompt,
+    executionState: params.executionState,
+    ...(params.partialTrace ? { trace: params.partialTrace } : {}),
+  };
+
+  const next = params.sessions.map((s) =>
+    s.id === params.targetSessionId
+      ? {
+          ...s,
+          updatedAt: nowIso,
+          messages: [...s.messages, cancelNotice],
         }
       : s
   );

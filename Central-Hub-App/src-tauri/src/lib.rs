@@ -1,14 +1,18 @@
+mod cancel_registry;
 mod cli_bridge;
 mod fs_hub;
 mod http_net;
+mod process_tree;
 mod storage;
 
+use cancel_registry::ActiveRequests;
 use std::sync::{Arc, Mutex};
 use tauri::{Manager, PhysicalSize, WindowEvent};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .manage(ActiveRequests::new())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             if let Some(window) = app.get_webview_window("main") {
@@ -64,6 +68,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            cancel_registry::cancel_request,
             cli_bridge::check_cli_tool,
             cli_bridge::cli_run_process,
             cli_bridge::cli_codex_turn,

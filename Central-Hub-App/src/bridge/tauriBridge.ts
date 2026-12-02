@@ -2,12 +2,60 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import {
+  normalizeCancellationOrExecutionError,
+  UserCancelledError,
+} from "../adapters/types";
+import {
   normalizeAppSettings,
   normalizeChatSessions,
   stripUtf8Bom,
   type PersistedLoadEnvelope,
 } from "../hub/persistence";
 import type { AppSettings, ChatSession } from "../hub/types";
+
+function makeRequestId(prefix: string): string {
+  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export async function cancelRequest(requestId: string): Promise<boolean> {
+  if (!requestId.trim()) return false;
+  return invoke<boolean>("cancel_request", { requestId });
+}
+
+async function runWithNativeCancel<T>(
+  requestId: string,
+  signal: AbortSignal | undefined,
+  run: () => Promise<T>
+): Promise<T> {
+  if (signal?.aborted) {
+    throw new UserCancelledError("not_executed");
+  }
+  const onAbort = () => {
+    void cancelRequest(requestId).catch(() => {});
+  };
+  signal?.addEventListener("abort", onAbort, { once: true });
+  try {
+    return await run();
+  } catch (err) {
+    if (
+      typeof err === "string" &&
+      (err.startsWith("USER_CANCELLED_PRE_DISPATCH:") ||
+        err.startsWith("USER_CANCELLED_POST_DISPATCH:"))
+    ) {
+      throw normalizeCancellationOrExecutionError(err);
+    }
+    if (
+      err instanceof Error &&
+      (err.message.startsWith("USER_CANCELLED_PRE_DISPATCH:") ||
+        err.message.startsWith("USER_CANCELLED_POST_DISPATCH:"))
+    ) {
+      throw normalizeCancellationOrExecutionError(err);
+    }
+    throw err;
+  } finally {
+    signal?.removeEventListener("abort", onAbort);
+  }
+}
 
 export interface HttpBridgeRequest {
   profileId?: string;
@@ -193,23 +241,35 @@ export async function deleteSecret(secretRef: string): Promise<void> {
   await invoke<void>("delete_secret", { secretRef });
 }
 
-export async function httpJsonRequest(payload: HttpBridgeRequest): Promise<HttpBridgeResponse> {
-  return invoke<HttpBridgeResponse>("http_json_request", { payload });
+export async function httpJsonRequest(
+  payload: HttpBridgeRequest,
+  signal?: AbortSignal
+): Promise<HttpBridgeResponse> {
+  const requestId = makeRequestId("http");
+  return runWithNativeCancel(requestId, signal, () =>
+    invoke<HttpBridgeResponse>("http_json_request", { requestId, payload })
+  );
 }
 
 export async function httpStreamRequest(
   payload: HttpBridgeRequest,
-  onLine: (line: string) => void
+  onLine: (line: string) => void,
+  signal?: AbortSignal
 ): Promise<HttpBridgeResponse> {
-  const streamId = `s_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+  const streamId = makeRequestId("stream");
+  if (signal?.aborted) {
+    throw new UserCancelledError("not_executed");
+  }
   let unlisten: UnlistenFn | null = null;
   try {
     unlisten = await listen<StreamLineEvent>("http-stream-line", (event) => {
-      if (event.payload.streamId === streamId) {
+      if (event.payload.streamId === streamId && !signal?.aborted) {
         onLine(event.payload.line);
       }
     });
-    return await invoke<HttpBridgeResponse>("http_stream_request", { streamId, payload });
+    return await runWithNativeCancel(streamId, signal, () =>
+      invoke<HttpBridgeResponse>("http_stream_request", { streamId, payload })
+    );
   } finally {
     if (unlisten) {
       unlisten();
@@ -223,17 +283,23 @@ export async function checkCliTool(tool: "codex" | "claude"): Promise<CliCheckRe
 
 export async function cliRunProcess(
   req: CliProcessRequest,
-  onLine: (line: string) => void
+  onLine: (line: string) => void,
+  signal?: AbortSignal
 ): Promise<CliProcessResult> {
-  const streamId = `cli_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+  const streamId = makeRequestId("cli");
+  if (signal?.aborted) {
+    throw new UserCancelledError("not_executed");
+  }
   let unlisten: UnlistenFn | null = null;
   try {
     unlisten = await listen<StreamLineEvent>("cli-stream-line", (event) => {
-      if (event.payload.streamId === streamId) {
+      if (event.payload.streamId === streamId && !signal?.aborted) {
         onLine(event.payload.line);
       }
     });
-    return await invoke<CliProcessResult>("cli_run_process", { streamId, req });
+    return await runWithNativeCancel(streamId, signal, () =>
+      invoke<CliProcessResult>("cli_run_process", { streamId, req })
+    );
   } finally {
     if (unlisten) {
       unlisten();
@@ -243,19 +309,25 @@ export async function cliRunProcess(
 
 export async function cliCodexTurn(
   req: CodexTurnRequest,
-  onDelta?: (delta: string) => void
+  onDelta?: (delta: string) => void,
+  signal?: AbortSignal
 ): Promise<CodexTurnResult> {
-  const streamId = `codex_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+  const streamId = makeRequestId("codex");
+  if (signal?.aborted) {
+    throw new UserCancelledError("not_executed");
+  }
   let unlisten: UnlistenFn | null = null;
   try {
     if (onDelta) {
       unlisten = await listen<CliStreamDeltaEvent>("cli-stream-delta", (event) => {
-        if (event.payload.streamId === streamId) {
+        if (event.payload.streamId === streamId && !signal?.aborted) {
           onDelta(event.payload.delta);
         }
       });
     }
-    return await invoke<CodexTurnResult>("cli_codex_turn", { streamId, req });
+    return await runWithNativeCancel(streamId, signal, () =>
+      invoke<CodexTurnResult>("cli_codex_turn", { streamId, req })
+    );
   } finally {
     if (unlisten) {
       unlisten();
@@ -263,16 +335,27 @@ export async function cliCodexTurn(
   }
 }
 
-export async function safeFetchWebPage(url: string, timeoutSecs?: number): Promise<SafeFetchResult> {
-  return invoke<SafeFetchResult>("safe_fetch_web_page", { url, timeoutSecs });
+export async function safeFetchWebPage(
+  url: string,
+  timeoutSecs?: number,
+  signal?: AbortSignal
+): Promise<SafeFetchResult> {
+  const requestId = makeRequestId("fetch");
+  return runWithNativeCancel(requestId, signal, () =>
+    invoke<SafeFetchResult>("safe_fetch_web_page", { requestId, url, timeoutSecs })
+  );
 }
 
 export async function braveWebSearch(
   query: string,
   count?: number,
-  secretRef?: string
+  secretRef?: string,
+  signal?: AbortSignal
 ): Promise<HttpBridgeResponse> {
-  return invoke<HttpBridgeResponse>("brave_web_search", { query, count, secretRef });
+  const requestId = makeRequestId("brave");
+  return runWithNativeCancel(requestId, signal, () =>
+    invoke<HttpBridgeResponse>("brave_web_search", { requestId, query, count, secretRef })
+  );
 }
 
 export async function readAisCache(

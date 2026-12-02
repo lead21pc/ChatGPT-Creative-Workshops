@@ -2,6 +2,9 @@ import { isQuotaOrRateLimitError, runWithCliFallback } from "../adapters/fallbac
 import {
   classifyExecutionError,
   getExecutorCapabilities,
+  isUserCancelledError,
+  normalizeCancellationOrExecutionError,
+  UserCancelledError,
   type ModelAdapter,
   type ModelMessage,
   type TokenUsage,
@@ -78,6 +81,7 @@ export interface RunTurnInput {
   aisSettings?: AisSettings;
   fallbackSettings?: FallbackSettings;
   aisTransport?: AisTransport | null;
+  signal?: AbortSignal;
   onPhase?: (phase: TurnPhase, detail: string) => void;
   onDelta?: (delta: string) => void;
 }
@@ -249,10 +253,15 @@ async function executeAisCoreService(params: {
   fallbackApiAdapter: ModelAdapter | null;
   transport: AisTransport | null;
   fallbacks: FallbackRecord[];
+  signal?: AbortSignal;
   onPhase?: (phase: TurnPhase, detail: string) => void;
 }): Promise<EvidencePacket> {
   const { contract } = params;
   const bypassCache = contract.freshExecutionRequired && !contract.explicitReuseAllowed;
+
+  if (params.signal?.aborted) {
+    throw new UserCancelledError("not_executed");
+  }
 
   if (!params.transport) {
     return makeNotExecutedPacket({
@@ -300,7 +309,10 @@ async function executeAisCoreService(params: {
         braveSecretRef: params.aisSettings.braveSecretRef,
         modelAdapter,
         transport: params.transport!,
-        onStatus: (msg) => params.onPhase?.("ais_running", msg),
+        signal: params.signal,
+        onStatus: (msg) => {
+          if (!params.signal?.aborted) params.onPhase?.("ais_running", msg);
+        },
       });
     }
 
@@ -310,7 +322,10 @@ async function executeAisCoreService(params: {
       braveSecretRef: params.aisSettings.braveSecretRef,
       modelAdapter,
       transport: params.transport!,
-      onStatus: (msg) => params.onPhase?.("ais_running", msg),
+      signal: params.signal,
+      onStatus: (msg) => {
+        if (!params.signal?.aborted) params.onPhase?.("ais_running", msg);
+      },
     });
   };
 
@@ -330,9 +345,15 @@ async function executeAisCoreService(params: {
           aisPipelineContract: params.aisContent,
           contract,
           transport: params.transport,
-          onStatus: (msg) => params.onPhase?.("ais_running", msg),
+          signal: params.signal,
+          onStatus: (msg) => {
+            if (!params.signal?.aborted) params.onPhase?.("ais_running", msg);
+          },
         });
       } catch (err) {
+        if (isUserCancelledError(err) || params.signal?.aborted) {
+          throw err;
+        }
         if (params.fallbackSettings.enabled && isQuotaOrRateLimitError(err)) {
           const reason = err instanceof Error ? err.message : String(err);
           const priorEvidence =
@@ -396,6 +417,7 @@ async function executeAisCoreService(params: {
     primaryAdapter: params.localModelAdapter,
     fallbackApiAdapter: params.fallbackApiAdapter,
     fallbackEnabled: params.fallbackSettings.enabled,
+    signal: params.signal,
     onFallback: (rec) => {
       params.fallbacks.push(rec);
       params.onPhase?.("ais_running", `AIS Fallback: ${rec.fromProfile} → ${rec.toProfile}…`);
@@ -436,7 +458,24 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
     return rec;
   };
 
-  input.onPhase?.("loading_hub", "Đang đọc và xác minh 4 nguồn lõi Central Hub v2.2…");
+  const emitPhase = (phase: TurnPhase, detail: string) => {
+    if (!input.signal?.aborted) {
+      input.onPhase?.(phase, detail);
+    }
+  };
+
+  if (input.signal?.aborted) {
+    pushStep(
+      "source_load",
+      "hub-loader",
+      "deterministic",
+      "not_executed",
+      "user_cancelled (not dispatched)"
+    );
+    throw new UserCancelledError("not_executed", undefined, { executionSteps });
+  }
+
+  emitPhase("loading_hub", "Đang đọc và xác minh 4 nguồn lõi Central Hub v2.2…");
   const loadStep = pushStep("source_load", "hub-loader", "deterministic", "execution_started");
   let snapshot: HubSnapshot;
   try {
@@ -449,7 +488,7 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
     throw err;
   }
 
-  input.onPhase?.("parsing_directives", "Đang kiểm tra cú pháp lệnh (/AT, /SEARCH)…");
+  emitPhase("parsing_directives", "Đang kiểm tra cú pháp lệnh (/AT, /SEARCH)…");
   const directives = parseUserDirectives(input.userText);
   const warnings: string[] = [...directives.searchWarnings];
   const blockers: string[] = [];
@@ -488,6 +527,66 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
       readEvidence.push(ev);
     }
   };
+
+  let aisPacket: EvidencePacket = makeNotNeededPacket();
+
+  const buildPartialCancelTrace = (
+    execState: "not_executed" | "execution_unknown",
+    aisOverride?: EvidencePacket
+  ): TurnTrace => {
+    const effectiveAis = aisOverride ?? aisPacket;
+    const mainCapabilities =
+      input.mainAdapter.capabilities ?? getExecutorCapabilities(input.mainAdapter.profile);
+    return {
+      startedAt,
+      elapsedMs: Date.now() - startedMs,
+      routerProfileName: usedRouterAdapter.profile.name,
+      routerModel: usedRouterAdapter.profile.model || "mặc định",
+      mainProfileName: input.mainAdapter.profile.name,
+      mainModel: input.mainAdapter.profile.model || "mặc định",
+      authoringForm: directives.authoring?.form ?? null,
+      selectedPackages: selectedPackageSpecs.map((p) => p.packageId),
+      selectedLeaves: selectedLeafIds,
+      loadedFiles,
+      portions: portionResolutions,
+      readEvidence,
+      executionState: execState,
+      executionSteps: [...executionSteps],
+      mainCapabilities,
+      ais: effectiveAis,
+      routeReason: routeDecision.reason,
+      routerUsage,
+      aisUsage: effectiveAis.usage,
+      totalUsage: combineUsages(routerUsage, effectiveAis.usage),
+      fallbacks,
+      warnings: warnings.includes("user_cancelled") ? warnings : [...warnings, "user_cancelled"],
+      blockers,
+    };
+  };
+
+  const throwTurnCancelled = (
+    execState: "not_executed" | "execution_unknown",
+    message?: string,
+    aisOverride?: EvidencePacket
+  ): never => {
+    const trace = buildPartialCancelTrace(execState, aisOverride);
+    throw new UserCancelledError(execState, message, {
+      executionSteps: [...executionSteps],
+      partialAis: aisOverride ?? aisPacket,
+      partialTrace: trace,
+    });
+  };
+
+  if (input.signal?.aborted) {
+    pushStep(
+      "router",
+      input.routerAdapter.profile.id,
+      input.routerAdapter.profile.kind,
+      "not_executed",
+      "user_cancelled (not dispatched)"
+    );
+    throwTurnCancelled("not_executed");
+  }
 
   if (directives.authoring) {
     const authPkg = pkgById.get("HUB-PKG-AUTHORING");
@@ -556,12 +655,23 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
       "P1"
     );
   } else {
-    input.onPhase?.("routing", "Đang phân tách portion và phân loại gói (Root Router)…");
+    emitPhase("routing", "Đang phân tách portion và phân loại gói (Root Router)…");
     const routerPrompt = buildCompactRouterPrompt(snapshot);
     const routerMessages: ModelMessage[] = [
       ...input.history.slice(-6),
       { role: "user", content: input.userText },
     ];
+
+    if (input.signal?.aborted) {
+      pushStep(
+        "router",
+        input.routerAdapter.profile.id,
+        input.routerAdapter.profile.kind,
+        "not_executed",
+        "user_cancelled (not dispatched)"
+      );
+      throwTurnCancelled("not_executed");
+    }
 
     let routeStep = pushStep(
       "router",
@@ -575,6 +685,7 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
         primaryAdapter: input.routerAdapter,
         fallbackApiAdapter,
         fallbackEnabled: fallbackSettings.enabled,
+        signal: input.signal,
         onFallback: (rec, primaryState) => {
           fallbacks.push(rec);
           // Preserve original failed/unknown CLI attempt instead of overwriting it
@@ -587,7 +698,7 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
             "execution_started",
             `fallback from ${rec.fromProfile}`
           );
-          input.onPhase?.("routing", `Router Fallback: ${rec.fromProfile} → ${rec.toProfile}…`);
+          emitPhase("routing", `Router Fallback: ${rec.fromProfile} → ${rec.toProfile}…`);
         },
         execute: (adapter) =>
           adapter.complete({
@@ -596,6 +707,7 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
             temperature: 0,
             jsonMode: true,
             jsonSchema: ROUTE_JSON_SCHEMA as unknown as Record<string, unknown>,
+            signal: input.signal,
           }),
       });
 
@@ -612,6 +724,17 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
       routeStep.state = "executed_success";
       routeStep.detail = `${routeDecision.portions.length} portion (${structuredPath})`;
     } catch (err) {
+      if (isUserCancelledError(err) || input.signal?.aborted) {
+        const normalized = normalizeCancellationOrExecutionError(err, undefined, {
+          signal: input.signal,
+          dispatched: true,
+        });
+        const cancelState: "not_executed" | "execution_unknown" =
+          normalized.executionState === "not_executed" ? "not_executed" : "execution_unknown";
+        routeStep.state = cancelState;
+        routeStep.detail = `user_cancelled: ${normalized.message}`;
+        throwTurnCancelled(cancelState, normalized.message);
+      }
       routeStep.state = classifyExecutionError(err);
       routeStep.detail = err instanceof Error ? err.message : String(err);
       throw err;
@@ -656,6 +779,17 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
 
         // Package-owned optional leaf selection (ONLY for growing packages declaring leaves)
         if (resolvedPkg.leaves.length > 0) {
+          if (input.signal?.aborted) {
+            pushStep(
+              "package_leaf_select",
+              usedRouterAdapter.profile.id,
+              usedRouterAdapter.profile.kind,
+              "not_executed",
+              `${resolvedPkg.packageId}: user_cancelled (not dispatched)`,
+              portion.id
+            );
+            throwTurnCancelled("not_executed");
+          }
           let leafStep = pushStep(
             "package_leaf_select",
             usedRouterAdapter.profile.id,
@@ -671,6 +805,7 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
               primaryAdapter: usedRouterAdapter,
               fallbackApiAdapter,
               fallbackEnabled: fallbackSettings.enabled,
+              signal: input.signal,
               onFallback: (rec, primaryState) => {
                 fallbacks.push(rec);
                 leafStep.state = primaryState;
@@ -691,6 +826,7 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
                   temperature: 0,
                   jsonMode: true,
                   jsonSchema: PACKAGE_LEAF_JSON_SCHEMA as unknown as Record<string, unknown>,
+                  signal: input.signal,
                 }),
             });
             routerUsage = combineUsages(routerUsage, leafAttempt.value.usage);
@@ -733,6 +869,17 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
               if (leafRes.leaf.readEvidence) addReadEvidence(leafRes.leaf.readEvidence);
             }
           } catch (leafErr) {
+            if (isUserCancelledError(leafErr) || input.signal?.aborted) {
+              const normalized = normalizeCancellationOrExecutionError(leafErr, undefined, {
+                signal: input.signal,
+                dispatched: true,
+              });
+              const cancelState: "not_executed" | "execution_unknown" =
+                normalized.executionState === "not_executed" ? "not_executed" : "execution_unknown";
+              leafStep.state = cancelState;
+              leafStep.detail = `user_cancelled: ${normalized.message}`;
+              throwTurnCancelled(cancelState, normalized.message);
+            }
             const state = classifyExecutionError(leafErr);
             leafStep.state = state;
             const errMsg = leafErr instanceof Error ? leafErr.message : String(leafErr);
@@ -775,8 +922,25 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
   const needsExternalEvidence =
     hasExplicitSearch || (!directives.authoring && activeAisPortions.length > 0);
 
-  let aisPacket: EvidencePacket = makeNotNeededPacket();
   if (needsExternalEvidence) {
+    if (input.signal?.aborted) {
+      pushStep(
+        "ais",
+        aisSettings.preferredMode,
+        "ais_service",
+        "not_executed",
+        "user_cancelled (not dispatched)"
+      );
+      pushStep(
+        "main",
+        input.mainAdapter.profile.id,
+        input.mainAdapter.profile.kind,
+        "not_executed",
+        "user_cancelled (not dispatched)"
+      );
+      throwTurnCancelled("not_executed");
+    }
+
     const requestedSpans = directives.searchSpans.map((s) => s.instruction);
     const semanticScope =
       activeAisPortions
@@ -796,25 +960,48 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
     // Build ONE shared AisSearchContract BEFORE choosing any AIS executor
     let searchContract: AisSearchContract;
     let contractUsage: TokenUsage | undefined;
-    if (input.aisTransport && aisContractRes.ok) {
-      input.onPhase?.("ais_running", "AIS 2.0: đang khóa hợp đồng tìm kiếm (search_contract)…");
-      const built = await buildAisSearchContract({
-        classifierAdapter: usedRouterAdapter,
-        userText: input.userText,
-        delegatedQuestion: question,
-        requestedSpans,
-        semanticScope,
-        portionScopes: activeAisPortions.map((p) => p.scope),
-      });
-      searchContract = built.contract;
-      contractUsage = built.usage;
-    } else {
-      searchContract = createMinimalAisContract({
-        target: question,
-        requestedSpans,
-        semanticScope,
-        freshExecutionRequired: hasExplicitSearch,
-      });
+    try {
+      if (input.aisTransport && aisContractRes.ok) {
+        emitPhase("ais_running", "AIS 2.0: đang khóa hợp đồng tìm kiếm (search_contract)…");
+        const built = await buildAisSearchContract({
+          classifierAdapter: usedRouterAdapter,
+          userText: input.userText,
+          delegatedQuestion: question,
+          requestedSpans,
+          semanticScope,
+          portionScopes: activeAisPortions.map((p) => p.scope),
+          signal: input.signal,
+        });
+        searchContract = built.contract;
+        contractUsage = built.usage;
+      } else {
+        searchContract = createMinimalAisContract({
+          target: question,
+          requestedSpans,
+          semanticScope,
+          freshExecutionRequired: hasExplicitSearch,
+        });
+      }
+    } catch (contractErr) {
+      if (isUserCancelledError(contractErr) || input.signal?.aborted) {
+        const normalized = normalizeCancellationOrExecutionError(contractErr, undefined, {
+          signal: input.signal,
+          dispatched: true,
+        });
+        const cancelState: "not_executed" | "execution_unknown" =
+          normalized.executionState === "not_executed" ? "not_executed" : "execution_unknown";
+        aisStep.state = cancelState;
+        aisStep.detail = `user_cancelled (search_contract): ${normalized.message}`;
+        pushStep(
+          "main",
+          input.mainAdapter.profile.id,
+          input.mainAdapter.profile.kind,
+          "not_executed",
+          "user_cancelled (not dispatched)"
+        );
+        throwTurnCancelled(cancelState, normalized.message);
+      }
+      throw contractErr;
     }
 
     try {
@@ -829,7 +1016,8 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
         fallbackApiAdapter,
         transport: input.aisTransport ?? null,
         fallbacks,
-        onPhase: input.onPhase,
+        signal: input.signal,
+        onPhase: emitPhase,
       });
       if (contractUsage) {
         aisPacket = {
@@ -851,6 +1039,38 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
           : "not_executed";
       aisStep.detail = `${aisPacket.executor} (${aisPacket.status} · ${searchContract.mode}/${searchContract.depth})`;
     } catch (err) {
+      if (isUserCancelledError(err) || input.signal?.aborted) {
+        const normalized = normalizeCancellationOrExecutionError(err, undefined, {
+          signal: input.signal,
+          dispatched: true,
+        });
+        const cancelState: "not_executed" | "execution_unknown" =
+          normalized.executionState === "not_executed" ? "not_executed" : "execution_unknown";
+        const preservedAis: EvidencePacket =
+          err instanceof UserCancelledError && err.partialAis
+            ? {
+                ...err.partialAis,
+                usage: combineUsages(contractUsage, err.partialAis.usage),
+              }
+            : makeNotExecutedPacket({
+                reason: `AIS đã dừng theo yêu cầu (${cancelState}): ${normalized.message}`,
+                contract: searchContract,
+                requestedSpans,
+                semanticScope,
+                bypassCache: searchContract.freshExecutionRequired && !searchContract.explicitReuseAllowed,
+              });
+        aisPacket = preservedAis;
+        aisStep.state = cancelState;
+        aisStep.detail = `user_cancelled: ${preservedAis.status} (${preservedAis.actualReads?.length ?? 0} reads)`;
+        pushStep(
+          "main",
+          input.mainAdapter.profile.id,
+          input.mainAdapter.profile.kind,
+          "not_executed",
+          "user_cancelled (not dispatched)"
+        );
+        throwTurnCancelled(cancelState, normalized.message, preservedAis);
+      }
       const msg = err instanceof Error ? err.message : String(err);
       const errState = classifyExecutionError(err);
       aisStep.state = errState;
@@ -927,7 +1147,18 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
     selectedPackageSpecs.length > 0
       ? selectedPackageSpecs.map((p) => p.packageId.replace("HUB-PKG-", "")).join(" + ")
       : "Baseline (NONE)";
-  input.onPhase?.(
+  if (input.signal?.aborted) {
+    pushStep(
+      "main",
+      input.mainAdapter.profile.id,
+      input.mainAdapter.profile.kind,
+      "not_executed",
+      "user_cancelled (not dispatched)"
+    );
+    throwTurnCancelled("not_executed");
+  }
+
+  emitPhase(
     "generating",
     `Đã nạp: ${activeLabels}${aisPacket.status === "EXECUTED" ? " + AIS" : ""}. Đang tổng hợp câu trả lời…`
   );
@@ -945,6 +1176,7 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
       primaryAdapter: input.mainAdapter,
       fallbackApiAdapter,
       fallbackEnabled: fallbackSettings.enabled,
+      signal: input.signal,
       onFallback: (rec, primaryState) => {
         fallbacks.push(rec);
         // Preserve original failed/unknown CLI attempt in executionSteps
@@ -957,21 +1189,35 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
           "execution_started",
           `fallback from ${rec.fromProfile}`
         );
-        input.onPhase?.("generating", `Main Fallback: ${rec.fromProfile} → ${rec.toProfile}…`);
+        emitPhase("generating", `Main Fallback: ${rec.fromProfile} → ${rec.toProfile}…`);
       },
       execute: (adapter) =>
         adapter.stream(
           {
             instructions: finalInstructions,
             messages: finalMessages,
+            signal: input.signal,
           },
           (delta) => {
-            input.onDelta?.(delta);
+            if (!input.signal?.aborted) {
+              input.onDelta?.(delta);
+            }
           }
         ),
     });
     mainStep.state = "executed_success";
   } catch (err) {
+    if (isUserCancelledError(err) || input.signal?.aborted) {
+      const normalized = normalizeCancellationOrExecutionError(err, undefined, {
+        signal: input.signal,
+        dispatched: true,
+      });
+      const cancelState: "not_executed" | "execution_unknown" =
+        normalized.executionState === "not_executed" ? "not_executed" : "execution_unknown";
+      mainStep.state = cancelState;
+      mainStep.detail = `user_cancelled: ${normalized.message}`;
+      throwTurnCancelled(cancelState, normalized.message);
+    }
     mainStep.state = classifyExecutionError(err);
     mainStep.detail = err instanceof Error ? err.message : String(err);
     throw err;

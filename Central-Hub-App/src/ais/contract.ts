@@ -1,4 +1,10 @@
-import type { ModelAdapter, TokenUsage } from "../adapters/types";
+import {
+  isUserCancelledError,
+  normalizeCancellationOrExecutionError,
+  UserCancelledError,
+  type ModelAdapter,
+  type TokenUsage,
+} from "../adapters/types";
 import type { AisResearchDepth, AisResearchMode, AisSearchContract } from "./types";
 
 const VALID_MODES = new Set<AisResearchMode>(["VERIFY", "RESEARCH", "EXPLORE"]);
@@ -295,7 +301,11 @@ export async function buildAisSearchContract(params: {
   requestedSpans: string[];
   semanticScope: string;
   portionScopes?: string[];
+  signal?: AbortSignal;
 }): Promise<{ contract: AisSearchContract; usage?: TokenUsage }> {
+  if (params.signal?.aborted) {
+    throw new UserCancelledError("not_executed");
+  }
   const instructions = [
     "You are the Central Hub AIS 2.0 Search Contract Classifier (NO external tools, classification only).",
     "Translate the delegated Hub evidence task into ONE strict AisSearchContract JSON object.",
@@ -331,6 +341,7 @@ export async function buildAisSearchContract(params: {
       temperature: 0,
       jsonMode: true,
       jsonSchema: AIS_CONTRACT_JSON_SCHEMA as unknown as Record<string, unknown>,
+      signal: params.signal,
     });
     const obj = extractJsonObject(resp.text);
     const contract = validateAndNormalizeAisContract(
@@ -339,7 +350,13 @@ export async function buildAisSearchContract(params: {
       params.requestedSpans
     );
     return { contract, usage: resp.usage };
-  } catch {
+  } catch (err) {
+    if (isUserCancelledError(err) || params.signal?.aborted) {
+      throw normalizeCancellationOrExecutionError(err, undefined, {
+        signal: params.signal,
+        dispatched: true,
+      });
+    }
     // Fail safely to minimal honest contract with UNKNOWN fields rather than inventing semantics
     const fallback = createMinimalAisContract({
       target: params.delegatedQuestion,

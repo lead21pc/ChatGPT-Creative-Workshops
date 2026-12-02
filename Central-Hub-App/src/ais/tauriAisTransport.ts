@@ -98,16 +98,21 @@ export function createTauriAisTransport(): AisTransport {
       return hasSecret(secretRef);
     },
 
-    async braveSearch(query: string, count: number, secretRef: string): Promise<BraveSearchHit[]> {
-      const resp = await braveWebSearch(query, count, secretRef);
+    async braveSearch(
+      query: string,
+      count: number,
+      secretRef: string,
+      signal?: AbortSignal
+    ): Promise<BraveSearchHit[]> {
+      const resp = await braveWebSearch(query, count, secretRef, signal);
       if (resp.status >= 400) {
         throw new Error(`Brave Search API lỗi HTTP ${resp.status}: ${resp.body.slice(0, 200)}`);
       }
       return parseBraveJson(resp.body);
     },
 
-    async fetchPage(url: string, timeoutSecs?: number) {
-      return safeFetchWebPage(url, timeoutSecs);
+    async fetchPage(url: string, timeoutSecs?: number, signal?: AbortSignal) {
+      return safeFetchWebPage(url, timeoutSecs, signal);
     },
 
     async readCache(namespace: string, key: string, ttlSecs: number) {
@@ -119,14 +124,18 @@ export function createTauriAisTransport(): AisTransport {
     },
 
     async codexSearchTurn(params) {
-      return cliCodexTurn({
-        model: params.model,
-        instructions: params.instructions,
-        userText: params.userText,
-        outputSchema: params.outputSchema,
-        enableWebSearch: true,
-        timeoutSecs: 240,
-      });
+      return cliCodexTurn(
+        {
+          model: params.model,
+          instructions: params.instructions,
+          userText: params.userText,
+          outputSchema: params.outputSchema,
+          enableWebSearch: true,
+          timeoutSecs: 240,
+        },
+        undefined,
+        params.signal
+      );
     },
 
     async claudeSearchTurn(params) {
@@ -169,6 +178,7 @@ export function createTauriAisTransport(): AisTransport {
           timeoutSecs: 240,
         },
         (rawLine) => {
+          if (params.signal?.aborted) return;
           const line = rawLine.trim();
           if (!line) return;
           let evt: Record<string, unknown>;
@@ -211,7 +221,8 @@ export function createTauriAisTransport(): AisTransport {
               }
             }
           }
-        }
+        },
+        params.signal
       );
 
       if (errorFromResult) {
