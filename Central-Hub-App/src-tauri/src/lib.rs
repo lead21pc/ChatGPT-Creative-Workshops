@@ -18,6 +18,8 @@ pub fn run() {
             storage::save_settings,
             storage::load_sessions,
             storage::save_sessions,
+            storage::read_import_file,
+            storage::write_export_file,
             storage::set_secret,
             storage::has_secret,
             storage::delete_secret,

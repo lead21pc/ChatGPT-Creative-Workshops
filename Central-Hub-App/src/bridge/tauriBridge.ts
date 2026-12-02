@@ -1,6 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { open } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
+import {
+  normalizeAppSettings,
+  normalizeChatSessions,
+  stripUtf8Bom,
+  type PersistedLoadEnvelope,
+} from "../hub/persistence";
 import type { AppSettings, ChatSession } from "../hub/types";
 
 export interface HttpBridgeRequest {
@@ -108,10 +114,54 @@ export async function pickHubDirectory(): Promise<string | null> {
   return typeof selected === "string" ? selected : null;
 }
 
+export async function pickImportJsonFile(): Promise<string | null> {
+  const selected = await open({
+    directory: false,
+    multiple: false,
+    title: "Chọn tệp sao lưu lịch sử hội thoại (.json)",
+    filters: [{ name: "JSON Backup", extensions: ["json"] }],
+  });
+  return typeof selected === "string" ? selected : null;
+}
+
+export async function pickExportFile(
+  defaultFileName: string,
+  format: "json" | "md"
+): Promise<string | null> {
+  const selected = await save({
+    defaultPath: defaultFileName,
+    title:
+      format === "json"
+        ? "Lưu tệp sao lưu lịch sử hội thoại (.json)"
+        : "Xuất cuộc trò chuyện ra Markdown (.md)",
+    filters:
+      format === "json"
+        ? [{ name: "JSON Backup", extensions: ["json"] }]
+        : [{ name: "Markdown", extensions: ["md"] }],
+  });
+  return typeof selected === "string" ? selected : null;
+}
+
+export async function readImportFile(path: string): Promise<string> {
+  return invoke<string>("read_import_file", { path });
+}
+
+export async function writeExportFile(path: string, content: string): Promise<void> {
+  await invoke<void>("write_export_file", { path, content });
+}
+
+export async function loadSettingsEnvelope(): Promise<PersistedLoadEnvelope> {
+  return invoke<PersistedLoadEnvelope>("load_settings");
+}
+
+export async function loadSessionsEnvelope(): Promise<PersistedLoadEnvelope> {
+  return invoke<PersistedLoadEnvelope>("load_sessions");
+}
+
 export async function loadSettings(): Promise<AppSettings | null> {
-  const raw = await invoke<string | null>("load_settings");
-  if (!raw) return null;
-  return JSON.parse(raw) as AppSettings;
+  const env = await loadSettingsEnvelope();
+  if (!env.raw) return null;
+  return normalizeAppSettings(JSON.parse(stripUtf8Bom(env.raw)));
 }
 
 export async function saveSettings(settings: AppSettings): Promise<void> {
@@ -119,10 +169,10 @@ export async function saveSettings(settings: AppSettings): Promise<void> {
 }
 
 export async function loadSessions(): Promise<ChatSession[]> {
-  const raw = await invoke<string | null>("load_sessions");
-  if (!raw) return [];
-  const parsed = JSON.parse(raw);
-  return Array.isArray(parsed) ? (parsed as ChatSession[]) : [];
+  const env = await loadSessionsEnvelope();
+  if (!env.raw) return [];
+  const parsed = JSON.parse(stripUtf8Bom(env.raw)) as unknown;
+  return normalizeChatSessions(parsed).sessions;
 }
 
 export async function saveSessions(sessions: ChatSession[]): Promise<void> {

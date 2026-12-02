@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { Plus, RefreshCw, Send, Settings, Trash2 } from "lucide-react";
+import { PanelLeftOpen, RefreshCw, Send, Settings } from "lucide-react";
 import { createModelAdapter, isCliProfileKind, providerKindBadge } from "./adapters/factory";
 import { classifyExecutionError, type ModelMessage } from "./adapters/types";
 import { createTauriAisTransport } from "./ais/tauriAisTransport";
@@ -12,11 +12,15 @@ import {
   detectMonorepoHubDir,
   httpJsonRequest,
   httpStreamRequest,
-  loadSessions,
-  loadSettings,
+  loadSessionsEnvelope,
+  loadSettingsEnvelope,
+  pickExportFile,
+  pickImportJsonFile,
   readHubFile,
+  readImportFile,
   saveSessions,
   saveSettings,
+  writeExportFile,
 } from "./bridge/tauriBridge";
 import { loadHubSnapshot } from "./hub/loader";
 import {
@@ -24,55 +28,38 @@ import {
   DEFAULT_FALLBACK_SETTINGS,
   runCentralHubTurn,
 } from "./hub/orchestrator";
+import {
+  computeSessionTitleOnFirstMessage,
+  createNewSession,
+  DEFAULT_APP_SETTINGS,
+  deleteSessionFromList,
+  exportSessionsToJson,
+  exportSessionToMarkdown,
+  filterSessionsByTitle,
+  loadInitialAppState,
+  parseAndMergeImportedSessions,
+  PersistenceSaveTracker,
+  renameSessionInList,
+  sortSessionsByUpdatedAtDesc,
+} from "./hub/persistence";
 import type { AppSettings, ChatMessage, ChatSession, HubSnapshot, TurnPhase } from "./hub/types";
+import { PersistenceBanner, type IoStatusNotice } from "./ui/PersistenceBanner";
+import { SessionSidebar } from "./ui/SessionSidebar";
 import { SettingsModal } from "./ui/SettingsModal";
 import { TracePanel } from "./ui/TracePanel";
 
-const DEFAULT_SETTINGS: AppSettings = {
-  hubDir: "",
-  activeMainProfileId: "openai-default",
-  activeRouterProfileId: null,
-  profiles: [
-    {
-      id: "openai-default",
-      name: "OpenAI-compatible",
-      kind: "openai-compatible",
-      baseUrl: "https://api.openai.com/v1",
-      model: "gpt-4.1-mini",
-      apiMode: "chat_completions",
-      secretRef: "profile:openai-default",
-      supportsTemperature: false,
-      supportsJsonMode: true,
-      streaming: true,
-    },
-    {
-      id: "ollama-local",
-      name: "Ollama cục bộ",
-      kind: "openai-compatible",
-      baseUrl: "http://127.0.0.1:11434/v1",
-      model: "qwen2.5:14b",
-      apiMode: "chat_completions",
-      secretRef: "",
-      supportsTemperature: true,
-      supportsJsonMode: true,
-      streaming: true,
-    },
-  ],
-};
-
-function createNewSession(): ChatSession {
-  const now = new Date().toISOString();
-  return {
-    id: `chat_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-    title: "Cuộc trò chuyện mới",
-    createdAt: now,
-    updatedAt: now,
-    messages: [],
-  };
+function toSafeFilenameSlug(raw: string): string {
+  const cleaned = raw
+    .trim()
+    .replace(/[\\/:*?"<>|]+/g, "-")
+    .replace(/\s+/g, "-")
+    .slice(0, 48)
+    .replace(/^-+|-+$/g, "");
+  return cleaned || "cuoc-tro-chuyen";
 }
 
 export function App() {
-  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
+  const [settings, setSettings] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string>("");
   const [hubSnapshot, setHubSnapshot] = useState<HubSnapshot | null>(null);
@@ -85,12 +72,49 @@ export function App() {
   const [streamingText, setStreamingText] = useState("");
   const [showSettings, setShowSettings] = useState(false);
 
+  const [sidebarFilter, setSidebarFilter] = useState("");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [renamingSessionId, setRenamingSessionId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
+  const [renameError, setRenameError] = useState<string | null>(null);
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [retryingSave, setRetryingSave] = useState(false);
+  const [recoveryNotices, setRecoveryNotices] = useState<string[]>([]);
+  const [ioStatus, setIoStatus] = useState<IoStatusNotice | null>(null);
+
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const sessionsRef = useRef<ChatSession[]>([]);
+  const settingsRef = useRef<AppSettings>(DEFAULT_APP_SETTINGS);
+  const saveTrackerRef = useRef<PersistenceSaveTracker>(
+    new PersistenceSaveTracker([], DEFAULT_APP_SETTINGS)
+  );
+  const manuallyRenamedIdsRef = useRef<Set<string>>(new Set());
 
   const activeSession = useMemo(
     () => sessions.find((s) => s.id === activeSessionId) ?? null,
     [sessions, activeSessionId]
   );
+
+  const visibleSessions = useMemo(
+    () => filterSessionsByTitle(sessions, sidebarFilter),
+    [sessions, sidebarFilter]
+  );
+
+  const commitSessionsState = async (nextSorted: ChatSession[]) => {
+    sessionsRef.current = nextSorted;
+    setSessions(nextSorted);
+    await saveTrackerRef.current.saveSessionsTracked(nextSorted, saveSessions);
+    setSaveError(saveTrackerRef.current.state.errorMessage);
+  };
+
+  const mutateAndPersistSessions = async (
+    updater: (prev: ChatSession[]) => ChatSession[]
+  ) => {
+    const nextSorted = sortSessionsByUpdatedAtDesc(updater(sessionsRef.current));
+    await commitSessionsState(nextSorted);
+  };
 
   const refreshHub = async (hubDir: string) => {
     if (!hubDir.trim()) {
@@ -114,47 +138,26 @@ export function App() {
   useEffect(() => {
     let active = true;
     (async () => {
-      try {
-        const [loadedSettings, loadedSessions, detectedDir] = await Promise.all([
-          loadSettings(),
-          loadSessions(),
-          detectMonorepoHubDir().catch(() => null),
-        ]);
-        if (!active) return;
+      const loaded = await loadInitialAppState({
+        loadSettingsEnvelope,
+        loadSessionsEnvelope,
+        detectHubDir: () => detectMonorepoHubDir().catch(() => null),
+      });
+      if (!active) return;
 
-        const rawSettings: AppSettings = loadedSettings ?? {
-          ...DEFAULT_SETTINGS,
-          hubDir: detectedDir ?? "",
-        };
-        const supportedKinds = new Set(["openai-compatible", "cli-codex", "cli-claude"]);
-        const cleanProfiles = rawSettings.profiles.filter((p) => supportedKinds.has(p.kind));
-        const finalProfiles = cleanProfiles.length > 0 ? cleanProfiles : DEFAULT_SETTINGS.profiles;
-        const nextSettings: AppSettings = {
-          ...rawSettings,
-          hubDir: rawSettings.hubDir || detectedDir || "",
-          profiles: finalProfiles,
-          activeMainProfileId: finalProfiles.some((p) => p.id === rawSettings.activeMainProfileId)
-            ? rawSettings.activeMainProfileId
-            : finalProfiles[0].id,
-          activeRouterProfileId:
-            rawSettings.activeRouterProfileId &&
-            finalProfiles.some((p) => p.id === rawSettings.activeRouterProfileId)
-              ? rawSettings.activeRouterProfileId
-              : null,
-        };
-        setSettings(nextSettings);
+      settingsRef.current = loaded.settings;
+      sessionsRef.current = loaded.sessions;
+      saveTrackerRef.current.syncLoaded(loaded.sessions, loaded.settings);
 
-        const initialSessions = loadedSessions.length > 0 ? loadedSessions : [createNewSession()];
-        setSessions(initialSessions);
-        setActiveSessionId(initialSessions[0].id);
+      setSettings(loaded.settings);
+      setSessions(loaded.sessions);
+      setActiveSessionId(loaded.activeSessionId);
+      setRecoveryNotices(loaded.recoveryNotices);
 
-        if (nextSettings.hubDir) {
-          await refreshHub(nextSettings.hubDir);
-        } else {
-          setHubError("Chưa chọn thư mục Central Hub v2.2. Bấm 'Cài đặt' để cấu hình.");
-        }
-      } catch (err) {
-        setHubError(err instanceof Error ? err.message : String(err));
+      if (loaded.settings.hubDir) {
+        await refreshHub(loaded.settings.hubDir);
+      } else {
+        setHubError("Chưa chọn thư mục Central Hub v2.2. Bấm 'Cài đặt' để cấu hình.");
       }
     })();
     return () => {
@@ -166,14 +169,12 @@ export function App() {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [activeSession?.messages.length, streamingText, phaseText]);
 
-  const persistSessions = async (next: ChatSession[]) => {
-    setSessions(next);
-    await saveSessions(next).catch(() => {});
-  };
-
   const handleSaveSettings = async (next: AppSettings) => {
     await saveSettings(next);
+    settingsRef.current = next;
     setSettings(next);
+    saveTrackerRef.current.markSettingsSavedExternally(next);
+    setSaveError(saveTrackerRef.current.state.errorMessage);
     await refreshHub(next.hubDir);
   };
 
@@ -182,37 +183,181 @@ export function App() {
     value: string
   ) => {
     const next: AppSettings = {
-      ...settings,
+      ...settingsRef.current,
       [field]: field === "activeRouterProfileId" && value === "" ? null : value,
     };
+    settingsRef.current = next;
     setSettings(next);
-    await saveSettings(next).catch(() => {});
+    await saveTrackerRef.current.saveSettingsTracked(next, saveSettings);
+    setSaveError(saveTrackerRef.current.state.errorMessage);
+  };
+
+  const handleRetrySave = async () => {
+    setRetryingSave(true);
+    try {
+      await saveTrackerRef.current.retryPending({
+        saveSessions,
+        saveSettings,
+      });
+      setSaveError(saveTrackerRef.current.state.errorMessage);
+    } finally {
+      setRetryingSave(false);
+    }
   };
 
   const handleNewChat = () => {
-    const existingEmpty = sessions.find((s) => s.messages.length === 0);
+    setRenamingSessionId(null);
+    setRenameError(null);
+    setDeleteConfirmId(null);
+
+    const current = sessionsRef.current;
+    const existingEmpty = current.find((s) => s.messages.length === 0);
     if (existingEmpty) {
+      if (sidebarFilter && !existingEmpty.title.toLowerCase().includes(sidebarFilter.trim().toLowerCase())) {
+        setSidebarFilter("");
+      }
       setActiveSessionId(existingEmpty.id);
       return;
     }
     const fresh = createNewSession();
-    const next = [fresh, ...sessions];
+    if (sidebarFilter && !fresh.title.toLowerCase().includes(sidebarFilter.trim().toLowerCase())) {
+      setSidebarFilter("");
+    }
     setActiveSessionId(fresh.id);
-    void persistSessions(next);
+    void mutateAndPersistSessions((prev) => [fresh, ...prev]);
   };
 
-  const handleDeleteChat = (id: string) => {
-    const remaining = sessions.filter((s) => s.id !== id);
-    if (remaining.length === 0) {
-      const fresh = createNewSession();
-      setActiveSessionId(fresh.id);
-      void persistSessions([fresh]);
+  const handleSelectSession = (id: string) => {
+    setRenamingSessionId(null);
+    setRenameError(null);
+    setDeleteConfirmId(null);
+    setActiveSessionId(id);
+  };
+
+  const handleStartRename = (session: ChatSession) => {
+    setDeleteConfirmId(null);
+    setRenamingSessionId(session.id);
+    setRenameDraft(session.title);
+    setRenameError(null);
+  };
+
+  const handleConfirmRename = () => {
+    if (!renamingSessionId) return;
+    const res = renameSessionInList(sessionsRef.current, renamingSessionId, renameDraft);
+    if (!res.ok) {
+      setRenameError(res.error);
       return;
     }
-    if (activeSessionId === id) {
-      setActiveSessionId(remaining[0].id);
+    manuallyRenamedIdsRef.current.add(renamingSessionId);
+    setRenamingSessionId(null);
+    setRenameDraft("");
+    setRenameError(null);
+    void commitSessionsState(res.sessions);
+  };
+
+  const handleCancelRename = () => {
+    setRenamingSessionId(null);
+    setRenameDraft("");
+    setRenameError(null);
+  };
+
+  const handleRequestDelete = (id: string) => {
+    setRenamingSessionId(null);
+    setRenameError(null);
+    setDeleteConfirmId(id);
+  };
+
+  const handleConfirmDelete = (id: string) => {
+    setDeleteConfirmId(null);
+    manuallyRenamedIdsRef.current.delete(id);
+    const res = deleteSessionFromList(sessionsRef.current, id, activeSessionId);
+    setActiveSessionId(res.activeSessionId);
+    void commitSessionsState(res.sessions);
+  };
+
+  const handleExportActiveMarkdown = async () => {
+    if (!activeSession) return;
+    try {
+      const fileName = `${toSafeFilenameSlug(activeSession.title)}.md`;
+      const path = await pickExportFile(fileName, "md");
+      if (!path) return;
+      const md = exportSessionToMarkdown(activeSession);
+      await writeExportFile(path, md);
+      setIoStatus({
+        ok: true,
+        message: `Đã xuất cuộc trò chuyện ra Markdown: ${path}`,
+      });
+    } catch (err) {
+      setIoStatus({
+        ok: false,
+        message: `Lỗi xuất Markdown: ${err instanceof Error ? err.message : String(err)}`,
+      });
     }
-    void persistSessions(remaining);
+  };
+
+  const handleExportActiveJson = async () => {
+    if (!activeSession) return;
+    try {
+      const fileName = `${toSafeFilenameSlug(activeSession.title)}.json`;
+      const path = await pickExportFile(fileName, "json");
+      if (!path) return;
+      const jsonText = exportSessionsToJson([activeSession]);
+      await writeExportFile(path, jsonText);
+      setIoStatus({
+        ok: true,
+        message: `Đã xuất cuộc trò chuyện ra JSON: ${path}`,
+      });
+    } catch (err) {
+      setIoStatus({
+        ok: false,
+        message: `Lỗi xuất JSON: ${err instanceof Error ? err.message : String(err)}`,
+      });
+    }
+  };
+
+  const handleExportAllJson = async () => {
+    try {
+      const dateTag = new Date().toISOString().slice(0, 10);
+      const path = await pickExportFile(`central-hub-sessions-${dateTag}.json`, "json");
+      if (!path) return;
+      const jsonText = exportSessionsToJson(sessionsRef.current);
+      await writeExportFile(path, jsonText);
+      setIoStatus({
+        ok: true,
+        message: `Đã sao lưu ${sessionsRef.current.length} cuộc trò chuyện ra JSON: ${path}`,
+      });
+    } catch (err) {
+      setIoStatus({
+        ok: false,
+        message: `Lỗi sao lưu JSON: ${err instanceof Error ? err.message : String(err)}`,
+      });
+    }
+  };
+
+  const handleImportJson = async () => {
+    try {
+      const path = await pickImportJsonFile();
+      if (!path) return;
+      const rawText = await readImportFile(path);
+      const merged = parseAndMergeImportedSessions(sessionsRef.current, rawText);
+      if (
+        !activeSessionId ||
+        !merged.sessions.some((s) => s.id === activeSessionId)
+      ) {
+        setActiveSessionId(merged.sessions[0]?.id ?? "");
+      }
+      await commitSessionsState(merged.sessions);
+      const s = merged.summary;
+      setIoStatus({
+        ok: true,
+        message: `Nhập JSON hoàn tất: đã thêm ${s.imported}, bỏ qua ${s.skipped} bản trùng, đổi ID ${s.renamedCollision} bản xung đột, bỏ qua ${s.invalid} mục không hợp lệ.`,
+      });
+    } catch (err) {
+      setIoStatus({
+        ok: false,
+        message: `Không thể nhập tệp sao lưu JSON (dữ liệu hiện tại được giữ nguyên): ${err instanceof Error ? err.message : String(err)}`,
+      });
+    }
   };
 
   const handleSend = async () => {
@@ -268,6 +413,7 @@ export function App() {
       settings.profiles.find((p) => isCliProfileKind(p.kind)) ??
       null;
 
+    const targetSessionId = activeSession.id;
     const priorHistory: ModelMessage[] = activeSession.messages
       .filter((m) => !m.error)
       .map((m) => ({ role: m.role, content: m.content }));
@@ -278,11 +424,6 @@ export function App() {
       content: input,
       createdAt: new Date().toISOString(),
     };
-
-    const nextTitle =
-      activeSession.messages.length === 0
-        ? trimmed.slice(0, 42) + (trimmed.length > 42 ? "…" : "")
-        : activeSession.title;
 
     setBusy(true);
     setStreamingText("");
@@ -308,28 +449,35 @@ export function App() {
       setHubSnapshot(result.snapshot);
       setHubError(null);
 
+      const nowIso = new Date().toISOString();
       const assistantMsg: ChatMessage = {
         id: `m_${Date.now()}_a`,
         role: "assistant",
         content: result.answer,
-        createdAt: new Date().toISOString(),
+        createdAt: nowIso,
         trace: result.trace,
       };
 
-      const updatedSessions = sessions.map((s) =>
-        s.id === activeSession.id
-          ? {
-              ...s,
-              title: nextTitle,
-              updatedAt: new Date().toISOString(),
-              messages: [...s.messages, userMsg, assistantMsg],
-            }
-          : s
-      );
       setInput("");
       setStreamingText("");
       setPhaseText("");
-      await persistSessions(updatedSessions);
+
+      await mutateAndPersistSessions((prev) =>
+        prev.map((s) =>
+          s.id === targetSessionId
+            ? {
+                ...s,
+                title: computeSessionTitleOnFirstMessage({
+                  session: s,
+                  userText: userMsg.content,
+                  wasManuallyRenamed: manuallyRenamedIdsRef.current.has(s.id),
+                }),
+                updatedAt: nowIso,
+                messages: [...s.messages, userMsg, assistantMsg],
+              }
+            : s
+        )
+      );
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : String(err);
       const execState = classifyExecutionError(err);
@@ -337,19 +485,23 @@ export function App() {
         execState === "execution_unknown"
           ? "Trạng thái thực thi: UNKNOWN (yêu cầu có thể đã được gửi lên provider nhưng không quan sát được kết thúc hợp lệ)."
           : `Trạng thái thực thi: ${execState}.`;
+      const nowIso = new Date().toISOString();
       const failureNotice: ChatMessage = {
         id: `m_${Date.now()}_err`,
         role: "assistant",
         content: `Không thể hoàn tất lượt chạy (lịch sử hội thoại và nội dung nhập của bạn được giữ nguyên).\n\n${stateNote}\n\n${errMsg}`,
-        createdAt: new Date().toISOString(),
+        createdAt: nowIso,
         error: errMsg,
       };
-      const updatedSessions = sessions.map((s) =>
-        s.id === activeSession.id ? { ...s, messages: [...s.messages, failureNotice] } : s
-      );
       setStreamingText("");
       setPhaseText("");
-      await persistSessions(updatedSessions);
+      await mutateAndPersistSessions((prev) =>
+        prev.map((s) =>
+          s.id === targetSessionId
+            ? { ...s, updatedAt: nowIso, messages: [...s.messages, failureNotice] }
+            : s
+        )
+      );
     } finally {
       setBusy(false);
     }
@@ -362,44 +514,51 @@ export function App() {
     : "dot-err";
 
   return (
-    <div className="layout">
-      <aside className="sidebar">
-        <div className="brand">
-          <h1>Central Hub</h1>
-          <span className="badge-ver">v2.2</span>
-        </div>
-
-        <button type="button" className="btn btn-primary" onClick={handleNewChat} disabled={busy}>
-          <Plus size={15} /> Cuộc trò chuyện mới
-        </button>
-
-        <div className="session-list">
-          {sessions.map((s) => (
-            <div
-              key={s.id}
-              className={`session-item ${s.id === activeSessionId ? "active" : ""}`}
-              onClick={() => !busy && setActiveSessionId(s.id)}
-            >
-              <span className="session-title">{s.title}</span>
-              <button
-                type="button"
-                className="icon-btn"
-                title="Xóa cuộc trò chuyện"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (!busy) handleDeleteChat(s.id);
-                }}
-              >
-                <Trash2 size={13} />
-              </button>
-            </div>
-          ))}
-        </div>
-      </aside>
+    <div className={`layout ${sidebarCollapsed ? "layout-collapsed" : ""}`}>
+      {!sidebarCollapsed && (
+        <SessionSidebar
+          sessions={visibleSessions}
+          activeSessionId={activeSessionId}
+          busy={busy}
+          filter={sidebarFilter}
+          renamingSessionId={renamingSessionId}
+          renameDraft={renameDraft}
+          renameError={renameError}
+          deleteConfirmId={deleteConfirmId}
+          onCollapse={() => setSidebarCollapsed(true)}
+          onNewChat={handleNewChat}
+          onFilterChange={setSidebarFilter}
+          onSelectSession={handleSelectSession}
+          onStartRename={handleStartRename}
+          onRenameDraftChange={(val) => {
+            setRenameDraft(val);
+            if (renameError) setRenameError(null);
+          }}
+          onConfirmRename={handleConfirmRename}
+          onCancelRename={handleCancelRename}
+          onRequestDelete={handleRequestDelete}
+          onConfirmDelete={handleConfirmDelete}
+          onCancelDelete={() => setDeleteConfirmId(null)}
+          onExportActiveMarkdown={() => void handleExportActiveMarkdown()}
+          onExportActiveJson={() => void handleExportActiveJson()}
+          onExportAllJson={() => void handleExportAllJson()}
+          onImportJson={() => void handleImportJson()}
+        />
+      )}
 
       <main className="main">
         <header className="topbar">
           <div className="topbar-group">
+            {sidebarCollapsed && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setSidebarCollapsed(false)}
+                title="Mở thanh bên"
+              >
+                <PanelLeftOpen size={14} /> Phiên chat
+              </button>
+            )}
             <div className="hub-pill" title={hubError ?? settings.hubDir}>
               <span className={`dot ${hubDotClass}`} />
               {hubSnapshot
@@ -459,6 +618,16 @@ export function App() {
             </button>
           </div>
         </header>
+
+        <PersistenceBanner
+          saveError={saveError}
+          retryingSave={retryingSave}
+          recoveryNotices={recoveryNotices}
+          ioStatus={ioStatus}
+          onRetrySave={() => void handleRetrySave()}
+          onDismissRecovery={() => setRecoveryNotices([])}
+          onDismissIoStatus={() => setIoStatus(null)}
+        />
 
         <section className="messages">
           {hubError && (

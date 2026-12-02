@@ -33,6 +33,10 @@ import {
   setSecret,
 } from "../bridge/tauriBridge";
 import { DEFAULT_AIS_SETTINGS, DEFAULT_FALLBACK_SETTINGS } from "../hub/orchestrator";
+import {
+  commitSettingsSaveWithDeferredSecrets,
+  stageProfileRemovalInDraft,
+} from "../hub/persistence";
 import type { AppSettings, HubSnapshot, ProviderProfile } from "../hub/types";
 
 interface Props {
@@ -133,6 +137,8 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
   const [testResult, setTestResult] = useState<{ ok: boolean; detail: string } | null>(null);
   const [testing, setTesting] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [pendingDeletedSecretRefs, setPendingDeletedSecretRefs] = useState<string[]>([]);
+  const [saveModalError, setSaveModalError] = useState<string | null>(null);
 
   const selectedProfile = draft.profiles.find((p) => p.id === selectedProfileId) ?? null;
   const selectedIsCli = selectedProfile ? isCliProfileKind(selectedProfile.kind) : false;
@@ -231,21 +237,16 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
     setTestResult(null);
   };
 
-  const removeProfile = async (profile: ProviderProfile) => {
-    if (draft.profiles.length <= 1) return;
-    if (profile.secretRef) {
-      await deleteSecret(profile.secretRef).catch(() => {});
-    }
-    const remaining = draft.profiles.filter((p) => p.id !== profile.id);
-    setDraft((prev) => ({
-      ...prev,
-      profiles: remaining,
-      activeMainProfileId:
-        prev.activeMainProfileId === profile.id ? remaining[0].id : prev.activeMainProfileId,
-      activeRouterProfileId:
-        prev.activeRouterProfileId === profile.id ? null : prev.activeRouterProfileId,
-    }));
-    setSelectedProfileId(remaining[0].id);
+  const removeProfile = (profile: ProviderProfile) => {
+    const staged = stageProfileRemovalInDraft({
+      draft,
+      pendingDeletedSecretRefs,
+      targetProfile: profile,
+    });
+    setDraft(staged.draft);
+    setSelectedProfileId(staged.selectedProfileId);
+    setPendingDeletedSecretRefs(staged.pendingDeletedSecretRefs);
+    setTestResult(null);
   };
 
   const handleSaveKey = async () => {
@@ -355,9 +356,17 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
 
   const handleSaveAll = async () => {
     setSaving(true);
+    setSaveModalError(null);
     try {
-      await onSave(draft);
+      await commitSettingsSaveWithDeferredSecrets({
+        draft,
+        pendingDeletedSecretRefs,
+        onSave,
+        deleteSecretFn: deleteSecret,
+      });
       onClose();
+    } catch (err) {
+      setSaveModalError(err instanceof Error ? err.message : String(err));
     } finally {
       setSaving(false);
     }
@@ -841,6 +850,15 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
             </div>
           </div>
         </div>
+
+        {saveModalError && (
+          <div
+            className="note-box"
+            style={{ margin: "0 18px 10px", color: "#fecaca", borderColor: "rgba(239,68,68,0.5)" }}
+          >
+            Không thể lưu cài đặt: {saveModalError}
+          </div>
+        )}
 
         <div className="modal-footer">
           <button type="button" className="btn" onClick={onClose}>

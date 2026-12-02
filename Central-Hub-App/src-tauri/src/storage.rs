@@ -2,41 +2,284 @@ use keyring::Entry;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use std::fs;
+use std::fs::{self, File};
+use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::thread;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager};
 use zeroize::Zeroizing;
 
 const KEYRING_SERVICE: &str = "com.centralhub.app";
+const MAX_IMPORT_BYTES: u64 = 64 * 1024 * 1024; // 64 MB safety cap
+static TMP_SEQ: AtomicU64 = AtomicU64::new(1);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExpectedJsonKind {
+    Object,
+    Array,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PersistedLoadResult {
+    pub status: String,
+    pub raw: Option<String>,
+    pub quarantined_path: Option<String>,
+    pub detail: Option<String>,
+}
+
+pub fn strip_utf8_bom(text: &str) -> &str {
+    text.strip_prefix('\u{feff}').unwrap_or(text)
+}
+
+pub fn is_valid_json_kind(text: &str, expected: ExpectedJsonKind) -> bool {
+    let cleaned = strip_utf8_bom(text);
+    let Ok(val) = serde_json::from_str::<Value>(cleaned) else {
+        return false;
+    };
+    matches!(
+        (val, expected),
+        (Value::Object(_), ExpectedJsonKind::Object) | (Value::Array(_), ExpectedJsonKind::Array)
+    )
+}
+
+fn resolve_app_data_dir_override() -> Option<PathBuf> {
+    let raw = std::env::var_os("CENTRAL_HUB_APPDATA_DIR")?;
+    let trimmed = raw.to_string_lossy().trim().to_string();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(PathBuf::from(trimmed))
+    }
+}
 
 fn app_data_path(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| format!("Không xác định được thư mục dữ liệu ứng dụng: {e}"))?;
+    let dir = match resolve_app_data_dir_override() {
+        Some(custom) => custom,
+        None => app
+            .path()
+            .app_data_dir()
+            .map_err(|e| format!("Không xác định được thư mục dữ liệu ứng dụng: {e}"))?,
+    };
     fs::create_dir_all(&dir)
         .map_err(|e| format!("Không thể tạo thư mục dữ liệu ứng dụng: {e}"))?;
     Ok(dir)
 }
 
-fn atomic_write(path: &Path, content: &str) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)
-            .map_err(|e| format!("Không thể tạo thư mục lưu trữ: {e}"))?;
+fn unique_temp_path(dest: &Path) -> PathBuf {
+    let parent = dest.parent().unwrap_or_else(|| Path::new("."));
+    let name = dest
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("data.json");
+    let pid = std::process::id();
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    parent.join(format!(".{name}.{pid}.{nanos}.{seq}.tmp"))
+}
+
+fn is_transient_io_error(err: &std::io::Error) -> bool {
+    if err.kind() == ErrorKind::PermissionDenied {
+        return true;
     }
-    let tmp = path.with_extension("json.tmp");
-    fs::write(&tmp, content.as_bytes())
-        .map_err(|e| format!("Lỗi ghi tệp tạm: {e}"))?;
-    fs::rename(&tmp, path).map_err(|e| {
-        let _ = fs::remove_file(&tmp);
-        format!("Lỗi lưu tệp nguyên tử: {e}")
-    })?;
-    Ok(())
+    matches!(err.raw_os_error(), Some(5 | 32 | 33))
+}
+
+fn read_to_string_with_retry(path: &Path) -> Result<String, std::io::Error> {
+    let delays_ms = [40u64, 80u64];
+    let mut last_err: Option<std::io::Error> = None;
+    for attempt in 0..=delays_ms.len() {
+        match fs::read_to_string(path) {
+            Ok(s) => return Ok(s),
+            Err(e) => {
+                let retryable = attempt < delays_ms.len() && is_transient_io_error(&e);
+                last_err = Some(e);
+                if retryable {
+                    thread::sleep(Duration::from_millis(delays_ms[attempt]));
+                    continue;
+                }
+                break;
+            }
+        }
+    }
+    Err(last_err.unwrap_or_else(|| std::io::Error::other("read failed")))
+}
+
+fn write_temp_and_replace(dest: &Path, content: &str) -> Result<(), String> {
+    if let Some(parent) = dest.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("Không thể tạo thư mục lưu trữ: {e}"))?;
+        }
+    }
+    let tmp = unique_temp_path(dest);
+    {
+        let mut file =
+            File::create(&tmp).map_err(|e| format!("Lỗi tạo tệp tạm '{}': {e}", tmp.display()))?;
+        file.write_all(content.as_bytes())
+            .map_err(|e| {
+                let _ = fs::remove_file(&tmp);
+                format!("Lỗi ghi tệp tạm: {e}")
+            })?;
+        file.flush().map_err(|e| {
+            let _ = fs::remove_file(&tmp);
+            format!("Lỗi flush tệp tạm: {e}")
+        })?;
+        file.sync_all().map_err(|e| {
+            let _ = fs::remove_file(&tmp);
+            format!("Lỗi đồng bộ tệp tạm xuống đĩa: {e}")
+        })?;
+    }
+
+    let delays_ms = [40u64, 80u64];
+    let mut last_err: Option<std::io::Error> = None;
+    for attempt in 0..=delays_ms.len() {
+        match fs::rename(&tmp, dest) {
+            Ok(()) => return Ok(()),
+            Err(e) => {
+                let retryable = attempt < delays_ms.len() && is_transient_io_error(&e);
+                last_err = Some(e);
+                if retryable {
+                    thread::sleep(Duration::from_millis(delays_ms[attempt]));
+                    continue;
+                }
+                break;
+            }
+        }
+    }
+
+    let _ = fs::remove_file(&tmp);
+    Err(format!(
+        "Lỗi lưu tệp nguyên tử '{}': {}",
+        dest.display(),
+        last_err
+            .map(|e| e.to_string())
+            .unwrap_or_else(|| "không rõ nguyên nhân".to_string())
+    ))
+}
+
+fn backup_path_for(dest: &Path) -> PathBuf {
+    let mut os = dest.as_os_str().to_os_string();
+    os.push(".bak");
+    PathBuf::from(os)
+}
+
+pub fn atomic_write_with_backup(
+    path: &Path,
+    content: &str,
+    backup_kind: Option<ExpectedJsonKind>,
+) -> Result<(), String> {
+    if let Some(kind) = backup_kind {
+        if path.is_file() {
+            if let Ok(existing) = read_to_string_with_retry(path) {
+                if is_valid_json_kind(&existing, kind) {
+                    let clean_existing = strip_utf8_bom(&existing);
+                    let bak = backup_path_for(path);
+                    let _ = write_temp_and_replace(&bak, clean_existing);
+                }
+            }
+        }
+    }
+    write_temp_and_replace(path, content)
+}
+
+fn atomic_write(path: &Path, content: &str) -> Result<(), String> {
+    atomic_write_with_backup(path, content, None)
+}
+
+fn quarantine_corrupt_file(primary_path: &Path) -> Result<PathBuf, String> {
+    let parent = primary_path.parent().unwrap_or_else(|| Path::new("."));
+    let stem = primary_path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("data");
+    let ts = now_epoch_secs();
+    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let mut candidate = parent.join(format!("{stem}.corrupt.{ts}.json"));
+    if candidate.exists() {
+        candidate = parent.join(format!("{stem}.corrupt.{ts}.{seq}.json"));
+    }
+
+    match fs::rename(primary_path, &candidate) {
+        Ok(()) => Ok(candidate),
+        Err(_) => {
+            fs::copy(primary_path, &candidate).map_err(|e| {
+                format!(
+                    "Không thể cách ly tệp hỏng '{}' sang '{}': {e}",
+                    primary_path.display(),
+                    candidate.display()
+                )
+            })?;
+            let _ = fs::remove_file(primary_path);
+            Ok(candidate)
+        }
+    }
+}
+
+pub fn load_json_with_recovery_inner(
+    dir: &Path,
+    file_name: &str,
+    expected: ExpectedJsonKind,
+) -> Result<PersistedLoadResult, String> {
+    let primary_path = dir.join(file_name);
+    if !primary_path.is_file() {
+        return Ok(PersistedLoadResult {
+            status: "missing".to_string(),
+            raw: None,
+            quarantined_path: None,
+            detail: None,
+        });
+    }
+
+    if let Ok(raw) = fs::read_to_string(&primary_path) {
+        if is_valid_json_kind(&raw, expected) {
+            return Ok(PersistedLoadResult {
+                status: "ok".to_string(),
+                raw: Some(strip_utf8_bom(&raw).to_string()),
+                quarantined_path: None,
+                detail: None,
+            });
+        }
+    }
+
+    let quarantined = quarantine_corrupt_file(&primary_path)?;
+    let quarantined_str = quarantined.to_string_lossy().to_string();
+
+    let bak_path = backup_path_for(&primary_path);
+    if bak_path.is_file() {
+        if let Ok(bak_raw) = fs::read_to_string(&bak_path) {
+            if is_valid_json_kind(&bak_raw, expected) {
+                let clean_bak = strip_utf8_bom(&bak_raw).to_string();
+                let _ = write_temp_and_replace(&primary_path, &clean_bak);
+                return Ok(PersistedLoadResult {
+                    status: "recovered_from_backup".to_string(),
+                    raw: Some(clean_bak),
+                    quarantined_path: Some(quarantined_str.clone()),
+                    detail: Some(format!(
+                        "Tệp '{file_name}' bị hỏng đã được cách ly tại '{quarantined_str}' và khôi phục từ '{file_name}.bak'."
+                    )),
+                });
+            }
+        }
+    }
+
+    Ok(PersistedLoadResult {
+        status: "quarantined_corrupt".to_string(),
+        raw: None,
+        quarantined_path: Some(quarantined_str.clone()),
+        detail: Some(format!(
+            "Tệp '{file_name}' bị hỏng đã được cách ly tại '{quarantined_str}' (không có bản sao lưu hợp lệ)."
+        )),
+    })
 }
 
 pub fn validate_no_plaintext_keys(json_text: &str) -> Result<(), String> {
-    let val: Value = serde_json::from_str(json_text)
+    let val: Value = serde_json::from_str(strip_utf8_bom(json_text))
         .map_err(|e| format!("JSON cấu hình không hợp lệ: {e}"))?;
     fn walk(v: &Value) -> Result<(), String> {
         match v {
@@ -153,7 +396,7 @@ pub fn verify_profile_endpoint_binding_from_json(
     target_url: &reqwest::Url,
 ) -> Result<(), String> {
     let clean_ref = validate_secret_ref(secret_ref)?;
-    let parsed: StoredSettingsBinding = serde_json::from_str(settings_json)
+    let parsed: StoredSettingsBinding = serde_json::from_str(strip_utf8_bom(settings_json))
         .map_err(|_| "Không đọc được ràng buộc profile từ settings.json.".to_string())?;
 
     let matched = parsed.profiles.iter().find(|p| {
@@ -208,40 +451,93 @@ pub fn get_app_data_dir(app: AppHandle) -> Result<String, String> {
 }
 
 #[tauri::command]
-pub fn load_settings(app: AppHandle) -> Result<Option<String>, String> {
-    let path = app_data_path(&app)?.join("settings.json");
-    if !path.is_file() {
-        return Ok(None);
-    }
-    let content =
-        fs::read_to_string(&path).map_err(|e| format!("Lỗi đọc settings.json: {e}"))?;
-    Ok(Some(content))
+pub fn load_settings(app: AppHandle) -> Result<PersistedLoadResult, String> {
+    let dir = app_data_path(&app)?;
+    load_json_with_recovery_inner(&dir, "settings.json", ExpectedJsonKind::Object)
 }
 
 #[tauri::command]
 pub fn save_settings(app: AppHandle, settings_json: String) -> Result<(), String> {
-    validate_no_plaintext_keys(&settings_json)?;
+    let clean = strip_utf8_bom(&settings_json);
+    validate_no_plaintext_keys(clean)?;
+    if !is_valid_json_kind(clean, ExpectedJsonKind::Object) {
+        return Err("Cấu hình settings.json phải là đối tượng JSON hợp lệ.".to_string());
+    }
     let path = app_data_path(&app)?.join("settings.json");
-    atomic_write(&path, &settings_json)
+    atomic_write_with_backup(&path, clean, Some(ExpectedJsonKind::Object))
 }
 
 #[tauri::command]
-pub fn load_sessions(app: AppHandle) -> Result<Option<String>, String> {
-    let path = app_data_path(&app)?.join("sessions.json");
-    if !path.is_file() {
-        return Ok(None);
-    }
-    let content =
-        fs::read_to_string(&path).map_err(|e| format!("Lỗi đọc sessions.json: {e}"))?;
-    Ok(Some(content))
+pub fn load_sessions(app: AppHandle) -> Result<PersistedLoadResult, String> {
+    let dir = app_data_path(&app)?;
+    load_json_with_recovery_inner(&dir, "sessions.json", ExpectedJsonKind::Array)
 }
 
 #[tauri::command]
 pub fn save_sessions(app: AppHandle, sessions_json: String) -> Result<(), String> {
-    let _: Value = serde_json::from_str(&sessions_json)
-        .map_err(|e| format!("JSON lịch sử không hợp lệ: {e}"))?;
+    let clean = strip_utf8_bom(&sessions_json);
+    if !is_valid_json_kind(clean, ExpectedJsonKind::Array) {
+        return Err("JSON lịch sử hội thoại phải là mảng JSON hợp lệ.".to_string());
+    }
     let path = app_data_path(&app)?.join("sessions.json");
-    atomic_write(&path, &sessions_json)
+    atomic_write_with_backup(&path, clean, Some(ExpectedJsonKind::Array))
+}
+
+fn validate_dialog_extension(path: &Path, allowed_exts: &[&str]) -> Result<String, String> {
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_default();
+    if allowed_exts.iter().any(|allowed| *allowed == ext) {
+        Ok(ext)
+    } else {
+        Err(format!(
+            "Định dạng tệp không được phép (chỉ hỗ trợ: {}).",
+            allowed_exts
+                .iter()
+                .map(|e| format!(".{e}"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ))
+    }
+}
+
+pub fn read_import_file_inner(path: &Path) -> Result<String, String> {
+    if path.as_os_str().is_empty() {
+        return Err("Đường dẫn tệp nhập rỗng.".to_string());
+    }
+    validate_dialog_extension(path, &["json"])?;
+    if !path.is_file() {
+        return Err("Tệp sao lưu JSON không tồn tại hoặc không phải tệp hợp lệ.".to_string());
+    }
+    let meta = fs::metadata(path).map_err(|e| format!("Không đọc được thông tin tệp nhập: {e}"))?;
+    if meta.len() > MAX_IMPORT_BYTES {
+        return Err("Tệp sao lưu vượt quá giới hạn dung lượng an toàn (64 MB).".to_string());
+    }
+    let raw = fs::read_to_string(path).map_err(|e| format!("Lỗi đọc tệp sao lưu JSON: {e}"))?;
+    Ok(strip_utf8_bom(&raw).to_string())
+}
+
+pub fn write_export_file_inner(path: &Path, content: &str) -> Result<(), String> {
+    if path.as_os_str().is_empty() {
+        return Err("Đường dẫn tệp xuất rỗng.".to_string());
+    }
+    let ext = validate_dialog_extension(path, &["json", "md"])?;
+    if ext == "json" {
+        validate_no_plaintext_keys(content)?;
+    }
+    atomic_write(path, content)
+}
+
+#[tauri::command]
+pub fn read_import_file(path: String) -> Result<String, String> {
+    read_import_file_inner(Path::new(path.trim()))
+}
+
+#[tauri::command]
+pub fn write_export_file(path: String, content: String) -> Result<(), String> {
+    write_export_file_inner(Path::new(path.trim()), &content)
 }
 
 #[tauri::command]
@@ -486,6 +782,251 @@ mod tests {
         let corrupt = read_ais_cache_inner(&dir, "search", "q1", 3600).unwrap();
         assert_eq!(corrupt.status, "corrupt");
         assert!(corrupt.data.is_none());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn handles_utf8_bom_across_load_binding_and_import() {
+        let dir = std::env::temp_dir().join(format!(
+            "central_hub_m41_bom_{}_{}",
+            std::process::id(),
+            TMP_SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir_all(&dir).unwrap();
+
+        let bom_settings = "\u{feff}{\"profiles\":[{\"id\":\"p1\",\"kind\":\"openai-compatible\",\"baseUrl\":\"https://api.openai.com/v1\",\"secretRef\":\"profile:p1\"}]}";
+        fs::write(dir.join("settings.json"), bom_settings.as_bytes()).unwrap();
+
+        let loaded =
+            load_json_with_recovery_inner(&dir, "settings.json", ExpectedJsonKind::Object).unwrap();
+        assert_eq!(loaded.status, "ok");
+        assert!(!loaded.raw.as_deref().unwrap().starts_with('\u{feff}'));
+
+        let ok_url = reqwest::Url::parse("https://api.openai.com/v1/models").unwrap();
+        assert!(verify_profile_endpoint_binding_from_json(
+            bom_settings,
+            Some("p1"),
+            "profile:p1",
+            &ok_url
+        )
+        .is_ok());
+
+        let bom_sessions = "\u{feff}[{\"id\":\"s1\",\"title\":\"Chat\",\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-01T00:00:00Z\",\"messages\":[]}]";
+        let import_path = dir.join("backup.json");
+        fs::write(&import_path, bom_sessions.as_bytes()).unwrap();
+        let imported = read_import_file_inner(&import_path).unwrap();
+        assert!(imported.starts_with('['));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn atomic_write_preserves_valid_backup_and_never_overwrites_backup_with_corrupt_primary() {
+        let dir = std::env::temp_dir().join(format!(
+            "central_hub_m41_atomic_{}_{}",
+            std::process::id(),
+            TMP_SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("sessions.json");
+        let bak = dir.join("sessions.json.bak");
+
+        let t1 = unique_temp_path(&target);
+        let t2 = unique_temp_path(&target);
+        assert_ne!(t1, t2);
+
+        atomic_write_with_backup(&target, r#"[{"id":"v1"}]"#, Some(ExpectedJsonKind::Array))
+            .unwrap();
+        assert!(!bak.exists());
+
+        atomic_write_with_backup(&target, r#"[{"id":"v2"}]"#, Some(ExpectedJsonKind::Array))
+            .unwrap();
+        assert_eq!(fs::read_to_string(&bak).unwrap(), r#"[{"id":"v1"}]"#);
+        assert_eq!(fs::read_to_string(&target).unwrap(), r#"[{"id":"v2"}]"#);
+
+        // Corrupt primary manually, then write v3 -> .bak MUST remain v1 (not overwritten by corrupt bytes)
+        fs::write(&target, "{corrupt-not-json").unwrap();
+        atomic_write_with_backup(&target, r#"[{"id":"v3"}]"#, Some(ExpectedJsonKind::Array))
+            .unwrap();
+        assert_eq!(fs::read_to_string(&bak).unwrap(), r#"[{"id":"v1"}]"#);
+        assert_eq!(fs::read_to_string(&target).unwrap(), r#"[{"id":"v3"}]"#);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn recovery_quarantines_corrupt_primary_and_restores_from_valid_backup_or_safe_default() {
+        let dir = std::env::temp_dir().join(format!(
+            "central_hub_m41_rec_{}_{}",
+            std::process::id(),
+            TMP_SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir_all(&dir).unwrap();
+
+        // Case 1: corrupt primary + valid .bak -> recovered_from_backup + corrupt file quarantined
+        fs::write(dir.join("sessions.json"), "<<<corrupt>>>").unwrap();
+        fs::write(dir.join("sessions.json.bak"), r#"[{"id":"restored"}]"#).unwrap();
+
+        let rec =
+            load_json_with_recovery_inner(&dir, "sessions.json", ExpectedJsonKind::Array).unwrap();
+        assert_eq!(rec.status, "recovered_from_backup");
+        assert_eq!(rec.raw.as_deref(), Some(r#"[{"id":"restored"}]"#));
+        let q_path = PathBuf::from(rec.quarantined_path.unwrap());
+        assert!(q_path.is_file());
+        assert_eq!(fs::read_to_string(&q_path).unwrap(), "<<<corrupt>>>");
+        assert_eq!(
+            fs::read_to_string(dir.join("sessions.json")).unwrap(),
+            r#"[{"id":"restored"}]"#
+        );
+
+        // Case 2: corrupt primary + no .bak -> quarantined_corrupt + raw None
+        fs::write(dir.join("settings.json"), "not-an-object").unwrap();
+        let rec2 =
+            load_json_with_recovery_inner(&dir, "settings.json", ExpectedJsonKind::Object).unwrap();
+        assert_eq!(rec2.status, "quarantined_corrupt");
+        assert!(rec2.raw.is_none());
+        let q_path2 = PathBuf::from(rec2.quarantined_path.unwrap());
+        assert!(q_path2.is_file());
+        assert!(!dir.join("settings.json").exists());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn export_and_import_enforce_extension_and_no_plaintext_secret_boundaries() {
+        let dir = std::env::temp_dir().join(format!(
+            "central_hub_m41_io_{}_{}",
+            std::process::id(),
+            TMP_SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir_all(&dir).unwrap();
+
+        assert!(write_export_file_inner(&dir.join("bad.exe"), "{}").is_err());
+        assert!(read_import_file_inner(&dir.join("bad.txt")).is_err());
+        assert!(write_export_file_inner(
+            &dir.join("leak.json"),
+            r#"{"apiKey":"should-not-export"}"#
+        )
+        .is_err());
+
+        let ok_json = dir.join("export.json");
+        write_export_file_inner(&ok_json, r#"{"schemaVersion":1,"sessions":[]}"#).unwrap();
+        assert!(!dir.join("export.json.bak").exists());
+        assert_eq!(
+            read_import_file_inner(&ok_json).unwrap(),
+            r#"{"schemaVersion":1,"sessions":[]}"#
+        );
+
+        let ok_md = dir.join("chat.md");
+        write_export_file_inner(&ok_md, "# Exported Chat\n").unwrap();
+        assert_eq!(fs::read_to_string(&ok_md).unwrap(), "# Exported Chat\n");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn surfaces_final_write_error_and_cleans_up_temp_files() {
+        let dir = std::env::temp_dir().join(format!(
+            "central_hub_m41_werr_{}_{}",
+            std::process::id(),
+            TMP_SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir_all(&dir).unwrap();
+
+        // Create a directory where the target file should be so fs::rename deterministically fails
+        let colliding_dir_target = dir.join("sessions.json");
+        fs::create_dir_all(&colliding_dir_target).unwrap();
+
+        let err = atomic_write_with_backup(
+            &colliding_dir_target,
+            r#"[{"id":"fail"}]"#,
+            Some(ExpectedJsonKind::Array),
+        )
+        .unwrap_err();
+        assert!(err.contains("Lỗi lưu tệp nguyên tử"));
+
+        // Verify zero leaked .tmp files remain in parent directory
+        let leaked_tmps: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| {
+                e.file_name()
+                    .to_string_lossy()
+                    .ends_with(".tmp")
+            })
+            .collect();
+        assert!(leaked_tmps.is_empty());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn windows_transient_and_sustained_file_lock_integration() {
+        use std::os::windows::fs::OpenOptionsExt;
+        use std::sync::Arc;
+
+        let dir = std::env::temp_dir().join(format!(
+            "central_hub_m41_winlock_{}_{}",
+            std::process::id(),
+            TMP_SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("sessions.json");
+
+        atomic_write_with_backup(&target, r#"[{"id":"init"}]"#, Some(ExpectedJsonKind::Array))
+            .unwrap();
+
+        // 1. Transient exclusive lock (released after 45ms) -> bounded retry succeeds
+        let lock_path = target.clone();
+        let ready = Arc::new(std::sync::Barrier::new(2));
+        let ready_clone = Arc::clone(&ready);
+        let locker = thread::spawn(move || {
+            let _locked = fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .share_mode(0)
+                .open(&lock_path)
+                .unwrap();
+            ready_clone.wait();
+            thread::sleep(Duration::from_millis(45));
+        });
+        ready.wait();
+        atomic_write_with_backup(&target, r#"[{"id":"after_transient"}]"#, Some(ExpectedJsonKind::Array))
+            .unwrap();
+        locker.join().unwrap();
+        assert_eq!(fs::read_to_string(&target).unwrap(), r#"[{"id":"after_transient"}]"#);
+        assert_eq!(
+            fs::read_to_string(dir.join("sessions.json.bak")).unwrap(),
+            r#"[{"id":"init"}]"#
+        );
+
+        // 2. Sustained exclusive lock -> surfaces error cleanly without corrupting primary or leaking .tmp
+        let sustained_handle = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .share_mode(0)
+            .open(&target)
+            .unwrap();
+
+        let lock_err = atomic_write_with_backup(
+            &target,
+            r#"[{"id":"blocked_write"}]"#,
+            Some(ExpectedJsonKind::Array),
+        )
+        .unwrap_err();
+        assert!(lock_err.contains("Lỗi lưu tệp nguyên tử"));
+
+        drop(sustained_handle);
+        assert_eq!(fs::read_to_string(&target).unwrap(), r#"[{"id":"after_transient"}]"#);
+
+        let leaked_tmps: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
+            .collect();
+        assert!(leaked_tmps.is_empty());
 
         let _ = fs::remove_dir_all(&dir);
     }
