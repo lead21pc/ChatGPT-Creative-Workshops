@@ -224,6 +224,44 @@ describe("M4.1 Persistence Safety, Recovery & Session Management", () => {
       expect(
         res.recoveryNotices.some((n) => n.includes("Đã khôi phục sessions từ bản sao lưu"))
       ).toBe(true);
+      expect(res.unpersistedRestore.sessions).toBe(false);
+    });
+
+    it("preserves valid .bak data in RAM and marks unpersisted retry when restore write fails", async () => {
+      const restored = makeSampleSession({ id: "ram_only_bak", title: "Khôi phục RAM từ bak" });
+      const res = await loadInitialAppState({
+        loadSettingsEnvelope: async () => ({ status: "missing", raw: null }),
+        loadSessionsEnvelope: async () => ({
+          status: "recovered_in_memory_restore_failed",
+          raw: JSON.stringify([restored]),
+          quarantinedPath: "/appdata/sessions.corrupt.3.json",
+          detail: "Ghi khôi phục sessions.json xuống đĩa thất bại: Access denied",
+        }),
+        detectHubDir: async () => null,
+      });
+
+      expect(res.sessions).toHaveLength(1);
+      expect(res.sessions[0].id).toBe("ram_only_bak");
+      expect(res.unpersistedRestore.sessions).toBe(true);
+      expect(res.unpersistedRestore.errorMessage).toContain("Access denied");
+      expect(res.recoveryNotices.some((n) => n.includes("Access denied"))).toBe(true);
+
+      const tracker = new PersistenceSaveTracker([], DEFAULT_APP_SETTINGS);
+      tracker.syncLoaded(res.sessions, res.settings, res.unpersistedRestore);
+      expect(tracker.state.hasUnpersistedChanges).toBe(true);
+      expect(tracker.state.errorMessage).toContain("Access denied");
+
+      let retriedSessions: ChatSession[] = [];
+      const retryOk = await tracker.retryPending({
+        saveSessions: async (data) => {
+          retriedSessions = data;
+        },
+        saveSettings: async () => {},
+      });
+      expect(retryOk).toBe(true);
+      expect(retriedSessions[0].id).toBe("ram_only_bak");
+      expect(tracker.state.hasUnpersistedChanges).toBe(false);
+      expect(tracker.state.errorMessage).toBeNull();
     });
 
     it("normalizes malformed settings objects safely without crashing", () => {

@@ -14,7 +14,12 @@ export const DEFAULT_SESSION_TITLE = "Cuộc trò chuyện mới";
 export const SESSIONS_BACKUP_SCHEMA_VERSION = 1;
 
 export interface PersistedLoadEnvelope {
-  status: "missing" | "ok" | "recovered_from_backup" | "quarantined_corrupt";
+  status:
+    | "missing"
+    | "ok"
+    | "recovered_from_backup"
+    | "recovered_in_memory_restore_failed"
+    | "quarantined_corrupt";
   raw?: string | null;
   quarantinedPath?: string | null;
   detail?: string | null;
@@ -373,6 +378,11 @@ export interface InitialAppLoadResult {
   sessions: ChatSession[];
   activeSessionId: string;
   recoveryNotices: string[];
+  unpersistedRestore: {
+    settings: boolean;
+    sessions: boolean;
+    errorMessage: string | null;
+  };
 }
 
 export async function loadInitialAppState(deps: {
@@ -389,13 +399,22 @@ export async function loadInitialAppState(deps: {
   const detectedDir =
     detectedSettled.status === "fulfilled" ? detectedSettled.value : null;
   const recoveryNotices: string[] = [];
+  const unpersistedRestore = {
+    settings: false,
+    sessions: false,
+    errorMessage: null as string | null,
+  };
 
   let settings: AppSettings;
   if (settingsSettled.status === "fulfilled") {
     const env = settingsSettled.value;
     if (env.status === "missing") {
       settings = normalizeAppSettings({}, detectedDir);
-    } else if (env.status === "ok" || env.status === "recovered_from_backup") {
+    } else if (
+      env.status === "ok" ||
+      env.status === "recovered_from_backup" ||
+      env.status === "recovered_in_memory_restore_failed"
+    ) {
       try {
         const parsed = JSON.parse(stripUtf8Bom(env.raw ?? "{}")) as unknown;
         settings = normalizeAppSettings(parsed, detectedDir);
@@ -403,6 +422,13 @@ export async function loadInitialAppState(deps: {
           recoveryNotices.push(
             "Đã khôi phục cài đặt từ bản sao lưu settings.json.bak (tệp lỗi đã được cách ly)."
           );
+        } else if (env.status === "recovered_in_memory_restore_failed") {
+          const detail =
+            env.detail ||
+            "Đã nạp cài đặt từ settings.json.bak vào bộ nhớ nhưng chưa thể ghi lại settings.json xuống đĩa.";
+          recoveryNotices.push(detail);
+          unpersistedRestore.settings = true;
+          unpersistedRestore.errorMessage = detail;
         }
       } catch {
         settings = normalizeAppSettings({}, detectedDir);
@@ -432,7 +458,11 @@ export async function loadInitialAppState(deps: {
     const env = sessionsSettled.value;
     if (env.status === "missing") {
       sessions = [createNewSession()];
-    } else if (env.status === "ok" || env.status === "recovered_from_backup") {
+    } else if (
+      env.status === "ok" ||
+      env.status === "recovered_from_backup" ||
+      env.status === "recovered_in_memory_restore_failed"
+    ) {
       try {
         const parsed = JSON.parse(stripUtf8Bom(env.raw ?? "[]")) as unknown;
         if (!Array.isArray(parsed)) {
@@ -443,6 +473,15 @@ export async function loadInitialAppState(deps: {
           recoveryNotices.push(
             "Đã khôi phục sessions từ bản sao lưu sessions.json.bak (tệp lỗi đã được cách ly)."
           );
+        } else if (env.status === "recovered_in_memory_restore_failed") {
+          const detail =
+            env.detail ||
+            "Đã nạp lịch sử hội thoại từ sessions.json.bak vào bộ nhớ nhưng chưa thể ghi lại sessions.json xuống đĩa.";
+          recoveryNotices.push(detail);
+          unpersistedRestore.sessions = true;
+          unpersistedRestore.errorMessage = unpersistedRestore.errorMessage
+            ? `${unpersistedRestore.errorMessage} | ${detail}`
+            : detail;
         }
         if (norm.droppedCount > 0) {
           recoveryNotices.push(
@@ -478,6 +517,7 @@ export async function loadInitialAppState(deps: {
     sessions,
     activeSessionId: sessions[0].id,
     recoveryNotices,
+    unpersistedRestore,
   };
 }
 
@@ -833,12 +873,19 @@ export class PersistenceSaveTracker {
     };
   }
 
-  syncLoaded(sessions: ChatSession[], settings: AppSettings): void {
+  syncLoaded(
+    sessions: ChatSession[],
+    settings: AppSettings,
+    initialDirty?: { sessions?: boolean; settings?: boolean; errorMessage?: string | null }
+  ): void {
     this.sessionsInMemory = sessions;
     this.settingsInMemory = settings;
-    this.sessionsDirty = false;
-    this.settingsDirty = false;
-    this.errorMessage = null;
+    this.sessionsDirty = Boolean(initialDirty?.sessions);
+    this.settingsDirty = Boolean(initialDirty?.settings);
+    this.errorMessage =
+      this.sessionsDirty || this.settingsDirty
+        ? (initialDirty?.errorMessage ?? "Dữ liệu khôi phục từ bản sao lưu chưa được ghi xuống đĩa.")
+        : null;
   }
 
   async saveSessionsTracked(

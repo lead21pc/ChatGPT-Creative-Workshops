@@ -147,12 +147,17 @@ export function App() {
 
       settingsRef.current = loaded.settings;
       sessionsRef.current = loaded.sessions;
-      saveTrackerRef.current.syncLoaded(loaded.sessions, loaded.settings);
+      saveTrackerRef.current.syncLoaded(
+        loaded.sessions,
+        loaded.settings,
+        loaded.unpersistedRestore
+      );
 
       setSettings(loaded.settings);
       setSessions(loaded.sessions);
       setActiveSessionId(loaded.activeSessionId);
       setRecoveryNotices(loaded.recoveryNotices);
+      setSaveError(saveTrackerRef.current.state.errorMessage);
 
       if (loaded.settings.hubDir) {
         await refreshHub(loaded.settings.hubDir);

@@ -221,11 +221,15 @@ fn quarantine_corrupt_file(primary_path: &Path) -> Result<PathBuf, String> {
     }
 }
 
-pub fn load_json_with_recovery_inner(
+pub fn load_json_with_recovery_with_writer<F>(
     dir: &Path,
     file_name: &str,
     expected: ExpectedJsonKind,
-) -> Result<PersistedLoadResult, String> {
+    restore_writer: F,
+) -> Result<PersistedLoadResult, String>
+where
+    F: Fn(&Path, &str) -> Result<(), String>,
+{
     let primary_path = dir.join(file_name);
     if !primary_path.is_file() {
         return Ok(PersistedLoadResult {
@@ -236,14 +240,26 @@ pub fn load_json_with_recovery_inner(
         });
     }
 
-    if let Ok(raw) = fs::read_to_string(&primary_path) {
-        if is_valid_json_kind(&raw, expected) {
-            return Ok(PersistedLoadResult {
-                status: "ok".to_string(),
-                raw: Some(strip_utf8_bom(&raw).to_string()),
-                quarantined_path: None,
-                detail: None,
-            });
+    match read_to_string_with_retry(&primary_path) {
+        Ok(raw) => {
+            if is_valid_json_kind(&raw, expected) {
+                return Ok(PersistedLoadResult {
+                    status: "ok".to_string(),
+                    raw: Some(strip_utf8_bom(&raw).to_string()),
+                    quarantined_path: None,
+                    detail: None,
+                });
+            }
+            // Read succeeded and content failed JSON/shape check -> genuinely corrupt.
+        }
+        Err(io_err) => {
+            // An I/O error (e.g. sharing violation / PermissionDenied) does NOT prove corruption.
+            // Never quarantine on read I/O failure; keep primary untouched and surface the I/O error.
+            if io_err.kind() != ErrorKind::InvalidData {
+                return Err(format!(
+                    "Lỗi I/O khi đọc '{file_name}' (giữ nguyên tệp, không cách ly như tệp hỏng): {io_err}"
+                ));
+            }
         }
     }
 
@@ -252,18 +268,31 @@ pub fn load_json_with_recovery_inner(
 
     let bak_path = backup_path_for(&primary_path);
     if bak_path.is_file() {
-        if let Ok(bak_raw) = fs::read_to_string(&bak_path) {
+        if let Ok(bak_raw) = read_to_string_with_retry(&bak_path) {
             if is_valid_json_kind(&bak_raw, expected) {
                 let clean_bak = strip_utf8_bom(&bak_raw).to_string();
-                let _ = write_temp_and_replace(&primary_path, &clean_bak);
-                return Ok(PersistedLoadResult {
-                    status: "recovered_from_backup".to_string(),
-                    raw: Some(clean_bak),
-                    quarantined_path: Some(quarantined_str.clone()),
-                    detail: Some(format!(
-                        "Tệp '{file_name}' bị hỏng đã được cách ly tại '{quarantined_str}' và khôi phục từ '{file_name}.bak'."
-                    )),
-                });
+                match restore_writer(&primary_path, &clean_bak) {
+                    Ok(()) => {
+                        return Ok(PersistedLoadResult {
+                            status: "recovered_from_backup".to_string(),
+                            raw: Some(clean_bak),
+                            quarantined_path: Some(quarantined_str.clone()),
+                            detail: Some(format!(
+                                "Tệp '{file_name}' bị hỏng đã được cách ly tại '{quarantined_str}' và khôi phục bền vững từ '{file_name}.bak'."
+                            )),
+                        });
+                    }
+                    Err(write_err) => {
+                        return Ok(PersistedLoadResult {
+                            status: "recovered_in_memory_restore_failed".to_string(),
+                            raw: Some(clean_bak),
+                            quarantined_path: Some(quarantined_str.clone()),
+                            detail: Some(format!(
+                                "Đã nạp dữ liệu hợp lệ từ '{file_name}.bak' vào bộ nhớ (tệp lỗi cách ly tại '{quarantined_str}'), nhưng ghi khôi phục '{file_name}' xuống đĩa thất bại: {write_err}"
+                            )),
+                        });
+                    }
+                }
             }
         }
     }
@@ -276,6 +305,14 @@ pub fn load_json_with_recovery_inner(
             "Tệp '{file_name}' bị hỏng đã được cách ly tại '{quarantined_str}' (không có bản sao lưu hợp lệ)."
         )),
     })
+}
+
+pub fn load_json_with_recovery_inner(
+    dir: &Path,
+    file_name: &str,
+    expected: ExpectedJsonKind,
+) -> Result<PersistedLoadResult, String> {
+    load_json_with_recovery_with_writer(dir, file_name, expected, write_temp_and_replace)
 }
 
 pub fn validate_no_plaintext_keys(json_text: &str) -> Result<(), String> {
@@ -1101,6 +1138,134 @@ mod tests {
             }
         )
         .is_err());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn windows_transient_read_lock_loads_without_quarantine() {
+        use std::os::windows::fs::OpenOptionsExt;
+        use std::sync::Arc;
+
+        let dir = std::env::temp_dir().join(format!(
+            "central_hub_m41_trread_{}_{}",
+            std::process::id(),
+            TMP_SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        let primary = dir.join("sessions.json");
+        let payload = r#"[{"id":"valid_transient"}]"#;
+        fs::write(&primary, payload).unwrap();
+
+        let lock_path = primary.clone();
+        let ready = Arc::new(std::sync::Barrier::new(2));
+        let ready_clone = Arc::clone(&ready);
+        let locker = thread::spawn(move || {
+            let _locked = fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .share_mode(0)
+                .open(&lock_path)
+                .unwrap();
+            ready_clone.wait();
+            thread::sleep(Duration::from_millis(45));
+        });
+        ready.wait();
+
+        let loaded =
+            load_json_with_recovery_inner(&dir, "sessions.json", ExpectedJsonKind::Array).unwrap();
+        locker.join().unwrap();
+
+        assert_eq!(loaded.status, "ok");
+        assert_eq!(loaded.raw.as_deref(), Some(payload));
+        assert!(loaded.quarantined_path.is_none());
+        assert_eq!(fs::read_to_string(&primary).unwrap(), payload);
+
+        let corrupt_files: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_name().to_string_lossy().contains(".corrupt."))
+            .collect();
+        assert!(corrupt_files.is_empty());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn windows_sustained_read_lock_returns_io_error_without_quarantine() {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        let dir = std::env::temp_dir().join(format!(
+            "central_hub_m41_susread_{}_{}",
+            std::process::id(),
+            TMP_SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        let primary = dir.join("sessions.json");
+        let payload = r#"[{"id":"valid_sustained"}]"#;
+        fs::write(&primary, payload).unwrap();
+
+        let sustained_handle = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .share_mode(0)
+            .open(&primary)
+            .unwrap();
+
+        let err = load_json_with_recovery_inner(&dir, "sessions.json", ExpectedJsonKind::Array)
+            .unwrap_err();
+        assert!(err.contains("Lỗi I/O khi đọc 'sessions.json'"));
+
+        drop(sustained_handle);
+
+        // Primary MUST remain untouched and zero *.corrupt.* files may exist
+        assert_eq!(fs::read_to_string(&primary).unwrap(), payload);
+        let corrupt_files: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_name().to_string_lossy().contains(".corrupt."))
+            .collect();
+        assert!(corrupt_files.is_empty());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn backup_restore_write_failure_does_not_claim_durable_recovery() {
+        let dir = std::env::temp_dir().join(format!(
+            "central_hub_m41_bakfail_{}_{}",
+            std::process::id(),
+            TMP_SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir_all(&dir).unwrap();
+
+        let bak_payload = r#"[{"id":"from_valid_bak"}]"#;
+        fs::write(dir.join("sessions.json"), "<<<corrupt-primary>>>").unwrap();
+        fs::write(dir.join("sessions.json.bak"), bak_payload).unwrap();
+
+        let res = load_json_with_recovery_with_writer(
+            &dir,
+            "sessions.json",
+            ExpectedJsonKind::Array,
+            |_dest, _content| Err("Simulated destination read-only failure".to_string()),
+        )
+        .unwrap();
+
+        assert_ne!(res.status, "recovered_from_backup");
+        assert_eq!(res.status, "recovered_in_memory_restore_failed");
+        assert_eq!(res.raw.as_deref(), Some(bak_payload));
+        assert!(res
+            .detail
+            .as_deref()
+            .unwrap_or("")
+            .contains("Simulated destination read-only failure"));
+
+        let q_path = PathBuf::from(res.quarantined_path.unwrap());
+        assert!(q_path.is_file());
+        assert_eq!(fs::read_to_string(&q_path).unwrap(), "<<<corrupt-primary>>>");
+        assert!(!dir.join("sessions.json").exists());
 
         let _ = fs::remove_dir_all(&dir);
     }
