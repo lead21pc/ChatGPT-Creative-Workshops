@@ -307,7 +307,7 @@ textarea {
 .topbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 10px 14px;
   padding: 10px 16px;
   border-bottom: 1px solid var(--border);
@@ -329,7 +329,6 @@ textarea {
   gap: 10px;
   min-width: 0;
   flex-wrap: wrap;
-  margin-left: auto;
 }
 
 .topbar-field {
