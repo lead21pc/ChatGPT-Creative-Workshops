@@ -85,6 +85,15 @@ export function clearSessionDraft(
   return setSessionDraft(drafts, sessionId, "");
 }
 
+export function findReusableEmptySession(
+  sessions: readonly ChatSession[],
+  drafts: Readonly<Record<string, string>>
+): ChatSession | undefined {
+  return sessions.find(
+    (s) => s.messages.length === 0 && getSessionDraft(drafts, s.id).trim().length === 0
+  );
+}
+
 export function validateExternalUrl(
   raw: string
 ): { ok: true; url: string } | { ok: false; error: string } {

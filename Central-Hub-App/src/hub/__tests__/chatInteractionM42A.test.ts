@@ -8,6 +8,7 @@ import {
   dismissErrorMessageFromSession,
   extractCodeBlockText,
   extractCodeLanguage,
+  findReusableEmptySession,
   getSessionDraft,
   isViewportNearBottom,
   resolveRetryPromptForError,
@@ -153,6 +154,14 @@ describe("M4.2A Chat, Message, Composer & Markdown UX", () => {
       drafts = clearSessionDraft(drafts, "sA");
       expect(getSessionDraft(drafts, "sA")).toBe("");
       expect(getSessionDraft(drafts, "sB")).toBe("Draft cho phiên B");
+
+      // Empty session holding an unsent draft MUST NOT be reused as empty when creating New Chat
+      const emptyWithDraft = makeSession("sB", []);
+      expect(findReusableEmptySession([emptyWithDraft], drafts)).toBeUndefined();
+
+      // Truly empty session (no messages AND no non-whitespace draft) IS still reusable
+      const trulyEmpty = makeSession("sEmpty", []);
+      expect(findReusableEmptySession([emptyWithDraft, trulyEmpty], drafts)?.id).toBe("sEmpty");
     });
 
     it("does not disrupt focus during modal, rename, delete confirm, filter input, or text selection", () => {

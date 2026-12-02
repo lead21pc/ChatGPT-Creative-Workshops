@@ -41,6 +41,7 @@ import {
   computeAutoGrowHeight,
   copyTextToClipboard,
   dismissErrorMessageFromSession,
+  findReusableEmptySession,
   getSessionDraft,
   isViewportNearBottom,
   resolveRetryPromptForError,
@@ -346,7 +347,7 @@ export function App() {
     setDeleteConfirmId(null);
 
     const current = sessionsRef.current;
-    const existingEmpty = current.find((s) => s.messages.length === 0);
+    const existingEmpty = findReusableEmptySession(current, draftsRef.current);
     if (existingEmpty) {
       if (
         sidebarFilter &&
