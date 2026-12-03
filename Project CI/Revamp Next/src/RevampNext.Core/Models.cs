@@ -72,8 +72,8 @@ public sealed class AppConfig
     public string ConfiguredModelId { get; set; } = "gpt-6.1-sol";
     public string CredentialTargetName { get; set; } = "RevampNext:openai";
     public int MaxContextChars { get; set; } = 120_000;
-    public int MaxOutputTokens { get; set; } = 8_192;
-    public int TimeoutSeconds { get; set; } = 120;
+    public int MaxOutputTokens { get; set; } = 16_384;
+    public int TimeoutSeconds { get; set; } = 300;
 }
 
 public sealed record SemanticResourceRecord(
