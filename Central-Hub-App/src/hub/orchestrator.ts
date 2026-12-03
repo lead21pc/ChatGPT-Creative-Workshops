@@ -59,6 +59,8 @@ import type {
   TurnTrace,
 } from "./types";
 
+import { TurnUsageCoverage } from "./usageCoverage";
+
 export const DEFAULT_AIS_SETTINGS: AisSettings = {
   preferredMode: "cli_native",
   preferredCliProfileId: null,
@@ -72,6 +74,7 @@ export const DEFAULT_FALLBACK_SETTINGS: FallbackSettings = {
 };
 
 export interface RunTurnInput {
+  turnId?: string;
   readFile: FileReader;
   cachedSnapshot?: HubSnapshot | null;
   history: ModelMessage[];
@@ -442,6 +445,12 @@ async function executeAisCoreService(params: {
 }
 
 export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnResult> {
+  const turnId = input.turnId ?? crypto.randomUUID();
+  const coverage = new TurnUsageCoverage();
+  let aisStartedAt: number | undefined;
+  let aisElapsedMs: number | undefined;
+  const aisDuration = () => aisStartedAt === undefined ? undefined
+    : aisElapsedMs ?? Math.max(0, performance.now() - aisStartedAt);
   const startedMs = Date.now();
   const startedAt = new Date(startedMs).toISOString();
 
@@ -553,6 +562,8 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
     const mainCapabilities =
       usedMainAdapter.capabilities ?? getExecutorCapabilities(usedMainAdapter.profile);
     return {
+      turnId, usageCompleteness: coverage.value,
+      ...(aisDuration() !== undefined ? { aisElapsedMs: aisDuration() } : {}),
       startedAt,
       elapsedMs: Date.now() - startedMs,
       routerProfileName: usedRouterAdapter.profile.name,
@@ -570,9 +581,11 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
       mainCapabilities,
       ais: effectiveAis,
       routeReason: routeDecision.reason,
-      routerUsage,
-      aisUsage: effectiveAis.usage,
-      totalUsage: combineUsages(routerUsage, effectiveAis.usage),
+      routerUsage: coverage.knownUsage("router") ?? routerUsage,
+      aisUsage: effectiveAis.usage ?? coverage.knownUsage("ais"),
+      ...(coverage.knownUsage("main") ? { mainUsage: coverage.knownUsage("main") } : {}),
+      totalUsage: combineUsages(coverage.knownUsage("router") ?? routerUsage,
+        effectiveAis.usage ?? coverage.knownUsage("ais"), coverage.knownUsage("main")),
       fallbacks,
       warnings: cancelled && !warnings.includes("user_cancelled") ? [...warnings, "user_cancelled"] : [...warnings],
       blockers,
@@ -716,7 +729,7 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
           emitPhase("routing", `Router Fallback: ${rec.fromProfile} → ${rec.toProfile}…`);
         },
         execute: (adapter) =>
-          adapter.complete({
+          coverage.adapter(adapter, "router", turnId).complete({
             instructions: routerPrompt,
             messages: routerMessages,
             temperature: 0,
@@ -841,7 +854,7 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
                 );
               },
               execute: (adapter) =>
-                adapter.complete({
+                coverage.adapter(adapter, "router", turnId).complete({
                   instructions: leafPrompt,
                   messages: [{ role: "user", content: input.userText }],
                   temperature: 0,
@@ -972,6 +985,7 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
       requestedSpans.length > 0 ? requestedSpans.join(" ; ") : semanticScope || input.userText;
 
     const aisContractRes = await resolveAisContract(snapshot, input.readFile);
+    aisStartedAt = performance.now();
     const aisStep = pushStep("ais", aisSettings.preferredMode, "ais_service", "execution_started");
     if (aisContractRes.ok) {
       addLoadedFile(aisContractRes.evidence.relPath);
@@ -985,7 +999,7 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
       if (input.aisTransport && aisContractRes.ok) {
         emitPhase("ais_running", "AIS 2.0: đang khóa hợp đồng tìm kiếm (search_contract)…");
         const built = await buildAisSearchContract({
-          classifierAdapter: usedRouterAdapter,
+          classifierAdapter: coverage.adapter(usedRouterAdapter, "ais", turnId),
           userText: input.userText,
           delegatedQuestion: question,
           requestedSpans,
@@ -1033,9 +1047,13 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
         aisSettings,
         fallbackSettings,
         aisCliProfile: input.aisCliProfile ?? null,
-        localModelAdapter: usedRouterAdapter,
-        fallbackApiAdapter,
-        transport: input.aisTransport ?? null,
+        localModelAdapter: coverage.adapter(usedRouterAdapter, "ais", turnId),
+        fallbackApiAdapter: fallbackApiAdapter ? coverage.adapter(fallbackApiAdapter, "ais", turnId) : null,
+        transport: input.aisTransport ? {
+          ...input.aisTransport,
+          codexSearchTurn: (params) => coverage.observe("ais", () => input.aisTransport!.codexSearchTurn({ ...params, turnId }), true),
+          claudeSearchTurn: (params) => coverage.observe("ais", () => input.aisTransport!.claudeSearchTurn({ ...params, turnId })),
+        } : null,
         fallbacks,
         signal: input.signal,
         onPhase: emitPhase,
@@ -1171,6 +1189,8 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
     }
   }
 
+  if (aisStartedAt !== undefined) aisElapsedMs = aisDuration();
+
   // Enforce /AT source boundary physically in messages array
   const finalMessages: ModelMessage[] =
     directives.authoring?.form === "/AT"
@@ -1237,7 +1257,7 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
       },
       execute: (adapter) => {
         usedMainAdapter = adapter;
-        return adapter.stream(
+        return coverage.adapter(adapter, "main", turnId).stream(
           {
             instructions: finalInstructions,
             messages: finalMessages,
@@ -1279,6 +1299,8 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
     getExecutorCapabilities(mainAttempt.usedAdapter.profile);
 
   const trace: TurnTrace = {
+    turnId, usageCompleteness: coverage.value,
+    ...(aisDuration() !== undefined ? { aisElapsedMs: aisDuration() } : {}),
     startedAt,
     elapsedMs: Date.now() - startedMs,
     routerProfileName: directives.authoring

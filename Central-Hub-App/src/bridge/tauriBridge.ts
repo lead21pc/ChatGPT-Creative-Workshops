@@ -13,8 +13,8 @@ import {
 } from "../hub/persistence";
 import type { AppSettings, ChatSession } from "../hub/types";
 
-function makeRequestId(prefix: string): string {
-  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+function makeRequestId(prefix: string, turnId?: string): string {
+  return `${turnId ? `${turnId}:` : ""}${prefix}:${crypto.randomUUID()}`;
 }
 
 export async function cancelRequest(requestId: string): Promise<boolean> {
@@ -112,6 +112,7 @@ export async function runWithNativeCancel<T>(
 }
 
 export interface HttpBridgeRequest {
+  turnId?: string;
   profileId?: string;
   url: string;
   method: string;
@@ -144,6 +145,7 @@ export interface CliCheckResult {
 }
 
 export interface CliProcessRequest {
+  turnId?: string;
   tool: "claude";
   args: string[];
   stdinText: string;
@@ -157,6 +159,7 @@ export interface CliProcessResult {
 }
 
 export interface CodexTurnRequest {
+  turnId?: string;
   model?: string;
   instructions: string;
   userText: string;
@@ -299,7 +302,7 @@ export async function httpJsonRequest(
   payload: HttpBridgeRequest,
   signal?: AbortSignal
 ): Promise<HttpBridgeResponse> {
-  const requestId = makeRequestId("http");
+  const requestId = makeRequestId("http", payload.turnId);
   return runWithNativeCancel(requestId, signal, () =>
     invoke<HttpBridgeResponse>("http_json_request", { requestId, payload })
   );
@@ -310,7 +313,7 @@ export async function httpStreamRequest(
   onLine: (line: string) => void,
   signal?: AbortSignal
 ): Promise<HttpBridgeResponse> {
-  const streamId = makeRequestId("stream");
+  const streamId = makeRequestId("stream", payload.turnId);
   if (signal?.aborted) {
     throw new UserCancelledError("not_executed");
   }
@@ -340,7 +343,7 @@ export async function cliRunProcess(
   onLine: (line: string) => void,
   signal?: AbortSignal
 ): Promise<CliProcessResult> {
-  const streamId = makeRequestId("cli");
+  const streamId = makeRequestId("cli", req.turnId);
   if (signal?.aborted) {
     throw new UserCancelledError("not_executed");
   }
@@ -366,7 +369,7 @@ export async function cliCodexTurn(
   onDelta?: (delta: string) => void,
   signal?: AbortSignal
 ): Promise<CodexTurnResult> {
-  const streamId = makeRequestId("codex");
+  const streamId = makeRequestId("codex", req.turnId);
   if (signal?.aborted) {
     throw new UserCancelledError("not_executed");
   }
@@ -392,9 +395,10 @@ export async function cliCodexTurn(
 export async function safeFetchWebPage(
   url: string,
   timeoutSecs?: number,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  turnId?: string
 ): Promise<SafeFetchResult> {
-  const requestId = makeRequestId("fetch");
+  const requestId = makeRequestId("fetch", turnId);
   return runWithNativeCancel(requestId, signal, () =>
     invoke<SafeFetchResult>("safe_fetch_web_page", { requestId, url, timeoutSecs })
   );
@@ -404,9 +408,10 @@ export async function braveWebSearch(
   query: string,
   count?: number,
   secretRef?: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  turnId?: string
 ): Promise<HttpBridgeResponse> {
-  const requestId = makeRequestId("brave");
+  const requestId = makeRequestId("brave", turnId);
   return runWithNativeCancel(requestId, signal, () =>
     invoke<HttpBridgeResponse>("brave_web_search", { requestId, query, count, secretRef })
   );

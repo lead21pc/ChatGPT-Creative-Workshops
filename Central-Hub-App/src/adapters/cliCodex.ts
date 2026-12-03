@@ -43,6 +43,7 @@ export class CodexCliAdapter implements ModelAdapter {
     try {
       const res = await this.transport.codexTurn(
         {
+          turnId: req.turnId,
           model: this.profile.model.trim() || undefined,
           instructions: req.instructions,
           userText: formatMessagesForCli(req.messages),
@@ -56,6 +57,7 @@ export class CodexCliAdapter implements ModelAdapter {
         text: res.text,
         model: this.profile.model.trim() || "codex-default",
         usage: this.mapUsage(res.usage),
+        usageCompleteness: res.usage ? "partial" : "unknown",
       };
     } catch (err) {
       throw normalizeCancellationOrExecutionError(err, undefined, {
@@ -73,6 +75,7 @@ export class CodexCliAdapter implements ModelAdapter {
     try {
       const res = await this.transport.codexTurn(
         {
+          turnId: req.turnId,
           model: this.profile.model.trim() || undefined,
           instructions: req.instructions,
           userText: formatMessagesForCli(req.messages),
@@ -95,6 +98,7 @@ export class CodexCliAdapter implements ModelAdapter {
         text: res.text,
         model: this.profile.model.trim() || "codex-default",
         usage: this.mapUsage(res.usage),
+        usageCompleteness: res.usage ? "partial" : "unknown",
       };
     } catch (err) {
       throw normalizeCancellationOrExecutionError(err, undefined, {

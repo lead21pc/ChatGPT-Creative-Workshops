@@ -9,6 +9,7 @@ import {
   type ModelRequest,
   type ModelResponse,
   type TokenUsage,
+  type UsageCompleteness,
 } from "./types";
 
 function parseClaudeUsage(raw: unknown): TokenUsage | undefined {
@@ -77,6 +78,7 @@ export class ClaudeCliAdapter implements ModelAdapter {
     let structuredText = "";
     let assistantText = "";
     let usage: TokenUsage | undefined;
+    let usageCompleteness: UsageCompleteness = "unknown";
     let errorFromResult = "";
     let sawResultEvent = false;
 
@@ -84,6 +86,7 @@ export class ClaudeCliAdapter implements ModelAdapter {
     try {
       proc = await this.transport.runProcess(
         {
+          turnId: req.turnId,
           tool: "claude",
           args: this.buildArgs(req, Boolean(onDelta)),
           stdinText: formatMessagesForCli(req.messages),
@@ -146,7 +149,12 @@ export class ClaudeCliAdapter implements ModelAdapter {
               structuredText = JSON.stringify(evt.structured_output);
             }
             const u = parseClaudeUsage(evt.usage);
-            if (u) usage = u;
+            if (u) {
+              usage = u;
+              const raw = evt.usage as Record<string, unknown>;
+              usageCompleteness = typeof raw.input_tokens === "number" && typeof raw.output_tokens === "number"
+                ? "complete" : "partial";
+            }
           }
         },
         req.signal
@@ -187,6 +195,7 @@ export class ClaudeCliAdapter implements ModelAdapter {
       text: finalText,
       model: this.profile.model.trim() || "claude-default",
       usage,
+      usageCompleteness,
     };
   }
 

@@ -10,6 +10,7 @@ import {
   type ModelRequest,
   type ModelResponse,
   type TokenUsage,
+  type UsageCompleteness,
 } from "./types";
 
 export interface HttpTransport {
@@ -66,6 +67,16 @@ function parseTokenUsage(raw: unknown): TokenUsage | undefined {
     totalTokens: total ?? (input ?? 0) + (output ?? 0),
     ...(cached !== undefined && cached > 0 ? { cachedTokens: cached } : {}),
   };
+}
+
+function usageCompleteness(raw: unknown): UsageCompleteness {
+  if (!parseTokenUsage(raw)) return "unknown";
+  const u = raw as Record<string, unknown>;
+  const input = u.prompt_tokens ?? u.input_tokens;
+  const output = u.completion_tokens ?? u.output_tokens;
+  return typeof input === "number" && Number.isFinite(input) && input >= 0
+    && typeof output === "number" && Number.isFinite(output) && output >= 0
+    ? "complete" : "partial";
 }
 
 function extractResponsesText(data: Record<string, unknown>): string {
@@ -187,6 +198,7 @@ export class OpenAICompatibleAdapter implements ModelAdapter {
     try {
       resp = await this.transport.json(
         {
+          turnId: req.turnId,
           profileId: this.profile.id,
           url: this.endpointUrl(),
           method: "POST",
@@ -242,6 +254,7 @@ export class OpenAICompatibleAdapter implements ModelAdapter {
       text,
       model: this.profile.model,
       usage: parseTokenUsage(parsed.usage),
+      usageCompleteness: usageCompleteness(parsed.usage),
     };
   }
 
@@ -267,6 +280,7 @@ export class OpenAICompatibleAdapter implements ModelAdapter {
       }
       let accumulated = "";
       let capturedUsage: TokenUsage | undefined;
+      let capturedCompleteness: UsageCompleteness = "unknown";
       let sawTerminalEvent = false;
       let streamErrorMessage: string | null = null;
 
@@ -274,6 +288,7 @@ export class OpenAICompatibleAdapter implements ModelAdapter {
       try {
         resp = await this.transport.stream(
           {
+            turnId: req.turnId,
             profileId: this.profile.id,
             url: this.endpointUrl(),
             method: "POST",
@@ -311,7 +326,10 @@ export class OpenAICompatibleAdapter implements ModelAdapter {
                   sawTerminalEvent = true;
                   if (evt.response && typeof evt.response === "object") {
                     const u = parseTokenUsage((evt.response as Record<string, unknown>).usage);
-                    if (u) capturedUsage = u;
+                    if (u) {
+                      capturedUsage = u;
+                      capturedCompleteness = usageCompleteness((evt.response as Record<string, unknown>).usage);
+                    }
                   }
                 } else if (
                   evt.type === "response.failed" ||
@@ -322,7 +340,10 @@ export class OpenAICompatibleAdapter implements ModelAdapter {
                 }
               } else {
                 const u = parseTokenUsage(evt.usage);
-                if (u) capturedUsage = u;
+                if (u) {
+                  capturedUsage = u;
+                  capturedCompleteness = usageCompleteness(evt.usage);
+                }
                 const choices = evt.choices;
                 if (Array.isArray(choices) && choices.length > 0) {
                   const first = choices[0] as Record<string, unknown>;
@@ -356,15 +377,17 @@ export class OpenAICompatibleAdapter implements ModelAdapter {
         });
       }
 
-      return { resp, accumulated, capturedUsage, sawTerminalEvent, streamErrorMessage };
+      return { resp, accumulated, capturedUsage, capturedCompleteness, sawTerminalEvent, streamErrorMessage };
     };
 
     let attempt = await runStream(true);
+    let retried = false;
     if (
       attempt.resp.status === 400 &&
       this.profile.apiMode === "chat_completions" &&
       /stream_options/i.test(attempt.resp.body)
     ) {
+      retried = true;
       attempt = await runStream(false);
     }
 
@@ -402,6 +425,7 @@ export class OpenAICompatibleAdapter implements ModelAdapter {
       text: attempt.accumulated,
       model: this.profile.model,
       usage: attempt.capturedUsage,
+      usageCompleteness: retried && attempt.capturedUsage ? "partial" : attempt.capturedCompleteness,
     };
   }
 

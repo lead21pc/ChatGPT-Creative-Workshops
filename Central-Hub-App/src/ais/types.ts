@@ -1,4 +1,4 @@
-import type { TokenUsage } from "../adapters/types";
+import type { TokenUsage, UsageCompleteness } from "../adapters/types";
 import type { AisCacheReadResult, CodexTurnResult, SafeFetchResult } from "../bridge/tauriBridge";
 
 export type AisMode = "cli_native" | "local_pipeline" | "local_tool_loop";
@@ -148,6 +148,7 @@ export interface EvidencePacket {
 export interface ClaudeSearchTurnResult {
   text: string;
   usage?: TokenUsage;
+  usageCompleteness?: UsageCompleteness;
   observedSearchQueries: string[];
   observedSearchUrls: string[];
   observedReadUrls: string[];
@@ -169,6 +170,7 @@ export interface AisTransport {
   readCache(namespace: string, key: string, ttlSecs: number): Promise<AisCacheReadResult>;
   writeCache(namespace: string, key: string, data: string): Promise<void>;
   codexSearchTurn(params: {
+    turnId?: string;
     model?: string;
     instructions: string;
     userText: string;
@@ -176,6 +178,7 @@ export interface AisTransport {
     signal?: AbortSignal;
   }): Promise<CodexTurnResult>;
   claudeSearchTurn(params: {
+    turnId?: string;
     model?: string;
     instructions: string;
     userText: string;

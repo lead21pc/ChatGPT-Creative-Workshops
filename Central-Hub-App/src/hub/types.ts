@@ -1,4 +1,4 @@
-import type { TokenUsage } from "../adapters/types";
+import type { TokenUsage, UsageCoverage } from "../adapters/types";
 import type {
   AisSettings,
   EvidencePacket,
@@ -174,6 +174,9 @@ export type TurnPhase =
   | "error";
 
 export interface TurnTrace {
+  turnId?: string;
+  usageCompleteness?: UsageCoverage;
+  aisElapsedMs?: number;
   startedAt: string;
   elapsedMs: number;
   routerProfileName: string;

@@ -1,4 +1,4 @@
-import type { TokenUsage } from "../adapters/types";
+import type { TokenUsage, UsageCompleteness } from "../adapters/types";
 import {
   braveWebSearch,
   cliCodexTurn,
@@ -92,7 +92,7 @@ export function collectClaudeStreamTraceEvent(
   }
 }
 
-export function createTauriAisTransport(): AisTransport {
+export function createTauriAisTransport(turnId?: string): AisTransport {
   return {
     async hasBraveKey(secretRef: string): Promise<boolean> {
       return hasSecret(secretRef);
@@ -104,7 +104,7 @@ export function createTauriAisTransport(): AisTransport {
       secretRef: string,
       signal?: AbortSignal
     ): Promise<BraveSearchHit[]> {
-      const resp = await braveWebSearch(query, count, secretRef, signal);
+      const resp = await braveWebSearch(query, count, secretRef, signal, turnId);
       if (resp.status >= 400) {
         throw new Error(`Brave Search API lỗi HTTP ${resp.status}: ${resp.body.slice(0, 200)}`);
       }
@@ -112,7 +112,7 @@ export function createTauriAisTransport(): AisTransport {
     },
 
     async fetchPage(url: string, timeoutSecs?: number, signal?: AbortSignal) {
-      return safeFetchWebPage(url, timeoutSecs, signal);
+      return safeFetchWebPage(url, timeoutSecs, signal, turnId);
     },
 
     async readCache(namespace: string, key: string, ttlSecs: number) {
@@ -126,6 +126,7 @@ export function createTauriAisTransport(): AisTransport {
     async codexSearchTurn(params) {
       return cliCodexTurn(
         {
+          turnId: params.turnId ?? turnId,
           model: params.model,
           instructions: params.instructions,
           userText: params.userText,
@@ -163,6 +164,7 @@ export function createTauriAisTransport(): AisTransport {
       let structuredText = "";
       let errorFromResult = "";
       let usage: TokenUsage | undefined;
+      let usageCompleteness: UsageCompleteness = "unknown";
       const trace: ClaudeTraceAccumulator = {
         observedSearchQueries: [],
         observedSearchUrls: [],
@@ -171,6 +173,7 @@ export function createTauriAisTransport(): AisTransport {
 
       const proc = await cliRunProcess(
         {
+          turnId: params.turnId ?? turnId,
           tool: "claude",
           args,
           stdinText: params.userText,
@@ -212,6 +215,8 @@ export function createTauriAisTransport(): AisTransport {
               const cached =
                 typeof u.cache_read_input_tokens === "number" ? u.cache_read_input_tokens : 0;
               if (input > 0 || output > 0) {
+                usageCompleteness = typeof u.input_tokens === "number" && typeof u.output_tokens === "number"
+                  ? "complete" : "partial";
                 usage = {
                   inputTokens: input,
                   outputTokens: output,
@@ -240,6 +245,7 @@ export function createTauriAisTransport(): AisTransport {
       return {
         text,
         usage,
+        usageCompleteness,
         observedSearchQueries: trace.observedSearchQueries,
         observedSearchUrls: trace.observedSearchUrls,
         observedReadUrls: trace.observedReadUrls,

@@ -16,6 +16,7 @@ export interface ModelMessage {
 }
 
 export interface ModelRequest {
+  turnId?: string;
   instructions: string;
   messages: ModelMessage[];
   temperature?: number;
@@ -35,6 +36,16 @@ export interface ModelResponse {
   text: string;
   model: string;
   usage?: TokenUsage;
+  usageCompleteness?: UsageCompleteness;
+}
+
+export type UsageCompleteness = "complete" | "partial" | "unknown";
+
+export interface UsageCoverage {
+  router?: UsageCompleteness;
+  ais?: UsageCompleteness;
+  main?: UsageCompleteness;
+  total?: UsageCompleteness;
 }
 
 export class ExecutionError extends Error {

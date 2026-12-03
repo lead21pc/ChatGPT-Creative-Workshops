@@ -734,8 +734,9 @@ export function App() {
     };
 
     const controller = new AbortController();
-    const turnId = activeTurnIdRef.current + 1;
-    activeTurnIdRef.current = turnId;
+    const turnId = crypto.randomUUID();
+    const turnSequence = activeTurnIdRef.current + 1;
+    activeTurnIdRef.current = turnSequence;
     activeTurnControllerRef.current = controller;
     let finalized = false;
 
@@ -757,6 +758,7 @@ export function App() {
 
     try {
       const result = await runCentralHubTurn({
+        turnId,
         readFile: (rel) => readHubFile(settings.hubDir, rel),
         cachedSnapshot: hubSnapshot,
         history: priorHistory,
@@ -767,19 +769,19 @@ export function App() {
         aisCliProfile,
         aisSettings: aisCfg,
         fallbackSettings: fallbackCfg,
-        aisTransport: createTauriAisTransport(),
+        aisTransport: createTauriAisTransport(turnId),
         signal: controller.signal,
         onPhase: (_phase: TurnPhase, detail: string) => {
-          if (finalized || turnId !== activeTurnIdRef.current || controller.signal.aborted) return;
+          if (finalized || turnSequence !== activeTurnIdRef.current || controller.signal.aborted) return;
           setPhaseText(detail);
         },
         onDelta: (delta: string) => {
-          if (finalized || turnId !== activeTurnIdRef.current || controller.signal.aborted) return;
+          if (finalized || turnSequence !== activeTurnIdRef.current || controller.signal.aborted) return;
           setStreamingText((prev) => prev + delta);
         },
       });
 
-      if (finalized || turnId !== activeTurnIdRef.current) return;
+      if (finalized || turnSequence !== activeTurnIdRef.current) return;
       finalized = true;
 
       setPendingUserMessage(null);
@@ -808,7 +810,7 @@ export function App() {
         return resolved.sessions;
       });
     } catch (err) {
-      if (finalized || turnId !== activeTurnIdRef.current) return;
+      if (finalized || turnSequence !== activeTurnIdRef.current) return;
       finalized = true;
 
       setPendingUserMessage(null);
@@ -846,7 +848,7 @@ export function App() {
         );
       }
     } finally {
-      if (turnId === activeTurnIdRef.current) {
+      if (turnSequence === activeTurnIdRef.current) {
         activeTurnControllerRef.current = null;
         setStopping(false);
         setBusy(false);
