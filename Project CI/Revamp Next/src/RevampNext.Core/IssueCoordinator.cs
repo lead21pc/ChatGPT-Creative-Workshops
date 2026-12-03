@@ -1,0 +1,638 @@
+using System.Collections.Concurrent;
+
+namespace RevampNext.Core;
+
+public sealed class ActiveCallExistsException : InvalidOperationException
+{
+    public ActiveCallExistsException(string issueId)
+        : base($"Issue '{issueId}' đang có một yêu cầu Reasoner hoạt động.")
+    {
+    }
+}
+
+public sealed record CallExecutionReport(
+    ReasonerCallRecord CallRecord,
+    ReasonerResult? Result,
+    bool WasPromotedToCurrent,
+    bool WasStale);
+
+/// <summary>
+/// Application Core coordinator owning issue persistence, revision invariants,
+/// single-active-call enforcement, stale-result safety, and credential status reporting.
+/// </summary>
+public sealed class IssueCoordinator : IDisposable
+{
+    private readonly IssueStore _store;
+    private readonly SemanticPackageLoader _packageLoader;
+    private readonly ICredentialStore _credentialStore;
+    private readonly IReasonerAdapter _adapter;
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> _issueLocks = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, (string CallId, CancellationTokenSource Cts)> _activeCalls = new(StringComparer.Ordinal);
+
+    private CredentialLastCallStatus _lastCredentialCallStatus = CredentialLastCallStatus.NotTested;
+    private string? _lastCredentialCallDetail;
+
+    public IssueCoordinator(
+        IssueStore store,
+        SemanticPackageLoader packageLoader,
+        ICredentialStore credentialStore,
+        IReasonerAdapter adapter)
+    {
+        _store = store ?? throw new ArgumentNullException(nameof(store));
+        _packageLoader = packageLoader ?? throw new ArgumentNullException(nameof(packageLoader));
+        _credentialStore = credentialStore ?? throw new ArgumentNullException(nameof(credentialStore));
+        _adapter = adapter ?? throw new ArgumentNullException(nameof(adapter));
+    }
+
+    public AppConfig LoadConfig() => _store.LoadConfig();
+
+    public void SaveConfig(AppConfig config)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        _store.SaveConfig(config);
+    }
+
+    public CredentialStatus GetCredentialStatus(AppConfig config)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        var configured = !string.IsNullOrWhiteSpace(config.CredentialTargetName);
+        var readable = configured && _credentialStore.IsReadable(config.CredentialTargetName);
+        return new CredentialStatus(
+            TargetName: config.CredentialTargetName,
+            IsReferenceConfigured: configured,
+            IsReadableFromStore: readable,
+            LastCallStatus: _lastCredentialCallStatus,
+            LastCallDetail: _lastCredentialCallDetail);
+    }
+
+    public List<IssueSummary> ListIssues() => _store.ListIssues();
+
+    public bool HasActiveCall(string issueId) => _activeCalls.ContainsKey(issueId);
+
+    public async Task<Issue> CreateIssueAsync(
+        string title,
+        string problemStatement,
+        string suppliedContext,
+        IEnumerable<string>? selectedReferenceKeys = null)
+    {
+        var issueId = $"ISS-{DateTimeOffset.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid().ToString("N")[..6]}";
+        var gate = GetLock(issueId);
+        await gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
+            var refs = NormalizeReferenceKeys(selectedReferenceKeys);
+            var rev1 = new InputRevision
+            {
+                RevisionId = "R1",
+                RevisionNumber = 1,
+                CreatedAtUtc = now,
+                Reason = "IssueCreated",
+                ProblemStatement = problemStatement ?? string.Empty,
+                SuppliedContext = suppliedContext ?? string.Empty,
+                SelectedReferenceKeys = [.. refs],
+                ActiveCorrectionIds = [],
+                ActiveDecisionIds = []
+            };
+
+            var issue = new Issue
+            {
+                IssueId = issueId,
+                Title = string.IsNullOrWhiteSpace(title) ? "Issue chưa đặt tên" : title.Trim(),
+                Status = IssueStatus.Open,
+                CreatedAtUtc = now,
+                LastModifiedAtUtc = now,
+                CurrentRevisionNumber = 1,
+                CurrentRevisionId = "R1",
+                CurrentResultId = null,
+                LatestValidResultId = null,
+                ProblemStatement = rev1.ProblemStatement,
+                SuppliedContext = rev1.SuppliedContext,
+                SelectedReferenceKeys = refs,
+                Revisions = [rev1]
+            };
+
+            _store.SaveIssue(issue);
+            return issue;
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    public async Task<HydratedIssueView> OpenIssueAsync(string issueId)
+    {
+        var gate = GetLock(issueId);
+        await gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var issue = _store.LoadIssue(issueId);
+            if (!_activeCalls.ContainsKey(issueId))
+            {
+                _store.RecoverInterruptedCalls(issue);
+            }
+
+            return HydrateIssue(issue);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    public async Task<HydratedIssueView> UpdateProblemAndContextAsync(
+        string issueId,
+        string title,
+        string problemStatement,
+        string suppliedContext,
+        IEnumerable<string>? selectedReferenceKeys = null)
+    {
+        var gate = GetLock(issueId);
+        await gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var issue = _store.LoadIssue(issueId);
+            var now = DateTimeOffset.UtcNow;
+            var nextNumber = issue.CurrentRevisionNumber + 1;
+            var nextRevId = $"R{nextNumber}";
+            var refs = NormalizeReferenceKeys(selectedReferenceKeys);
+
+            issue.Title = string.IsNullOrWhiteSpace(title) ? issue.Title : title.Trim();
+            issue.ProblemStatement = problemStatement ?? string.Empty;
+            issue.SuppliedContext = suppliedContext ?? string.Empty;
+            issue.SelectedReferenceKeys = refs;
+            issue.CurrentRevisionNumber = nextNumber;
+            issue.CurrentRevisionId = nextRevId;
+            issue.CurrentResultId = null; // New input revision has no promoted result yet; LatestValidResultId stays intact.
+            issue.LastModifiedAtUtc = now;
+
+            issue.Revisions.Add(BuildRevisionSnapshot(issue, nextNumber, nextRevId, now, "ProblemOrContextUpdated"));
+            _store.SaveIssue(issue);
+            return HydrateIssue(issue);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    public async Task<HydratedIssueView> AddCorrectionAsync(string issueId, string correctionText)
+    {
+        if (string.IsNullOrWhiteSpace(correctionText))
+        {
+            throw new ArgumentException("Nội dung chỉnh sửa (correction) không được rỗng.", nameof(correctionText));
+        }
+
+        var gate = GetLock(issueId);
+        await gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var issue = _store.LoadIssue(issueId);
+            var now = DateTimeOffset.UtcNow;
+            var nextNumber = issue.CurrentRevisionNumber + 1;
+            var nextRevId = $"R{nextNumber}";
+
+            var correction = new UserCorrection
+            {
+                CorrectionId = $"COR-{issue.Corrections.Count + 1}",
+                CreatedAtUtc = now,
+                CreatedInRevisionId = nextRevId,
+                Text = correctionText.Trim(),
+                IsActive = true
+            };
+
+            issue.Corrections.Add(correction);
+            issue.CurrentRevisionNumber = nextNumber;
+            issue.CurrentRevisionId = nextRevId;
+            issue.CurrentResultId = null;
+            issue.LastModifiedAtUtc = now;
+
+            issue.Revisions.Add(BuildRevisionSnapshot(issue, nextNumber, nextRevId, now, "CorrectionAdded"));
+            _store.SaveIssue(issue);
+            return HydrateIssue(issue);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    public async Task<HydratedIssueView> RecordDecisionAsync(
+        string issueId,
+        UserDecisionKind kind,
+        string? note = null)
+    {
+        var gate = GetLock(issueId);
+        await gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var issue = _store.LoadIssue(issueId);
+            var now = DateTimeOffset.UtcNow;
+            var targetRevisionId = issue.CurrentRevisionId;
+            var targetResultId = issue.CurrentResultId ?? issue.LatestValidResultId;
+
+            var nextNumber = issue.CurrentRevisionNumber + 1;
+            var nextRevId = $"R{nextNumber}";
+
+            var decision = new UserDecision
+            {
+                DecisionId = $"DEC-{issue.Decisions.Count + 1}",
+                CreatedAtUtc = now,
+                CreatedInRevisionId = nextRevId,
+                TargetRevisionId = targetRevisionId,
+                TargetResultId = targetResultId,
+                Kind = kind,
+                Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim(),
+                IsActive = true,
+                AuthorityScope = UserDecision.SemanticOnlyAuthorityScope
+            };
+
+            issue.Decisions.Add(decision);
+            issue.CurrentRevisionNumber = nextNumber;
+            issue.CurrentRevisionId = nextRevId;
+            issue.CurrentResultId = null;
+            issue.LastModifiedAtUtc = now;
+
+            issue.Revisions.Add(BuildRevisionSnapshot(issue, nextNumber, nextRevId, now, "DecisionRecorded"));
+            _store.SaveIssue(issue);
+            return HydrateIssue(issue);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    public async Task<HydratedIssueView> SetIssueStatusAsync(string issueId, IssueStatus status)
+    {
+        var gate = GetLock(issueId);
+        await gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var issue = _store.LoadIssue(issueId);
+            issue.Status = status;
+            issue.LastModifiedAtUtc = DateTimeOffset.UtcNow;
+            _store.SaveIssue(issue);
+            return HydrateIssue(issue);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    public bool CancelActiveCall(string issueId)
+    {
+        if (_activeCalls.TryGetValue(issueId, out var entry))
+        {
+            entry.Cts.Cancel();
+            return true;
+        }
+
+        return false;
+    }
+
+    public async Task<CallExecutionReport> SubmitReasonerCallAsync(
+        string issueId,
+        AppConfig config,
+        CancellationToken externalCancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+
+        var gate = GetLock(issueId);
+        string callId;
+        ReasonerCallRecord callRecord;
+        AssembledContext assembled;
+        CancellationTokenSource callCts;
+
+        await gate.WaitAsync(externalCancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_activeCalls.ContainsKey(issueId))
+            {
+                throw new ActiveCallExistsException(issueId);
+            }
+
+            var issue = _store.LoadIssue(issueId);
+            _store.RecoverInterruptedCalls(issue);
+
+            var package = _packageLoader.Load(issue.SelectedReferenceKeys);
+            var latestResult = string.IsNullOrWhiteSpace(issue.LatestValidResultId)
+                ? null
+                : _store.TryLoadResult(issue.IssueId, issue.LatestValidResultId);
+
+            // May throw ContextTooLargeException — stops cleanly before mutating issue or creating a call.
+            assembled = ContextAssembler.Build(issue, package, latestResult, config.MaxContextChars);
+
+            callId = $"CALL-{DateTimeOffset.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid().ToString("N")[..6]}";
+            var now = DateTimeOffset.UtcNow;
+
+            callRecord = new ReasonerCallRecord
+            {
+                CallId = callId,
+                IssueId = issue.IssueId,
+                InputRevisionId = issue.CurrentRevisionId,
+                InputRevisionNumber = issue.CurrentRevisionNumber,
+                StartedAtUtc = now,
+                ProviderId = _adapter.ProviderId,
+                ConfiguredModelId = config.ConfiguredModelId,
+                PackageRevision = package.Provenance.PackageRevision,
+                Status = CallStatus.Pending,
+                EffectiveInput = assembled.Snapshot,
+                CaptureState = CaptureState.None
+            };
+
+            _store.SaveCall(issue.IssueId, callRecord);
+            issue.Calls.Add(ToSummary(callRecord));
+            issue.LastModifiedAtUtc = now;
+            _store.SaveIssue(issue);
+
+            callCts = CancellationTokenSource.CreateLinkedTokenSource(externalCancellationToken);
+            if (!_activeCalls.TryAdd(issueId, (callId, callCts)))
+            {
+                callCts.Dispose();
+                throw new ActiveCallExistsException(issueId);
+            }
+        }
+        finally
+        {
+            gate.Release();
+        }
+
+        AdapterCallOutcome outcome;
+        try
+        {
+            var invocation = new ReasonerInvocationRequest(
+                CallId: callId,
+                ConfiguredModelId: config.ConfiguredModelId,
+                CredentialTargetName: config.CredentialTargetName,
+                Instructions: assembled.Instructions,
+                UserPayload: assembled.UserPayload,
+                MaxOutputTokens: config.MaxOutputTokens,
+                TimeoutSeconds: config.TimeoutSeconds);
+
+            outcome = await _adapter.InvokeAsync(invocation, callCts.Token).ConfigureAwait(false);
+        }
+        finally
+        {
+            _activeCalls.TryRemove(issueId, out _);
+            callCts.Dispose();
+        }
+
+        UpdateCredentialStatusFromOutcome(outcome);
+
+        await gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var issue = _store.LoadIssue(issueId);
+            var persistedCall = _store.TryLoadCall(issueId, callId) ?? callRecord;
+            var endedAt = DateTimeOffset.UtcNow;
+
+            persistedCall.EndedAtUtc = endedAt;
+            persistedCall.ProviderReportedModelId = outcome.ProviderReportedModelId;
+            persistedCall.Usage = outcome.Usage;
+            persistedCall.SanitizedRequestSummary = outcome.SanitizedRequestSummary;
+            persistedCall.CaptureState = CaptureState.Sanitized;
+
+            // If call was already marked non-Pending (e.g. Interrupted or Cancelled externally), never revive it.
+            if (persistedCall.Status != CallStatus.Pending)
+            {
+                _store.SaveCall(issueId, persistedCall);
+                SyncCallSummary(issue, persistedCall);
+                _store.SaveIssue(issue);
+                return new CallExecutionReport(persistedCall, null, WasPromotedToCurrent: false, WasStale: true);
+            }
+
+            if (outcome.Kind != AdapterOutcomeKind.Success || outcome.WorkProduct is null)
+            {
+                persistedCall.Status = outcome.Kind switch
+                {
+                    AdapterOutcomeKind.TimedOut => CallStatus.TimedOut,
+                    AdapterOutcomeKind.Cancelled => CallStatus.Cancelled,
+                    _ => CallStatus.Failed
+                };
+                persistedCall.ErrorCode = outcome.ErrorCode ?? outcome.Kind.ToString();
+                persistedCall.ErrorMessage = outcome.SanitizedErrorMessage;
+
+                _store.SaveCall(issueId, persistedCall);
+                SyncCallSummary(issue, persistedCall);
+                issue.LastModifiedAtUtc = endedAt;
+                _store.SaveIssue(issue);
+
+                return new CallExecutionReport(persistedCall, null, WasPromotedToCurrent: false, WasStale: false);
+            }
+
+            // Valid structured response received: persist result artifact FIRST before touching issue pointers.
+            var resultId = $"RES-{DateTimeOffset.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid().ToString("N")[..6]}";
+            var result = new ReasonerResult
+            {
+                ResultId = resultId,
+                IssueId = issue.IssueId,
+                CallId = persistedCall.CallId,
+                InputRevisionId = persistedCall.InputRevisionId,
+                InputRevisionNumber = persistedCall.InputRevisionNumber,
+                CreatedAtUtc = endedAt,
+                ProviderId = persistedCall.ProviderId,
+                ConfiguredModelId = persistedCall.ConfiguredModelId,
+                ProviderReportedModelId = outcome.ProviderReportedModelId,
+                Usage = outcome.Usage,
+                PackageProvenance = persistedCall.EffectiveInput.PackageProvenance,
+                WorkProduct = outcome.WorkProduct,
+                SanitizedResponseSummary = outcome.SanitizedResponseSummary,
+                CaptureState = CaptureState.Sanitized
+            };
+
+            _store.SaveResult(issue.IssueId, result);
+
+            // Contract §6 promotion gate:
+            // call still eligible AND result belongs to this call AND current revision matches call revision AND artifact persisted.
+            var revisionStillMatches = string.Equals(issue.CurrentRevisionId, persistedCall.InputRevisionId, StringComparison.Ordinal)
+                && issue.CurrentRevisionNumber == persistedCall.InputRevisionNumber;
+            var artifactVerified = _store.ResultExists(issue.IssueId, result.ResultId);
+            var canPromoteToCurrent = revisionStillMatches && artifactVerified;
+
+            persistedCall.ResultId = result.ResultId;
+            persistedCall.Status = canPromoteToCurrent ? CallStatus.Completed : CallStatus.CompletedStale;
+            _store.SaveCall(issue.IssueId, persistedCall);
+
+            issue.Results.Add(new ReasonerResultSummary
+            {
+                ResultId = result.ResultId,
+                CallId = result.CallId,
+                InputRevisionId = result.InputRevisionId,
+                InputRevisionNumber = result.InputRevisionNumber,
+                CreatedAtUtc = result.CreatedAtUtc,
+                ProviderId = result.ProviderId,
+                ConfiguredModelId = result.ConfiguredModelId,
+                ProviderReportedModelId = result.ProviderReportedModelId,
+                CurrentConclusion = result.WorkProduct.CurrentConclusion,
+                IsStaleForCurrentRevision = !canPromoteToCurrent
+            });
+
+            if (canPromoteToCurrent)
+            {
+                issue.CurrentResultId = result.ResultId;
+                issue.LatestValidResultId = result.ResultId;
+            }
+            else
+            {
+                // Keep CurrentResultId unchanged (e.g., null for newer revision R18).
+                // Update LatestValidResultId only if this historical result is at least as recent in revision number.
+                var existingLatest = string.IsNullOrWhiteSpace(issue.LatestValidResultId)
+                    ? null
+                    : _store.TryLoadResult(issue.IssueId, issue.LatestValidResultId);
+                if (existingLatest is null || result.InputRevisionNumber >= existingLatest.InputRevisionNumber)
+                {
+                    issue.LatestValidResultId = result.ResultId;
+                }
+            }
+
+            SyncCallSummary(issue, persistedCall);
+            issue.LastModifiedAtUtc = endedAt;
+            _store.SaveIssue(issue);
+
+            return new CallExecutionReport(
+                persistedCall,
+                result,
+                WasPromotedToCurrent: canPromoteToCurrent,
+                WasStale: !canPromoteToCurrent);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private HydratedIssueView HydrateIssue(Issue issue)
+    {
+        var results = new List<ReasonerResult>();
+        foreach (var summary in issue.Results)
+        {
+            var r = _store.TryLoadResult(issue.IssueId, summary.ResultId);
+            if (r is not null)
+            {
+                results.Add(r);
+            }
+        }
+
+        var calls = new List<ReasonerCallRecord>();
+        foreach (var summary in issue.Calls)
+        {
+            var c = _store.TryLoadCall(issue.IssueId, summary.CallId);
+            if (c is not null)
+            {
+                calls.Add(c);
+            }
+        }
+
+        var currentResult = string.IsNullOrWhiteSpace(issue.CurrentResultId)
+            ? null
+            : results.FirstOrDefault(r => r.ResultId == issue.CurrentResultId)
+                ?? _store.TryLoadResult(issue.IssueId, issue.CurrentResultId);
+
+        var latestValidResult = string.IsNullOrWhiteSpace(issue.LatestValidResultId)
+            ? null
+            : results.FirstOrDefault(r => r.ResultId == issue.LatestValidResultId)
+                ?? _store.TryLoadResult(issue.IssueId, issue.LatestValidResultId);
+
+        return new HydratedIssueView(issue, currentResult, latestValidResult, calls, results);
+    }
+
+    private void UpdateCredentialStatusFromOutcome(AdapterCallOutcome outcome)
+    {
+        switch (outcome.Kind)
+        {
+            case AdapterOutcomeKind.Success:
+            case AdapterOutcomeKind.InvalidResponse:
+                _lastCredentialCallStatus = CredentialLastCallStatus.Accepted;
+                _lastCredentialCallDetail = "Provider đã chấp nhận credential ở lần gọi gần nhất.";
+                break;
+            case AdapterOutcomeKind.CredentialRejected:
+                _lastCredentialCallStatus = CredentialLastCallStatus.Rejected;
+                _lastCredentialCallDetail = "Provider từ chối credential (HTTP 401/403).";
+                break;
+            case AdapterOutcomeKind.CredentialMissing:
+                _lastCredentialCallStatus = CredentialLastCallStatus.Error;
+                _lastCredentialCallDetail = outcome.SanitizedErrorMessage;
+                break;
+        }
+    }
+
+    private SemaphoreSlim GetLock(string issueId) =>
+        _issueLocks.GetOrAdd(issueId, _ => new SemaphoreSlim(1, 1));
+
+    private static List<string> NormalizeReferenceKeys(IEnumerable<string>? keys)
+    {
+        if (keys is null)
+        {
+            return [];
+        }
+
+        return keys
+            .Where(k => SemanticPackageLoader.ConditionalReferenceKeys.Contains(k, StringComparer.Ordinal))
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(k => k, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    private static InputRevision BuildRevisionSnapshot(Issue issue, int number, string revId, DateTimeOffset timestamp, string reason)
+    {
+        return new InputRevision
+        {
+            RevisionId = revId,
+            RevisionNumber = number,
+            CreatedAtUtc = timestamp,
+            Reason = reason,
+            ProblemStatement = issue.ProblemStatement,
+            SuppliedContext = issue.SuppliedContext,
+            SelectedReferenceKeys = [.. issue.SelectedReferenceKeys],
+            ActiveCorrectionIds = issue.Corrections.Where(c => c.IsActive).Select(c => c.CorrectionId).ToList(),
+            ActiveDecisionIds = issue.Decisions.Where(d => d.IsActive).Select(d => d.DecisionId).ToList()
+        };
+    }
+
+    private static ReasonerCallSummary ToSummary(ReasonerCallRecord call) => new()
+    {
+        CallId = call.CallId,
+        InputRevisionId = call.InputRevisionId,
+        InputRevisionNumber = call.InputRevisionNumber,
+        StartedAtUtc = call.StartedAtUtc,
+        EndedAtUtc = call.EndedAtUtc,
+        ProviderId = call.ProviderId,
+        ConfiguredModelId = call.ConfiguredModelId,
+        ProviderReportedModelId = call.ProviderReportedModelId,
+        Status = call.Status,
+        ResultId = call.ResultId,
+        ErrorCode = call.ErrorCode,
+        ErrorMessage = call.ErrorMessage,
+        Usage = call.Usage
+    };
+
+    private static void SyncCallSummary(Issue issue, ReasonerCallRecord call)
+    {
+        var idx = issue.Calls.FindIndex(c => c.CallId == call.CallId);
+        var summary = ToSummary(call);
+        if (idx >= 0)
+        {
+            issue.Calls[idx] = summary;
+        }
+        else
+        {
+            issue.Calls.Add(summary);
+        }
+    }
+
+    public void Dispose()
+    {
+        foreach (var entry in _activeCalls.Values)
+        {
+            entry.Cts.Dispose();
+        }
+
+        foreach (var gate in _issueLocks.Values)
+        {
+            gate.Dispose();
+        }
+    }
+}

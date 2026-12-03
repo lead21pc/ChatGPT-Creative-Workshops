@@ -1,0 +1,296 @@
+using System.Text.Json.Serialization;
+
+namespace RevampNext.Core;
+
+public enum IssueStatus
+{
+    Open,
+    Closed
+}
+
+public enum ConclusionType
+{
+    NO_DESIGN_NEEDED,
+    LOCAL_CORRECTION,
+    UNKNOWN,
+    PROPOSAL
+}
+
+public enum ClaimClassification
+{
+    OBSERVED,
+    INFERRED,
+    UNKNOWN,
+    PROPOSED
+}
+
+public enum BasisStatus
+{
+    SUPPLIED_SOURCE,
+    UNAVAILABLE_FOR_CHECK
+}
+
+public enum UserDecisionKind
+{
+    AcceptConclusion,
+    RejectConclusion,
+    ContinueInvestigation,
+    ProvideCorrection
+}
+
+public enum CallStatus
+{
+    Pending,
+    Completed,
+    CompletedStale,
+    Failed,
+    TimedOut,
+    Cancelled,
+    Interrupted
+}
+
+public enum CaptureState
+{
+    None,
+    Sanitized
+}
+
+public enum CredentialLastCallStatus
+{
+    NotTested,
+    Accepted,
+    Rejected,
+    Error
+}
+
+/// <summary>
+/// Non-secret application configuration persisted locally.
+/// </summary>
+public sealed class AppConfig
+{
+    public string ProviderId { get; set; } = "openai";
+    public string ConfiguredModelId { get; set; } = "gpt-6.1-sol";
+    public string CredentialTargetName { get; set; } = "RevampNext:openai";
+    public int MaxContextChars { get; set; } = 120_000;
+    public int MaxOutputTokens { get; set; } = 8_192;
+    public int TimeoutSeconds { get; set; } = 120;
+}
+
+public sealed record SemanticResourceRecord(
+    string Key,
+    string CanonicalPath,
+    string PackagedPath,
+    string Sha256,
+    long ByteSize);
+
+public sealed record SentPackageProvenance(
+    string PackageRevision,
+    string PackageVersion,
+    SemanticResourceRecord CoreSent,
+    List<SemanticResourceRecord> ConditionalReferencesSent,
+    List<string> PackagedReferencesNotSent);
+
+public sealed class InputRevision
+{
+    public string RevisionId { get; set; } = string.Empty;
+    public int RevisionNumber { get; set; }
+    public DateTimeOffset CreatedAtUtc { get; set; }
+    public string Reason { get; set; } = string.Empty;
+    public string ProblemStatement { get; set; } = string.Empty;
+    public string SuppliedContext { get; set; } = string.Empty;
+    public List<string> SelectedReferenceKeys { get; set; } = [];
+    public List<string> ActiveCorrectionIds { get; set; } = [];
+    public List<string> ActiveDecisionIds { get; set; } = [];
+}
+
+public sealed class UserCorrection
+{
+    public string CorrectionId { get; set; } = string.Empty;
+    public DateTimeOffset CreatedAtUtc { get; set; }
+    public string CreatedInRevisionId { get; set; } = string.Empty;
+    public string Text { get; set; } = string.Empty;
+    public bool IsActive { get; set; } = true;
+}
+
+public sealed class UserDecision
+{
+    public const string SemanticOnlyAuthorityScope = "SEMANTIC_ONLY_NO_EXECUTION_AUTHORITY";
+
+    public string DecisionId { get; set; } = string.Empty;
+    public DateTimeOffset CreatedAtUtc { get; set; }
+    public string CreatedInRevisionId { get; set; } = string.Empty;
+    public string TargetRevisionId { get; set; } = string.Empty;
+    public string? TargetResultId { get; set; }
+    public UserDecisionKind Kind { get; set; }
+    public string? Note { get; set; }
+    public bool IsActive { get; set; } = true;
+    public string AuthorityScope { get; set; } = SemanticOnlyAuthorityScope;
+}
+
+public sealed class ClaimRecord
+{
+    public string ClaimText { get; set; } = string.Empty;
+    public ClaimClassification Classification { get; set; }
+    public string ClassificationSource { get; set; } = string.Empty;
+    public BasisStatus BasisStatus { get; set; }
+    public string? BasisReference { get; set; }
+}
+
+public sealed class SemanticWorkProduct
+{
+    public string CurrentUnderstanding { get; set; } = string.Empty;
+    public List<ClaimRecord> MaterialClaims { get; set; } = [];
+    public List<string> Unknowns { get; set; } = [];
+    public string Diagnosis { get; set; } = string.Empty;
+    public ConclusionType CurrentConclusion { get; set; }
+    public string ConclusionExplanation { get; set; } = string.Empty;
+    public string? LocalCorrection { get; set; }
+    public string? Proposal { get; set; }
+    public string? EvidenceNeededNext { get; set; }
+}
+
+public sealed record ProviderUsage(
+    int? InputTokens,
+    int? OutputTokens,
+    int? TotalTokens);
+
+public sealed class ReasonerResult
+{
+    public string ResultId { get; set; } = string.Empty;
+    public string IssueId { get; set; } = string.Empty;
+    public string CallId { get; set; } = string.Empty;
+    public string InputRevisionId { get; set; } = string.Empty;
+    public int InputRevisionNumber { get; set; }
+    public DateTimeOffset CreatedAtUtc { get; set; }
+    public string ProviderId { get; set; } = string.Empty;
+    public string ConfiguredModelId { get; set; } = string.Empty;
+    public string? ProviderReportedModelId { get; set; }
+    public ProviderUsage? Usage { get; set; }
+    public SentPackageProvenance PackageProvenance { get; set; } = null!;
+    public SemanticWorkProduct WorkProduct { get; set; } = null!;
+    public string SanitizedResponseSummary { get; set; } = string.Empty;
+    public CaptureState CaptureState { get; set; } = CaptureState.Sanitized;
+}
+
+public sealed class EffectiveInputSnapshot
+{
+    public string IssueId { get; set; } = string.Empty;
+    public string InputRevisionId { get; set; } = string.Empty;
+    public SentPackageProvenance PackageProvenance { get; set; } = null!;
+    public int InstructionsCharCount { get; set; }
+    public string UserPayloadText { get; set; } = string.Empty;
+    public int TotalCharCount { get; set; }
+    public List<string> IncludedCorrectionIds { get; set; } = [];
+    public List<string> IncludedDecisionIds { get; set; } = [];
+    public string? IncludedHistoricalResultId { get; set; }
+    public string? IncludedHistoricalResultRevisionId { get; set; }
+}
+
+public sealed class ReasonerCallRecord
+{
+    public string CallId { get; set; } = string.Empty;
+    public string IssueId { get; set; } = string.Empty;
+    public string InputRevisionId { get; set; } = string.Empty;
+    public int InputRevisionNumber { get; set; }
+    public DateTimeOffset StartedAtUtc { get; set; }
+    public DateTimeOffset? EndedAtUtc { get; set; }
+    public string ProviderId { get; set; } = string.Empty;
+    public string ConfiguredModelId { get; set; } = string.Empty;
+    public string? ProviderReportedModelId { get; set; }
+    public string PackageRevision { get; set; } = string.Empty;
+    public CallStatus Status { get; set; }
+    public string? ResultId { get; set; }
+    public string? ErrorCode { get; set; }
+    public string? ErrorMessage { get; set; }
+    public ProviderUsage? Usage { get; set; }
+    public EffectiveInputSnapshot EffectiveInput { get; set; } = null!;
+    public string? SanitizedRequestSummary { get; set; }
+    public CaptureState CaptureState { get; set; } = CaptureState.None;
+}
+
+public sealed class ReasonerCallSummary
+{
+    public string CallId { get; set; } = string.Empty;
+    public string InputRevisionId { get; set; } = string.Empty;
+    public int InputRevisionNumber { get; set; }
+    public DateTimeOffset StartedAtUtc { get; set; }
+    public DateTimeOffset? EndedAtUtc { get; set; }
+    public string ProviderId { get; set; } = string.Empty;
+    public string ConfiguredModelId { get; set; } = string.Empty;
+    public string? ProviderReportedModelId { get; set; }
+    public CallStatus Status { get; set; }
+    public string? ResultId { get; set; }
+    public string? ErrorCode { get; set; }
+    public string? ErrorMessage { get; set; }
+    public ProviderUsage? Usage { get; set; }
+}
+
+public sealed class ReasonerResultSummary
+{
+    public string ResultId { get; set; } = string.Empty;
+    public string CallId { get; set; } = string.Empty;
+    public string InputRevisionId { get; set; } = string.Empty;
+    public int InputRevisionNumber { get; set; }
+    public DateTimeOffset CreatedAtUtc { get; set; }
+    public string ProviderId { get; set; } = string.Empty;
+    public string ConfiguredModelId { get; set; } = string.Empty;
+    public string? ProviderReportedModelId { get; set; }
+    public ConclusionType CurrentConclusion { get; set; }
+    public bool IsStaleForCurrentRevision { get; set; }
+}
+
+public sealed class Issue
+{
+    public string IssueId { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public IssueStatus Status { get; set; } = IssueStatus.Open;
+    public DateTimeOffset CreatedAtUtc { get; set; }
+    public DateTimeOffset LastModifiedAtUtc { get; set; }
+    public int CurrentRevisionNumber { get; set; }
+    public string CurrentRevisionId { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Non-null ONLY when a structurally valid, persisted ReasonerResult has been promoted for CurrentRevisionId.
+    /// </summary>
+    public string? CurrentResultId { get; set; }
+
+    /// <summary>
+    /// Latest structurally valid persisted ReasonerResult on this issue; may belong to an older revision.
+    /// </summary>
+    public string? LatestValidResultId { get; set; }
+
+    public string ProblemStatement { get; set; } = string.Empty;
+    public string SuppliedContext { get; set; } = string.Empty;
+    public List<string> SelectedReferenceKeys { get; set; } = [];
+    public List<InputRevision> Revisions { get; set; } = [];
+    public List<UserCorrection> Corrections { get; set; } = [];
+    public List<UserDecision> Decisions { get; set; } = [];
+    public List<ReasonerCallSummary> Calls { get; set; } = [];
+    public List<ReasonerResultSummary> Results { get; set; } = [];
+}
+
+public sealed record IssueSummary(
+    string IssueId,
+    string Title,
+    IssueStatus Status,
+    string CurrentRevisionId,
+    DateTimeOffset LastModifiedAtUtc,
+    bool HasCurrentResult,
+    bool HasHistoricalResult);
+
+public sealed record HydratedIssueView(
+    Issue Issue,
+    ReasonerResult? CurrentResult,
+    ReasonerResult? LatestValidResult,
+    List<ReasonerCallRecord> CallRecords,
+    List<ReasonerResult> ResultRecords);
+
+public static class JsonDefaults
+{
+    public static readonly System.Text.Json.JsonSerializerOptions Options = new()
+    {
+        WriteIndented = true,
+        PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase,
+        Converters = { new JsonStringEnumConverter() }
+    };
+}
