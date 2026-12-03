@@ -114,6 +114,33 @@ describe("M6.2 ledger and local budgets", () => {
 });
 
 describe("M6.2 scoped AIS time budget", () => {
+  it("expires before classifier dispatch with no external AIS invocation", async () => {
+    vi.useFakeTimers();
+    const classify = vi.fn(() => answer("invalid"));
+    const brave = vi.fn(async () => []);
+    const result = await runCentralHubTurn({ readFile, history: [], userText: "/SEARCH fixture #",
+      routerAdapter: adapter((req) => req.instructions.includes("Search Contract Classifier") ? classify() : answer(route)),
+      mainAdapter: adapter(() => answer()), aisTransport: transport({ braveSearch: brave }),
+      aisSettings: { ...settings, timeBudgetSecs: 1 },
+      onPhase: (phase) => { if (phase === "ais_running") vi.advanceTimersByTime(1000); },
+    });
+    expect(classify).not.toHaveBeenCalled(); expect(brave).not.toHaveBeenCalled();
+    expect(result.trace.ais.status).toBe("NOT_EXECUTED");
+    expect(result.trace.warnings).toContain("ais_time_budget");
+    expect(result.trace.usageCompleteness?.ais).toBeUndefined();
+    expect(result.answer).toBe("answer"); expect(vi.getTimerCount()).toBe(0);
+  });
+  it("accepts AIS completed before the budget and removes its timer", async () => {
+    vi.useFakeTimers(); const user = new AbortController();
+    const r = adapter((req) => answer(req.instructions.includes("Search Contract Classifier") ? "invalid"
+      : req.instructions.includes("Rewrite the locked") ? '{"rewritten_query":"fixture"}'
+      : req.instructions.includes("Evidence Extractor") ? '{"supported_findings":["Fact [S1]"],"material_inferences":[],"conflicts":[],"decisive_gaps":[],"sufficient":true}' : route));
+    const result = await runCentralHubTurn({ readFile, history: [], userText: "/SEARCH fixture #", signal: user.signal,
+      routerAdapter: r, mainAdapter: adapter(() => answer()), aisTransport: transport(), aisSettings: { ...settings, timeBudgetSecs: 1 } });
+    expect(result.trace.ais.status).toBe("EXECUTED"); expect(result.trace.ais.actualReads).toHaveLength(1);
+    expect(result.trace.warnings).not.toContain("ais_time_budget"); expect(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersByTime(2000); expect(user.signal.aborted).toBe(false);
+  });
   it("preserves a proven native pre-dispatch Stop without duplicating Main records", async () => {
     const user = new AbortController();
     try {
