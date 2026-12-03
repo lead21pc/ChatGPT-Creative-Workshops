@@ -436,3 +436,10 @@ export async function clearAisCache(): Promise<void> {
 export async function openExternalUrl(url: string): Promise<void> {
   await invoke<void>("open_external_url", { url });
 }
+
+export async function loadUsageLedgerEnvelope(): Promise<PersistedLoadEnvelope> {
+  return invoke<PersistedLoadEnvelope>("load_usage_ledger");
+}
+export async function saveUsageLedger(ledger: import("../hub/usageLedger").UsageLedger): Promise<void> {
+  await invoke("save_usage_ledger", { ledgerJson: JSON.stringify(ledger) });
+}

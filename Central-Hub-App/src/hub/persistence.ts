@@ -1,3 +1,4 @@
+import { normalizeBudget } from "./usageLedger";
 import type { AisMode, AisSettings, FallbackSettings, LocalAisMode } from "../ais/types";
 import { DEFAULT_AIS_SETTINGS, DEFAULT_FALLBACK_SETTINGS } from "./orchestrator";
 import type {
@@ -10,7 +11,7 @@ import type {
   TurnTrace,
 } from "./types";
 
-export const DEFAULT_SESSION_TITLE = "Cuộc trò chuyện mới";
+export const DEFAULT_SESSION_TITLE = "New conversation";
 export const SESSIONS_BACKUP_SCHEMA_VERSION = 1;
 
 export interface PersistedLoadEnvelope {
@@ -39,6 +40,7 @@ export interface ImportMergeSummary {
 }
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
+  uiLanguage: "en",
   hubDir: "",
   activeMainProfileId: "openai-default",
   activeRouterProfileId: null,
@@ -57,7 +59,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     },
     {
       id: "ollama-local",
-      name: "Ollama cục bộ",
+      name: "Ollama (Local)",
       kind: "openai-compatible",
       baseUrl: "http://127.0.0.1:11434/v1",
       model: "qwen2.5:14b",
@@ -98,11 +100,11 @@ export function stripUtf8Bom(text: string): string {
   return text.startsWith("\uFEFF") ? text.slice(1) : text;
 }
 
-export function createNewSession(nowIso?: string): ChatSession {
+export function createNewSession(nowIso?: string, language: "en" | "vi" = "en"): ChatSession {
   const now = nowIso ?? new Date().toISOString();
   return {
     id: `chat_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-    title: DEFAULT_SESSION_TITLE,
+    title: language === "vi" ? "Cuộc trò chuyện mới" : DEFAULT_SESSION_TITLE,
     createdAt: now,
     updatedAt: now,
     messages: [],
@@ -166,6 +168,7 @@ function normalizeProviderProfile(raw: unknown): ProviderProfile | null {
     supportsTemperature,
     supportsJsonMode,
     streaming,
+    ...(raw.localBudget ? { localBudget: normalizeBudget(raw.localBudget) } : {}),
   };
 }
 
@@ -190,6 +193,7 @@ function normalizeAisSettings(raw: unknown): AisSettings | undefined {
       : DEFAULT_AIS_SETTINGS.braveSecretRef;
 
   return {
+    timeBudgetSecs: typeof raw.timeBudgetSecs === "number" && Number.isFinite(raw.timeBudgetSecs) && raw.timeBudgetSecs > 0 ? raw.timeBudgetSecs : null,
     preferredMode,
     preferredCliProfileId,
     fallbackLocalMode,
@@ -251,6 +255,7 @@ export function normalizeAppSettings(
   const fallback = normalizeFallbackSettings(obj.fallback);
 
   return {
+    uiLanguage: obj.uiLanguage === "vi" ? "vi" : "en",
     hubDir,
     activeMainProfileId,
     activeRouterProfileId,
@@ -469,7 +474,7 @@ export async function loadInitialAppState(deps: {
   if (sessionsSettled.status === "fulfilled") {
     const env = sessionsSettled.value;
     if (env.status === "missing") {
-      sessions = [createNewSession()];
+      sessions = [createNewSession(undefined, settings.uiLanguage ?? "en")];
     } else if (
       env.status === "ok" ||
       env.status === "recovered_from_backup" ||
@@ -500,15 +505,15 @@ export async function loadInitialAppState(deps: {
             `Đã bỏ qua ${norm.droppedCount} mục cuộc trò chuyện không hợp lệ khi nạp sessions.json.`
           );
         }
-        sessions = norm.sessions.length > 0 ? norm.sessions : [createNewSession()];
+        sessions = norm.sessions.length > 0 ? norm.sessions : [createNewSession(undefined, settings.uiLanguage ?? "en")];
       } catch {
-        sessions = [createNewSession()];
+        sessions = [createNewSession(undefined, settings.uiLanguage ?? "en")];
         recoveryNotices.push(
           "sessions.json bị hỏng khi đọc nội dung; ứng dụng đang dùng lịch sử sạch."
         );
       }
     } else {
-      sessions = [createNewSession()];
+      sessions = [createNewSession(undefined, settings.uiLanguage ?? "en")];
       recoveryNotices.push(
         "sessions.json bị hỏng và đã được cách ly; ứng dụng đang dùng lịch sử sạch."
       );
@@ -518,7 +523,7 @@ export async function loadInitialAppState(deps: {
       sessionsSettled.reason instanceof Error
         ? sessionsSettled.reason.message
         : String(sessionsSettled.reason);
-    sessions = [createNewSession()];
+    sessions = [createNewSession(undefined, settings.uiLanguage ?? "en")];
     recoveryNotices.push(
       `Không đọc được sessions.json (${msg}); ứng dụng đang dùng lịch sử sạch.`
     );
@@ -584,11 +589,12 @@ export function deleteSessionFromList(
   sessions: readonly ChatSession[],
   targetId: string,
   currentActiveId: string,
-  nowIso?: string
+  nowIso?: string,
+  language: "en" | "vi" = "en"
 ): { sessions: ChatSession[]; activeSessionId: string } {
   const remaining = sessions.filter((s) => s.id !== targetId);
   if (remaining.length === 0) {
-    const fresh = createNewSession(nowIso);
+    const fresh = createNewSession(nowIso, language);
     return {
       sessions: [fresh],
       activeSessionId: fresh.id,
@@ -614,7 +620,7 @@ export function computeSessionTitleOnFirstMessage(params: {
   if (
     session.messages.length > 0 ||
     wasManuallyRenamed ||
-    session.title !== DEFAULT_SESSION_TITLE
+    ![DEFAULT_SESSION_TITLE, "Cuộc trò chuyện mới"].includes(session.title)
   ) {
     return session.title;
   }

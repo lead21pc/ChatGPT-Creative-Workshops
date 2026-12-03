@@ -564,6 +564,26 @@ pub fn save_sessions(app: AppHandle, sessions_json: String) -> Result<(), String
     atomic_write_with_backup(&path, clean, Some(ExpectedJsonKind::Array))
 }
 
+#[tauri::command]
+pub fn load_usage_ledger(app: AppHandle) -> Result<PersistedLoadResult, String> {
+    let dir = app_data_path(&app)?;
+    load_json_with_recovery_inner(&dir, "usage.json", ExpectedJsonKind::Object)
+}
+
+#[tauri::command]
+pub fn save_usage_ledger(app: AppHandle, ledger_json: String) -> Result<(), String> {
+    let clean = strip_utf8_bom(&ledger_json);
+    validate_no_plaintext_keys(clean)?;
+    if !is_valid_json_kind(clean, ExpectedJsonKind::Object) {
+        return Err("Invalid usage ledger JSON object".to_string());
+    }
+    atomic_write_with_backup(
+        &app_data_path(&app)?.join("usage.json"),
+        clean,
+        Some(ExpectedJsonKind::Object),
+    )
+}
+
 fn validate_dialog_extension(path: &Path, allowed_exts: &[&str]) -> Result<String, String> {
     let ext = path
         .extension()

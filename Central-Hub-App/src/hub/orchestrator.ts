@@ -1,3 +1,5 @@
+import { createAisBudgetScope, timeBudgetPacket } from "../ais/timeBudget";
+import type { UsageRecord } from "./usageLedger";
 import { isQuotaOrRateLimitError, runWithCliFallback } from "../adapters/fallback";
 import {
   classifyExecutionError,
@@ -62,6 +64,7 @@ import type {
 import { TurnUsageCoverage } from "./usageCoverage";
 
 export const DEFAULT_AIS_SETTINGS: AisSettings = {
+  timeBudgetSecs: null,
   preferredMode: "cli_native",
   preferredCliProfileId: null,
   fallbackLocalMode: "local_pipeline",
@@ -89,6 +92,9 @@ export interface RunTurnInput {
   signal?: AbortSignal;
   onPhase?: (phase: TurnPhase, detail: string) => void;
   onDelta?: (delta: string) => void;
+  onUsageRecords?: (records: UsageRecord[]) => void;
+  beforeDispatch?: (profile: ProviderProfile, records: UsageRecord[]) => void;
+  onAisActivity?: (startedAt: number | null) => void;
 }
 
 export interface RunTurnResult {
@@ -446,7 +452,8 @@ async function executeAisCoreService(params: {
 
 export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnResult> {
   const turnId = input.turnId ?? crypto.randomUUID();
-  const coverage = new TurnUsageCoverage();
+  const coverage = new TurnUsageCoverage({ turnId, timestamp: new Date().toISOString(),
+    onRecords: input.onUsageRecords, beforeDispatch: input.beforeDispatch });
   let aisStartedAt: number | undefined;
   let aisElapsedMs: number | undefined;
   const aisDuration = () => aisStartedAt === undefined ? undefined
@@ -771,7 +778,7 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
       }
       routeStep.state = classifyExecutionError(err);
       routeStep.detail = err instanceof Error ? err.message : String(err);
-      throw err;
+      throw new ExecutionError(routeStep.state, routeStep.detail, buildPartialTrace(routeStep.state));
     }
 
     // Resolve each independent portion separately: REQUIRES closure -> entry SOURCE_RESOLUTION -> package-owned leaf selection
@@ -986,6 +993,9 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
 
     const aisContractRes = await resolveAisContract(snapshot, input.readFile);
     aisStartedAt = performance.now();
+    input.onAisActivity?.(aisStartedAt);
+    const scope = createAisBudgetScope(input.signal, aisSettings.timeBudgetSecs);
+    const receiptsBeforeAis = coverage.records.filter((r) => r.phase === "ais").length;
     const aisStep = pushStep("ais", aisSettings.preferredMode, "ais_service", "execution_started");
     if (aisContractRes.ok) {
       addLoadedFile(aisContractRes.evidence.relPath);
@@ -993,203 +1003,228 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
     }
 
     // Build ONE shared AisSearchContract BEFORE choosing any AIS executor
-    let searchContract: AisSearchContract;
+    let searchContract: AisSearchContract = createMinimalAisContract({ target: question, requestedSpans, semanticScope,
+      freshExecutionRequired: hasExplicitSearch });
     let contractUsage: TokenUsage | undefined;
     try {
-      if (input.aisTransport && aisContractRes.ok) {
-        emitPhase("ais_running", "AIS 2.0: đang khóa hợp đồng tìm kiếm (search_contract)…");
-        const built = await buildAisSearchContract({
-          classifierAdapter: coverage.adapter(usedRouterAdapter, "ais", turnId),
-          userText: input.userText,
-          delegatedQuestion: question,
-          requestedSpans,
-          semanticScope,
-          portionScopes: activeAisPortions.map((p) => p.scope),
-          signal: input.signal,
-        });
-        searchContract = built.contract;
-        contractUsage = built.usage;
-      } else {
-        searchContract = createMinimalAisContract({
-          target: question,
-          requestedSpans,
-          semanticScope,
-          freshExecutionRequired: hasExplicitSearch,
-        });
+      try {
+        if (input.aisTransport && aisContractRes.ok) {
+          emitPhase("ais_running", "AIS 2.0: đang khóa hợp đồng tìm kiếm (search_contract)…");
+          const built = await buildAisSearchContract({
+            classifierAdapter: coverage.adapter(usedRouterAdapter, "ais", turnId),
+            userText: input.userText,
+            delegatedQuestion: question,
+            requestedSpans,
+            semanticScope,
+            portionScopes: activeAisPortions.map((p) => p.scope),
+            signal: scope.signal,
+          });
+          searchContract = built.contract;
+          contractUsage = built.usage;
+        } else {
+          searchContract = createMinimalAisContract({
+            target: question,
+            requestedSpans,
+            semanticScope,
+            freshExecutionRequired: hasExplicitSearch,
+          });
+        }
+      } catch (contractErr) {
+        if (input.signal?.aborted || (isUserCancelledError(contractErr) && !scope.expired)) {
+          const normalized = normalizeCancellationOrExecutionError(contractErr, undefined, {
+            signal: scope.signal,
+            dispatched: true,
+          });
+          const cancelState: "not_executed" | "execution_unknown" =
+            normalized.executionState === "not_executed" ? "not_executed" : "execution_unknown";
+          aisStep.state = cancelState;
+          aisStep.detail = `user_cancelled (search_contract): ${normalized.message}`;
+          pushStep(
+            "main",
+            input.mainAdapter.profile.id,
+            input.mainAdapter.profile.kind,
+            "not_executed",
+            "user_cancelled (not dispatched)"
+          );
+          throwTurnCancelled(cancelState, normalized.message);
+        }
+        throw contractErr;
       }
-    } catch (contractErr) {
-      if (isUserCancelledError(contractErr) || input.signal?.aborted) {
-        const normalized = normalizeCancellationOrExecutionError(contractErr, undefined, {
-          signal: input.signal,
-          dispatched: true,
-        });
-        const cancelState: "not_executed" | "execution_unknown" =
-          normalized.executionState === "not_executed" ? "not_executed" : "execution_unknown";
-        aisStep.state = cancelState;
-        aisStep.detail = `user_cancelled (search_contract): ${normalized.message}`;
-        pushStep(
-          "main",
-          input.mainAdapter.profile.id,
-          input.mainAdapter.profile.kind,
-          "not_executed",
-          "user_cancelled (not dispatched)"
-        );
-        throwTurnCancelled(cancelState, normalized.message);
-      }
-      throw contractErr;
-    }
 
-    try {
-      aisPacket = await executeAisCoreService({
-        aisContent: aisContractRes.ok ? aisContractRes.content : null,
-        aisError: aisContractRes.ok ? undefined : aisContractRes.error,
-        contract: searchContract,
-        aisSettings,
-        fallbackSettings,
-        aisCliProfile: input.aisCliProfile ?? null,
-        localModelAdapter: coverage.adapter(usedRouterAdapter, "ais", turnId),
-        fallbackApiAdapter: fallbackApiAdapter ? coverage.adapter(fallbackApiAdapter, "ais", turnId) : null,
-        transport: input.aisTransport ? {
-          ...input.aisTransport,
-          codexSearchTurn: (params) => coverage.observe("ais", () => input.aisTransport!.codexSearchTurn({ ...params, turnId }), true),
-          claudeSearchTurn: (params) => coverage.observe("ais", () => input.aisTransport!.claudeSearchTurn({ ...params, turnId })),
-        } : null,
-        fallbacks,
-        signal: input.signal,
-        onPhase: emitPhase,
-      });
-      if (contractUsage) {
-        aisPacket = {
-          ...aisPacket,
-          usage: combineUsages(contractUsage, aisPacket.usage),
-        };
+      try {
+        aisPacket = await executeAisCoreService({
+          aisContent: aisContractRes.ok ? aisContractRes.content : null,
+          aisError: aisContractRes.ok ? undefined : aisContractRes.error,
+          contract: searchContract,
+          aisSettings,
+          fallbackSettings,
+          aisCliProfile: input.aisCliProfile ?? null,
+          localModelAdapter: coverage.adapter(usedRouterAdapter, "ais", turnId),
+          fallbackApiAdapter: fallbackApiAdapter ? coverage.adapter(fallbackApiAdapter, "ais", turnId) : null,
+          transport: input.aisTransport ? {
+            ...input.aisTransport,
+            codexSearchTurn: (params) => coverage.observe("ais", () => input.aisTransport!.codexSearchTurn({ ...params, turnId }), true, input.aisCliProfile ?? undefined),
+            claudeSearchTurn: (params) => coverage.observe("ais", () => input.aisTransport!.claudeSearchTurn({ ...params, turnId }), false, input.aisCliProfile ?? undefined),
+          } : null,
+          fallbacks,
+          signal: scope.signal,
+          onPhase: emitPhase,
+        });
+        if (scope.signal.aborted) throw new UserCancelledError("execution_unknown", undefined, { partialAis: aisPacket });
+        if (contractUsage) {
+          aisPacket = {
+            ...aisPacket,
+            usage: combineUsages(contractUsage, aisPacket.usage),
+          };
+        }
+        const hasExecutedAction =
+          aisPacket.actionsPerformed?.some((a) => a.status === "EXECUTED") ?? false;
+        const hasUnknownAction =
+          aisPacket.actionsPerformed?.some((a) => a.status === "UNKNOWN") ?? false;
+        aisStep.state =
+          aisPacket.status === "NOT_EXECUTED"
+            ? "not_executed"
+            : aisPacket.status === "PARTIAL" && !hasExecutedAction && hasUnknownAction
+            ? "execution_unknown"
+            : aisPacket.status === "EXECUTED" || aisPacket.status === "PARTIAL"
+            ? "executed_success"
+            : "not_executed";
+        aisStep.detail = `${aisPacket.executor} (${aisPacket.status} · ${searchContract.mode}/${searchContract.depth})`;
+      } catch (err) {
+        if (scope.expired && !input.signal?.aborted) throw err;
+        if (isUserCancelledError(err) || input.signal?.aborted) {
+          const normalized = normalizeCancellationOrExecutionError(err, undefined, {
+            signal: scope.signal,
+            dispatched: true,
+          });
+          const cancelState: "not_executed" | "execution_unknown" =
+            normalized.executionState === "not_executed" ? "not_executed" : "execution_unknown";
+          const preservedAis: EvidencePacket =
+            err instanceof UserCancelledError && err.partialAis
+              ? {
+                  ...err.partialAis,
+                  usage: combineUsages(contractUsage, err.partialAis.usage),
+                }
+              : makeNotExecutedPacket({
+                  reason: `AIS đã dừng theo yêu cầu (${cancelState}): ${normalized.message}`,
+                  contract: searchContract,
+                  requestedSpans,
+                  semanticScope,
+                  bypassCache: searchContract.freshExecutionRequired && !searchContract.explicitReuseAllowed,
+                });
+          aisPacket = preservedAis;
+          aisStep.state = cancelState;
+          aisStep.detail = `user_cancelled: ${preservedAis.status} (${preservedAis.actualReads?.length ?? 0} reads)`;
+          pushStep(
+            "main",
+            input.mainAdapter.profile.id,
+            input.mainAdapter.profile.kind,
+            "not_executed",
+            "user_cancelled (not dispatched)"
+          );
+          throwTurnCancelled(cancelState, normalized.message, preservedAis);
+        }
+        const msg = err instanceof Error ? err.message : String(err);
+        const errState = classifyExecutionError(err);
+        aisStep.state = errState;
+        aisStep.detail = msg;
+        warnings.push(`AIS gặp lỗi thực thi (${errState}): ${msg}`);
+        const bypass = searchContract.freshExecutionRequired && !searchContract.explicitReuseAllowed;
+        if (err instanceof AisPartialFailureError && err.partialEvidence) {
+          const prior = err.partialEvidence;
+          const sources = prior.sources.map(({ content: _content, ...source }) => source);
+          const actualReads = sources.filter(isClaimSupportEligible);
+          const observed = prior.actionsPerformed.some((action) => action.status === "EXECUTED");
+          aisPacket = {
+            status: "PARTIAL",
+            executor: aisSettings.preferredMode,
+            observedExecutor: observed ? aisSettings.preferredMode : "UNKNOWN",
+            reason: `AIS chưa hoàn tất (${errState}): ${msg}`,
+            contract: searchContract, requestedSpans, semanticScope,
+            queries: [...prior.queries],
+            cacheHits: prior.actionsPerformed.filter((action) => action.action === "CACHE_READ" && action.status === "EXECUTED").length,
+            bypassCache: bypass,
+            supportedFindings: [...prior.supportedFindings], sources, actualReads,
+            materialInferences: [...prior.materialInferences], conflicts: [...prior.conflicts],
+            decisiveGaps: [...prior.decisiveGaps],
+            qualityTarget: searchContract.researchStrategy.qualityTarget,
+            achievedCoverage: `Giữ lại ${actualReads.length} nguồn đã đọc trước khi lỗi.`,
+            toolAccessLimits: [...prior.toolAccessLimits, msg],
+            actionsPerformed: [...prior.actionsPerformed], usage: prior.usage,
+          };
+        } else if (errState === "not_executed") {
+          aisPacket = makeNotExecutedPacket({
+            reason: `AIS chưa thực thi (pre-submission/unavailable): ${msg}`,
+            contract: searchContract,
+            requestedSpans,
+            semanticScope,
+            bypassCache: bypass,
+          });
+        } else {
+          aisPacket = {
+            status: "PARTIAL",
+            executor: aisSettings.preferredMode,
+            observedExecutor: "UNKNOWN",
+            reason: `Lỗi sau khi khởi tạo thực thi AIS (${errState}): ${msg}`,
+            contract: searchContract,
+            requestedSpans,
+            semanticScope,
+            queries: [],
+            cacheHits: 0,
+            bypassCache: bypass,
+            supportedFindings: [],
+            sources: [],
+            actualReads: [],
+            materialInferences: [],
+            conflicts: [],
+            decisiveGaps: [`Không xác nhận được kết quả thực thi AIS (${errState}): ${msg}`],
+            qualityTarget: searchContract.researchStrategy.qualityTarget,
+            achievedCoverage: `Không xác định được bao phủ do lỗi thực thi (${errState}).`,
+            toolAccessLimits: [`Lỗi trong quá trình thực thi AIS (${errState}): ${msg}`],
+            actionsPerformed: [
+              {
+                action: "SEARCH",
+                target: searchContract.question.target,
+                executor: aisSettings.preferredMode,
+                status: "UNKNOWN",
+                evidenceBasis: `attempt interrupted with ${errState}: ${msg}`,
+              },
+              {
+                action: "READ",
+                target: searchContract.question.target,
+                executor: aisSettings.preferredMode,
+                status: "UNKNOWN",
+                evidenceBasis: `attempt interrupted with ${errState}; no host read trace observed`,
+              },
+            ],
+          };
+        }
+        aisPacket = { ...aisPacket, usage: combineUsages(contractUsage, aisPacket.usage) };
       }
-      const hasExecutedAction =
-        aisPacket.actionsPerformed?.some((a) => a.status === "EXECUTED") ?? false;
-      const hasUnknownAction =
-        aisPacket.actionsPerformed?.some((a) => a.status === "UNKNOWN") ?? false;
-      aisStep.state =
-        aisPacket.status === "NOT_EXECUTED"
-          ? "not_executed"
-          : aisPacket.status === "PARTIAL" && !hasExecutedAction && hasUnknownAction
-          ? "execution_unknown"
-          : aisPacket.status === "EXECUTED" || aisPacket.status === "PARTIAL"
-          ? "executed_success"
-          : "not_executed";
-      aisStep.detail = `${aisPacket.executor} (${aisPacket.status} · ${searchContract.mode}/${searchContract.depth})`;
     } catch (err) {
-      if (isUserCancelledError(err) || input.signal?.aborted) {
-        const normalized = normalizeCancellationOrExecutionError(err, undefined, {
-          signal: input.signal,
-          dispatched: true,
-        });
-        const cancelState: "not_executed" | "execution_unknown" =
-          normalized.executionState === "not_executed" ? "not_executed" : "execution_unknown";
-        const preservedAis: EvidencePacket =
-          err instanceof UserCancelledError && err.partialAis
-            ? {
-                ...err.partialAis,
-                usage: combineUsages(contractUsage, err.partialAis.usage),
-              }
-            : makeNotExecutedPacket({
-                reason: `AIS đã dừng theo yêu cầu (${cancelState}): ${normalized.message}`,
-                contract: searchContract,
-                requestedSpans,
-                semanticScope,
-                bypassCache: searchContract.freshExecutionRequired && !searchContract.explicitReuseAllowed,
-              });
-        aisPacket = preservedAis;
-        aisStep.state = cancelState;
-        aisStep.detail = `user_cancelled: ${preservedAis.status} (${preservedAis.actualReads?.length ?? 0} reads)`;
-        pushStep(
-          "main",
-          input.mainAdapter.profile.id,
-          input.mainAdapter.profile.kind,
-          "not_executed",
-          "user_cancelled (not dispatched)"
-        );
-        throwTurnCancelled(cancelState, normalized.message, preservedAis);
+      if (input.signal?.aborted) {
+        if (err instanceof UserCancelledError && err.partialTrace) throw err;
+        const state = err instanceof ExecutionError && err.executionState === "not_executed" ? "not_executed" : "execution_unknown";
+        aisStep.state = state;
+        pushStep("main", input.mainAdapter.profile.id, input.mainAdapter.profile.kind, "not_executed", "user_cancelled (not dispatched)");
+        throwTurnCancelled(state, err instanceof Error ? err.message : undefined, err instanceof UserCancelledError ? err.partialAis : undefined);
       }
-      const msg = err instanceof Error ? err.message : String(err);
-      const errState = classifyExecutionError(err);
-      aisStep.state = errState;
-      aisStep.detail = msg;
-      warnings.push(`AIS gặp lỗi thực thi (${errState}): ${msg}`);
-      const bypass = searchContract.freshExecutionRequired && !searchContract.explicitReuseAllowed;
-      if (err instanceof AisPartialFailureError && err.partialEvidence) {
-        const prior = err.partialEvidence;
-        const sources = prior.sources.map(({ content: _content, ...source }) => source);
-        const actualReads = sources.filter(isClaimSupportEligible);
-        const observed = prior.actionsPerformed.some((action) => action.status === "EXECUTED");
-        aisPacket = {
-          status: "PARTIAL",
-          executor: aisSettings.preferredMode,
-          observedExecutor: observed ? aisSettings.preferredMode : "UNKNOWN",
-          reason: `AIS chưa hoàn tất (${errState}): ${msg}`,
-          contract: searchContract, requestedSpans, semanticScope,
-          queries: [...prior.queries],
-          cacheHits: prior.actionsPerformed.filter((action) => action.action === "CACHE_READ" && action.status === "EXECUTED").length,
-          bypassCache: bypass,
-          supportedFindings: [...prior.supportedFindings], sources, actualReads,
-          materialInferences: [...prior.materialInferences], conflicts: [...prior.conflicts],
-          decisiveGaps: [...prior.decisiveGaps],
-          qualityTarget: searchContract.researchStrategy.qualityTarget,
-          achievedCoverage: `Giữ lại ${actualReads.length} nguồn đã đọc trước khi lỗi.`,
-          toolAccessLimits: [...prior.toolAccessLimits, msg],
-          actionsPerformed: [...prior.actionsPerformed], usage: prior.usage,
-        };
-      } else if (errState === "not_executed") {
-        aisPacket = makeNotExecutedPacket({
-          reason: `AIS chưa thực thi (pre-submission/unavailable): ${msg}`,
-          contract: searchContract,
-          requestedSpans,
-          semanticScope,
-          bypassCache: bypass,
-        });
-      } else {
-        aisPacket = {
-          status: "PARTIAL",
-          executor: aisSettings.preferredMode,
-          observedExecutor: "UNKNOWN",
-          reason: `Lỗi sau khi khởi tạo thực thi AIS (${errState}): ${msg}`,
-          contract: searchContract,
-          requestedSpans,
-          semanticScope,
-          queries: [],
-          cacheHits: 0,
-          bypassCache: bypass,
-          supportedFindings: [],
-          sources: [],
-          actualReads: [],
-          materialInferences: [],
-          conflicts: [],
-          decisiveGaps: [`Không xác nhận được kết quả thực thi AIS (${errState}): ${msg}`],
-          qualityTarget: searchContract.researchStrategy.qualityTarget,
-          achievedCoverage: `Không xác định được bao phủ do lỗi thực thi (${errState}).`,
-          toolAccessLimits: [`Lỗi trong quá trình thực thi AIS (${errState}): ${msg}`],
-          actionsPerformed: [
-            {
-              action: "SEARCH",
-              target: searchContract.question.target,
-              executor: aisSettings.preferredMode,
-              status: "UNKNOWN",
-              evidenceBasis: `attempt interrupted with ${errState}: ${msg}`,
-            },
-            {
-              action: "READ",
-              target: searchContract.question.target,
-              executor: aisSettings.preferredMode,
-              status: "UNKNOWN",
-              evidenceBasis: `attempt interrupted with ${errState}; no host read trace observed`,
-            },
-          ],
-        };
-      }
-      aisPacket = { ...aisPacket, usage: combineUsages(contractUsage, aisPacket.usage) };
+      if (!scope.expired) throw err;
+      const retained = err instanceof UserCancelledError && err.partialAis ? err.partialAis
+        : makeNotExecutedPacket({ reason: "ais_time_budget", contract: searchContract, requestedSpans, semanticScope,
+          bypassCache: searchContract.freshExecutionRequired && !searchContract.explicitReuseAllowed });
+      const dispatched = coverage.records.filter((r) => r.phase === "ais").length > receiptsBeforeAis;
+      aisPacket = timeBudgetPacket(retained, dispatched);
+      aisPacket.usage = coverage.knownUsage("ais") ?? combineUsages(contractUsage, retained.usage);
+      aisStep.state = aisPacket.status === "NOT_EXECUTED" ? "not_executed" : "execution_unknown";
+      aisStep.detail = "ais_time_budget";
+      warnings.push("ais_time_budget");
+    } finally {
+      scope.dispose();
+      aisElapsedMs = aisDuration();
+      input.onAisActivity?.(null);
     }
   }
-
-  if (aisStartedAt !== undefined) aisElapsedMs = aisDuration();
 
   // Enforce /AT source boundary physically in messages array
   const finalMessages: ModelMessage[] =

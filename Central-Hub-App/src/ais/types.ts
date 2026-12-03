@@ -70,6 +70,7 @@ export interface AisActionRecord {
 }
 
 export interface AisSettings {
+  timeBudgetSecs?: number | null;
   preferredMode: AisMode;
   preferredCliProfileId: string | null;
   fallbackLocalMode: LocalAisMode;

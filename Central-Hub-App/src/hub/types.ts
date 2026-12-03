@@ -237,9 +237,23 @@ export interface ProviderProfile {
   supportsTemperature: boolean;
   supportsJsonMode: boolean;
   streaming: boolean;
+  localBudget?: LocalTokenBudget;
+}
+
+export type UiLanguage = "en" | "vi";
+
+export interface LocalTokenBudget {
+  enabled: boolean;
+  tokenBudget: number | null;
+  cycle: "daily" | "monthly" | "manual";
+  warnRemainingPercent: number;
+  hardBlockEnabled: boolean;
+  blockRemainingPercent: number;
+  manualResetAt?: string;
 }
 
 export interface AppSettings {
+  uiLanguage?: UiLanguage;
   hubDir: string;
   activeMainProfileId: string;
   activeRouterProfileId: string | null;

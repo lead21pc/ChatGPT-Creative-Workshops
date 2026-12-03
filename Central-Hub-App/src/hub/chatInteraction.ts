@@ -268,8 +268,10 @@ export function applyTurnFailureToSessions(params: {
   executionState: ExecutionState;
   partialTrace?: TurnTrace;
   nowIso?: string;
+  localizeNotice?: (source: string) => string;
 }): ChatSession[] {
   const nowIso = params.nowIso ?? new Date().toISOString();
+  const localize = params.localizeNotice ?? ((source: string) => source);
   const stateNote =
     params.executionState === "execution_unknown"
       ? "Trạng thái thực thi: UNKNOWN (yêu cầu cũ có thể đã được gửi lên provider nhưng không quan sát được kết thúc hợp lệ; bấm Thử lại sẽ tạo một lượt mới độc lập)."
@@ -278,7 +280,7 @@ export function applyTurnFailureToSessions(params: {
   const failureNotice: ChatMessage = {
     id: `m_${Date.now()}_err`,
     role: "assistant",
-    content: `Không thể hoàn tất lượt chạy (lịch sử hội thoại và nội dung nhập của bạn được giữ nguyên).\n\n${stateNote}\n\n${params.errMsg}`,
+    content: localize(`Không thể hoàn tất lượt chạy (lịch sử hội thoại và nội dung nhập của bạn được giữ nguyên).\n\n${localize(stateNote)}\n\n${localize(params.errMsg)}`),
     createdAt: nowIso,
     error: params.errMsg,
     retryText: params.sentPrompt,
@@ -306,6 +308,7 @@ export function applyTurnCancelledToSessions(params: {
   detail?: string;
   partialTrace?: TurnTrace;
   nowIso?: string;
+  localizeNotice?: (source: string) => string;
 }): ChatSession[] {
   const nowIso = params.nowIso ?? new Date().toISOString();
   const bodyLines: string[] = ["Đã dừng theo yêu cầu."];
@@ -332,7 +335,7 @@ export function applyTurnCancelledToSessions(params: {
   const cancelNotice: ChatMessage = {
     id: `m_${Date.now()}_cancel`,
     role: "assistant",
-    content: bodyLines.join("\n\n"),
+    content: bodyLines.map(params.localizeNotice ?? ((source: string) => source)).join("\n\n"),
     createdAt: nowIso,
     error: `user_cancelled (${params.executionState})`,
     retryText: params.sentPrompt,
@@ -368,6 +371,7 @@ export function finalizeResolvedTurnOutcome(params: {
   trace: TurnTrace;
   wasManuallyRenamed: boolean;
   nowIso?: string;
+  localizeNotice?: (source: string) => string;
 }): {
   outcome: "committed_success" | "cancelled";
   sessions: ChatSession[];
@@ -390,6 +394,7 @@ export function finalizeResolvedTurnOutcome(params: {
         executionState: "execution_unknown",
         partialTrace: cancelledTrace,
         nowIso: params.nowIso,
+        localizeNotice: params.localizeNotice,
       }),
       drafts: restoreDraftIfEmpty(params.drafts, params.targetSessionId, params.userMsg.content),
     };
