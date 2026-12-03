@@ -5,10 +5,16 @@ import { resolveEscapeAction, resolveGlobalShortcut } from "../keyboardShortcuts
 import {
   commitSettingsWithStagedSecrets,
   computeCredentialDisplayState,
+  loadCredentialStatuses,
   validateProfileBaseUrl,
   validateSettingsDraft,
 } from "../settingsValidation";
-import { buildTraceSummary, getAisStatusDisplay, getExecutionStateDisplay } from "../traceSummary";
+import {
+  buildTraceDetailModel,
+  buildTraceSummary,
+  getAisStatusDisplay,
+  getExecutionStateDisplay,
+} from "../traceSummary";
 
 function makeBaseTrace(overrides: Partial<TurnTrace> = {}): TurnTrace {
   return {
@@ -130,17 +136,42 @@ describe("M4.3 Settings validation & staged credentials", () => {
     expect(res.fieldErrors["fallback.apiProfileId"]).toBeTruthy();
   });
 
-  it("represents all credential states clearly and defers secret writes/deletes until Settings save succeeds", async () => {
-    expect(computeCredentialDisplayState(true).state).toBe("stored");
-    expect(computeCredentialDisplayState(false).state).toBe("missing");
+  it("represents all credential states including unknown/error and isolates partial hasSecret failures", async () => {
+    expect(computeCredentialDisplayState("stored")).toEqual({
+      state: "stored",
+      label: "Đã lưu khóa",
+    });
+    expect(computeCredentialDisplayState("missing")).toEqual({
+      state: "missing",
+      label: "Chưa lưu khóa",
+    });
+    expect(computeCredentialDisplayState("unknown")).toEqual({
+      state: "unknown",
+      label: "Không đọc được trạng thái khóa",
+    });
     expect(
-      computeCredentialDisplayState(true, { action: "set", value: "new-secret" }).state
+      computeCredentialDisplayState("stored", { action: "set", value: "new-secret" }).state
     ).toBe("replacing");
     expect(
-      computeCredentialDisplayState(false, { action: "set", value: "new-secret" }).state
+      computeCredentialDisplayState("missing", { action: "set", value: "new-secret" }).state
     ).toBe("saving_new");
-    expect(computeCredentialDisplayState(true, { action: "delete" }).state).toBe(
+    expect(computeCredentialDisplayState("stored", { action: "delete" }).state).toBe(
       "deleting_on_save"
+    );
+
+    const statuses = await loadCredentialStatuses(["ref:a", "ref:b", "ref:c"], async (ref) => {
+      if (ref === "ref:a") return true;
+      if (ref === "ref:b") return false;
+      throw new Error("vault locked");
+    });
+    expect(statuses["ref:a"]).toEqual({ status: "stored" });
+    expect(statuses["ref:b"]).toEqual({ status: "missing" });
+    expect(statuses["ref:c"].status).toBe("unknown");
+    expect(statuses["ref:c"].error).toContain("vault locked");
+    expect(computeCredentialDisplayState(statuses["ref:a"].status).label).toBe("Đã lưu khóa");
+    expect(computeCredentialDisplayState(statuses["ref:b"].status).label).toBe("Chưa lưu khóa");
+    expect(computeCredentialDisplayState(statuses["ref:c"].status).label).toBe(
+      "Không đọc được trạng thái khóa"
     );
 
     const setSecretFn = vi.fn(async () => {});
@@ -245,8 +276,8 @@ describe("M4.3 Trace summary derivation & provenance honesty", () => {
     expect(summary.warningCount).toBe(0);
   });
 
-  it("surfaces CLI -> API fallback path and AIS PARTIAL state clearly", () => {
-    const fbAisTrace = makeBaseTrace({
+  it("derives Main and AIS fallback labels from phase/fromProfile/toProfile without hardcoding CLI -> API", () => {
+    const mainFbTrace = makeBaseTrace({
       fallbacks: [
         {
           phase: "main",
@@ -273,15 +304,120 @@ describe("M4.3 Trace summary derivation & provenance honesty", () => {
       warnings: ["Cảnh báo 1"],
       totalUsage: undefined,
     });
-    const summary = buildTraceSummary(fbAisTrace);
-    expect(summary.hasFallback).toBe(true);
-    expect(summary.fallbackLabel).toContain("CLI → API fallback");
-    expect(summary.fallbackPaths).toEqual(["Codex CLI → OpenAI API"]);
-    expect(summary.aisRelevant).toBe(true);
-    expect(summary.aisTone).toBe("warn");
-    expect(summary.aisStatusLabel).toBe("AIS: Bằng chứng một phần");
-    expect(summary.warningCount).toBe(1);
-    expect(summary.usageLabel).toBeNull();
+    const mainSummary = buildTraceSummary(mainFbTrace);
+    expect(mainSummary.hasFallback).toBe(true);
+    expect(mainSummary.fallbackLabel).toBe("Fallback Main: Codex CLI → OpenAI API");
+    expect(mainSummary.fallbackLabel).not.toContain("CLI → API fallback");
+    expect(mainSummary.fallbackPaths).toEqual(["Codex CLI → OpenAI API"]);
+    expect(mainSummary.aisRelevant).toBe(true);
+    expect(mainSummary.aisTone).toBe("warn");
+    expect(mainSummary.aisStatusLabel).toBe("AIS: Bằng chứng một phần");
+    expect(mainSummary.warningCount).toBe(1);
+    expect(mainSummary.usageLabel).toBeNull();
+
+    const aisFbTrace = makeBaseTrace({
+      fallbacks: [
+        {
+          phase: "ais",
+          fromProfile: "CLI Native (Codex)",
+          toProfile: "local_pipeline (Brave + GPT-4.1-mini)",
+          reason: "CLI web access timeout",
+          primaryExecutionState: "executed_failed",
+        },
+      ],
+    });
+    const aisSummary = buildTraceSummary(aisFbTrace);
+    expect(aisSummary.hasFallback).toBe(true);
+    expect(aisSummary.fallbackLabel).toBe(
+      "Fallback AIS: CLI Native (Codex) → local_pipeline (Brave + GPT-4.1-mini)"
+    );
+    expect(aisSummary.fallbackLabel).not.toContain("CLI → API fallback");
+    expect(aisSummary.fallbackPaths).toEqual([
+      "CLI Native (Codex) → local_pipeline (Brave + GPT-4.1-mini)",
+    ]);
+
+    const multiFbTrace = makeBaseTrace({
+      fallbacks: [
+        {
+          phase: "ais",
+          fromProfile: "CLI Native (Codex)",
+          toProfile: "local_pipeline (Brave + GPT)",
+          reason: "Quota",
+        },
+        {
+          phase: "main",
+          fromProfile: "Codex CLI",
+          toProfile: "OpenAI API",
+          reason: "HTTP 429",
+        },
+      ],
+    });
+    const multiSummary = buildTraceSummary(multiFbTrace);
+    expect(multiSummary.fallbackLabel).toBe("2 lần chuyển dự phòng");
+    expect(multiSummary.fallbackPaths).toEqual([
+      "CLI Native (Codex) → local_pipeline (Brave + GPT)",
+      "Codex CLI → OpenAI API",
+    ]);
+    expect(multiSummary.fallbackEntries).toEqual([
+      "Fallback AIS: CLI Native (Codex) → local_pipeline (Brave + GPT)",
+      "Fallback Main: Codex CLI → OpenAI API",
+    ]);
+  });
+
+  it("preserves full package/leaf/AIS provenance and keeps sources strictly distinct from actualReads", () => {
+    const sourceA = {
+      index: 1,
+      title: "Search snippet A",
+      url: "https://example.com/snippet-only",
+      readLevel: "cli_search_hit" as const,
+      snippet: "Search hit only",
+    };
+    const sourceB = {
+      index: 2,
+      title: "Verified read B",
+      url: "https://example.com/verified-doc",
+      readLevel: "extracted_page" as const,
+      content: "Full page content",
+    };
+
+    const trace = makeBaseTrace({
+      selectedPackages: ["HUB-PKG-TECHNICAL", "HUB-PKG-SECURITY"],
+      selectedLeaves: ["TECH-AUDIT", "SEC-BOUNDARY"],
+      ais: {
+        status: "PARTIAL",
+        executor: "local_pipeline",
+        reason: "One source fetched, one search-only",
+        requestedSpans: ["M4.3 validation", "Credential keyring"],
+        semanticScope: "Central Hub M4.3 specs",
+        applicability: "Central-Hub-App desktop",
+        qualityTarget: "Official primary docs only",
+        queries: ["central hub spec"],
+        cacheHits: 0,
+        bypassCache: true,
+        supportedFindings: ["Read B confirms credential rule [S2]"],
+        sources: [sourceA, sourceB],
+        actualReads: [sourceB],
+        conflicts: [],
+        decisiveGaps: ["Source A not fetched"],
+      },
+    });
+
+    const detail = buildTraceDetailModel(trace);
+    expect(detail.selectedPackages).toEqual(["HUB-PKG-TECHNICAL", "HUB-PKG-SECURITY"]);
+    expect(detail.selectedLeaves).toEqual(["TECH-AUDIT", "SEC-BOUNDARY"]);
+    expect(detail.ais.requestedSpans).toEqual(["M4.3 validation", "Credential keyring"]);
+    expect(detail.ais.semanticScope).toBe("Central Hub M4.3 specs");
+    expect(detail.ais.applicability).toBe("Central-Hub-App desktop");
+    expect(detail.ais.qualityTarget).toBe("Official primary docs only");
+    expect(detail.ais.observedSourceCount).toBe(2);
+    expect(detail.ais.actualReadCount).toBe(1);
+    expect(detail.ais.observedSources.map((s) => s.url)).toEqual([
+      "https://example.com/snippet-only",
+      "https://example.com/verified-doc",
+    ]);
+    expect(detail.ais.actualReads?.map((s) => s.url)).toEqual([
+      "https://example.com/verified-doc",
+    ]);
   });
 });
 

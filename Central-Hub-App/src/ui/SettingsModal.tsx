@@ -41,7 +41,9 @@ import type { AppSettings, HubSnapshot, ProviderProfile } from "../hub/types";
 import {
   commitSettingsWithStagedSecrets,
   computeCredentialDisplayState,
+  loadCredentialStatuses,
   validateSettingsDraft,
+  type CredentialStatusEntry,
   type SettingsSectionId,
   type StagedSecretChange,
 } from "./settingsValidation";
@@ -144,7 +146,7 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
     settings.activeMainProfileId || settings.profiles[0]?.id || ""
   );
   const [appDataDir, setAppDataDir] = useState<string>("");
-  const [secretStatus, setSecretStatus] = useState<Record<string, boolean>>({});
+  const [secretStatus, setSecretStatus] = useState<Record<string, CredentialStatusEntry>>({});
   const [stagedSecrets, setStagedSecrets] = useState<Record<string, StagedSecretChange>>({});
   const [keyDraftInputs, setKeyDraftInputs] = useState<Record<string, string>>({});
   const [aisStatusMessage, setAisStatusMessage] = useState("");
@@ -202,11 +204,9 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
     for (const p of draft.profiles) {
       if (p.secretRef.trim()) refs.add(p.secretRef.trim());
     }
-    Promise.all(Array.from(refs).map(async (ref) => [ref, await hasSecret(ref)] as const))
-      .then((entries) => {
-        if (active) setSecretStatus(Object.fromEntries(entries));
-      })
-      .catch(() => {});
+    void loadCredentialStatuses(Array.from(refs), hasSecret).then((entries) => {
+      if (active) setSecretStatus(entries);
+    });
     return () => {
       active = false;
     };
@@ -437,10 +437,8 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
 
       const refreshedRefs = Object.keys(stagedSecrets);
       if (refreshedRefs.length > 0) {
-        const refreshedEntries = await Promise.all(
-          refreshedRefs.map(async (ref) => [ref, await hasSecret(ref)] as const)
-        );
-        setSecretStatus((prev) => ({ ...prev, ...Object.fromEntries(refreshedEntries) }));
+        const refreshedEntries = await loadCredentialStatuses(refreshedRefs, hasSecret);
+        setSecretStatus((prev) => ({ ...prev, ...refreshedEntries }));
       }
 
       if (secretErrors.length > 0) {
@@ -498,17 +496,29 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
     );
   };
 
-  const renderCredBadge = (hasStored: boolean, staged?: StagedSecretChange) => {
-    const info = computeCredentialDisplayState(hasStored, staged);
+  const renderCredBadge = (
+    entry: CredentialStatusEntry | undefined,
+    staged?: StagedSecretChange
+  ) => {
+    if (!entry && !staged) {
+      return <span className="chip cred-badge-missing">Đang kiểm tra khóa…</span>;
+    }
+    const info = computeCredentialDisplayState(entry?.status ?? "unknown", staged);
     const cls =
       info.state === "stored"
         ? "cred-badge-stored"
         : info.state === "deleting_on_save"
           ? "cred-badge-delete"
-          : info.state === "replacing" || info.state === "saving_new"
-            ? "cred-badge-replacing"
-            : "cred-badge-missing";
-    return <span className={`chip ${cls}`}>{info.label}</span>;
+          : info.state === "unknown"
+            ? "cred-badge-unknown"
+            : info.state === "replacing" || info.state === "saving_new"
+              ? "cred-badge-replacing"
+              : "cred-badge-missing";
+    return (
+      <span className={`chip ${cls}`} title={entry?.error}>
+        {info.label}
+      </span>
+    );
   };
 
   const braveRef = aisCfg.braveSecretRef.trim() || DEFAULT_AIS_SETTINGS.braveSecretRef;
@@ -712,7 +722,7 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
                   {!selectedIsCli && selectedProfile.secretRef.trim() && (
                     <>
                       {renderCredBadge(
-                        Boolean(secretStatus[selectedProfile.secretRef.trim()]),
+                        secretStatus[selectedProfile.secretRef.trim()],
                         stagedSecrets[selectedProfile.secretRef.trim()]
                       )}
                       <button
@@ -1017,7 +1027,7 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
               <div className="field">
                 <label>Khóa Brave Search (quản lý ở Credentials)</label>
                 <div className="field-row" style={{ flexWrap: "wrap" }}>
-                  {renderCredBadge(Boolean(secretStatus[braveRef]), stagedSecrets[braveRef])}
+                  {renderCredBadge(secretStatus[braveRef], stagedSecrets[braveRef])}
                   <button
                     type="button"
                     className="btn btn-sm"
@@ -1125,7 +1135,8 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
               apiProfiles.map((p) => {
                 const ref = p.secretRef.trim();
                 const refErrKey = `profile:${p.id}:secretRef`;
-                const hasStored = ref ? Boolean(secretStatus[ref]) : false;
+                const credEntry = ref ? secretStatus[ref] : undefined;
+                const isStored = credEntry?.status === "stored";
                 const staged = ref ? stagedSecrets[ref] : undefined;
                 const inputVal = ref ? (keyDraftInputs[ref] ?? "") : "";
                 return (
@@ -1136,11 +1147,18 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
                         <span className="label-tiny">({p.baseUrl || "chưa có URL"})</span>
                       </div>
                       {ref ? (
-                        renderCredBadge(hasStored, staged)
+                        renderCredBadge(credEntry, staged)
                       ) : (
                         <span className="chip chip-muted">Không dùng secretRef (cục bộ)</span>
                       )}
                     </div>
+
+                    {ref && credEntry?.status === "unknown" && (
+                      <div className="cred-read-error" role="status">
+                        Không đọc được trạng thái khóa (<code>{ref}</code>)
+                        {credEntry.error ? `: ${credEntry.error}` : "."}
+                      </div>
+                    )}
 
                     <div className="field-grid">
                       <div className="field">
@@ -1179,12 +1197,14 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
                             placeholder={
                               !ref
                                 ? "Đặt secretRef để gắn khóa"
-                                : hasStored
+                                : isStored
                                   ? "Nhập khóa mới để thay thế…"
-                                  : "Nhập API key mới…"
+                                  : credEntry?.status === "unknown"
+                                    ? "Nhập khóa để ghi lại…"
+                                    : "Nhập API key mới…"
                             }
                           />
-                          {hasStored && ref && staged?.action !== "delete" && (
+                          {isStored && ref && staged?.action !== "delete" && (
                             <button
                               type="button"
                               className="btn btn-danger btn-sm"
@@ -1213,71 +1233,85 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
             )}
 
             {/* Brave Search Credential */}
-            <div className="cred-card">
-              <div className="field-row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
-                <div>
-                  <strong>Brave Search API Key</strong>{" "}
-                  <span className="label-tiny">(Local AIS & dự phòng CLI hết hạn mức)</span>
-                </div>
-                {renderCredBadge(Boolean(secretStatus[braveRef]), stagedSecrets[braveRef])}
-              </div>
-              <div className="field-grid">
-                <div className="field">
-                  <label>Mã tham chiếu Brave (ais.braveSecretRef)</label>
-                  <input
-                    ref={registerFieldRef("ais.braveSecretRef")}
-                    className={
-                      showValidationErrors && validation.fieldErrors["ais.braveSecretRef"]
-                        ? "field-invalid"
-                        : ""
-                    }
-                    value={aisCfg.braveSecretRef}
-                    onChange={(e) =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        ais: { ...aisCfg, braveSecretRef: e.target.value },
-                      }))
-                    }
-                    placeholder="ais:brave"
-                  />
-                  {renderFieldError("ais.braveSecretRef")}
-                </div>
-                <div className="field">
-                  <label>Nhập Brave API key mới (chỉ lưu khi bấm Lưu cài đặt)</label>
-                  <div className="field-row">
-                    <input
-                      type="password"
-                      autoComplete="new-password"
-                      value={keyDraftInputs[braveRef] ?? ""}
-                      onChange={(e) => stageSecretValue(braveRef, e.target.value)}
-                      placeholder={
-                        secretStatus[braveRef]
-                          ? "Nhập khóa mới để thay thế…"
-                          : "Bỏ trống nếu chỉ dùng CLI Native Search"
-                      }
-                    />
-                    {secretStatus[braveRef] && stagedSecrets[braveRef]?.action !== "delete" && (
-                      <button
-                        type="button"
-                        className="btn btn-danger btn-sm"
-                        onClick={() => stageSecretDeletion(braveRef)}
-                      >
-                        Xóa khóa
-                      </button>
-                    )}
-                    {stagedSecrets[braveRef] && (
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        onClick={() => revertStagedSecret(braveRef)}
-                      >
-                        <Undo2 size={12} /> Hoàn tác
-                      </button>
-                    )}
+            {(() => {
+              const braveEntry = secretStatus[braveRef];
+              const braveStored = braveEntry?.status === "stored";
+              return (
+                <div className="cred-card">
+                  <div className="field-row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
+                    <div>
+                      <strong>Brave Search API Key</strong>{" "}
+                      <span className="label-tiny">(Local AIS & dự phòng CLI hết hạn mức)</span>
+                    </div>
+                    {renderCredBadge(braveEntry, stagedSecrets[braveRef])}
+                  </div>
+                  {braveEntry?.status === "unknown" && (
+                    <div className="cred-read-error" role="status">
+                      Không đọc được trạng thái khóa (<code>{braveRef}</code>)
+                      {braveEntry.error ? `: ${braveEntry.error}` : "."}
+                    </div>
+                  )}
+                  <div className="field-grid">
+                    <div className="field">
+                      <label>Mã tham chiếu Brave (ais.braveSecretRef)</label>
+                      <input
+                        ref={registerFieldRef("ais.braveSecretRef")}
+                        className={
+                          showValidationErrors && validation.fieldErrors["ais.braveSecretRef"]
+                            ? "field-invalid"
+                            : ""
+                        }
+                        value={aisCfg.braveSecretRef}
+                        onChange={(e) =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            ais: { ...aisCfg, braveSecretRef: e.target.value },
+                          }))
+                        }
+                        placeholder="ais:brave"
+                      />
+                      {renderFieldError("ais.braveSecretRef")}
+                    </div>
+                    <div className="field">
+                      <label>Nhập Brave API key mới (chỉ lưu khi bấm Lưu cài đặt)</label>
+                      <div className="field-row">
+                        <input
+                          type="password"
+                          autoComplete="new-password"
+                          value={keyDraftInputs[braveRef] ?? ""}
+                          onChange={(e) => stageSecretValue(braveRef, e.target.value)}
+                          placeholder={
+                            braveStored
+                              ? "Nhập khóa mới để thay thế…"
+                              : braveEntry?.status === "unknown"
+                                ? "Nhập khóa để ghi lại…"
+                                : "Bỏ trống nếu chỉ dùng CLI Native Search"
+                          }
+                        />
+                        {braveStored && stagedSecrets[braveRef]?.action !== "delete" && (
+                          <button
+                            type="button"
+                            className="btn btn-danger btn-sm"
+                            onClick={() => stageSecretDeletion(braveRef)}
+                          >
+                            Xóa khóa
+                          </button>
+                        )}
+                        {stagedSecrets[braveRef] && (
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            onClick={() => revertStagedSecret(braveRef)}
+                          >
+                            <Undo2 size={12} /> Hoàn tác
+                          </button>
+                        )}
+                      </div>
+                    </div>
                   </div>
                 </div>
-              </div>
-            </div>
+              );
+            })()}
 
             {pendingDeletedSecretRefs.length > 0 && (
               <div className="note-box" style={{ color: "#fde68a" }}>

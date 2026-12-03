@@ -3,7 +3,12 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import type { TokenUsage } from "../adapters/types";
 import type { AisReadLevel } from "../ais/types";
 import type { TurnTrace } from "../hub/types";
-import { buildTraceSummary, type SummaryTone } from "./traceSummary";
+import {
+  buildTraceDetailModel,
+  buildTraceSummary,
+  formatFallbackPhase,
+  type SummaryTone,
+} from "./traceSummary";
 
 interface Props {
   trace: TurnTrace;
@@ -53,6 +58,7 @@ function readLevelLabel(level: AisReadLevel): string {
 export function TracePanel({ trace }: Props) {
   const [open, setOpen] = useState(false);
   const summary = buildTraceSummary(trace);
+  const detail = buildTraceDetailModel(trace);
 
   return (
     <div className="trace-box">
@@ -158,10 +164,12 @@ export function TracePanel({ trace }: Props) {
 
               {trace.fallbacks && trace.fallbacks.length > 0 && (
                 <div style={{ color: "#fde68a" }}>
-                  <strong>Tự động Fallback CLI → API ({trace.fallbacks.length}):</strong>
+                  <strong>Chuyển dự phòng / Fallback ({trace.fallbacks.length}):</strong>
                   {trace.fallbacks.map((fb, i) => (
                     <div key={i}>
-                      <span className="chip chip-warn">Fallback:{fb.phase}</span>
+                      <span className="chip chip-warn">
+                        Fallback {formatFallbackPhase(fb.phase)}
+                      </span>
                       {fb.fromProfile} → {fb.toProfile}
                       {fb.primaryExecutionState ? ` [primary=${fb.primaryExecutionState}]` : ""} (
                       {fb.reason})
@@ -201,7 +209,28 @@ export function TracePanel({ trace }: Props) {
                 </div>
               )}
               <div>
-                <strong>Gói đã nạp:</strong> {summary.packageLabel}
+                <strong>Gói đã chọn (selectedPackages):</strong>{" "}
+                {detail.selectedPackages.length > 0 ? (
+                  detail.selectedPackages.map((pkg) => (
+                    <span key={pkg} className="chip">
+                      {pkg}
+                    </span>
+                  ))
+                ) : (
+                  <span>Baseline (không có gói bổ sung)</span>
+                )}
+              </div>
+              <div>
+                <strong>Lá đã chọn (selectedLeaves):</strong>{" "}
+                {detail.selectedLeaves.length > 0 ? (
+                  detail.selectedLeaves.map((leaf) => (
+                    <span key={leaf} className="chip">
+                      {leaf}
+                    </span>
+                  ))
+                ) : (
+                  <span>Không có</span>
+                )}
               </div>
               {trace.portions && trace.portions.length > 0 && (
                 <div>
@@ -262,6 +291,31 @@ export function TracePanel({ trace }: Props) {
                   )}
                   {trace.ais.reason}
                 </div>
+                {detail.ais.semanticScope && (
+                  <div>
+                    <strong>Phạm vi ngữ nghĩa (semanticScope):</strong> {detail.ais.semanticScope}
+                  </div>
+                )}
+                {detail.ais.requestedSpans.length > 0 && (
+                  <div>
+                    <strong>Mục tiêu yêu cầu (requestedSpans):</strong>{" "}
+                    {detail.ais.requestedSpans.map((sp, idx) => (
+                      <span key={`${sp}-${idx}`} className="chip">
+                        {sp}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {detail.ais.applicability && (
+                  <div>
+                    <strong>Khả năng áp dụng (applicability):</strong> {detail.ais.applicability}
+                  </div>
+                )}
+                {detail.ais.qualityTarget && (
+                  <div>
+                    <strong>Mục tiêu chất lượng (qualityTarget):</strong> {detail.ais.qualityTarget}
+                  </div>
+                )}
                 {trace.ais.achievedCoverage && (
                   <div>
                     <strong>Bao phủ đạt được:</strong> {trace.ais.achievedCoverage}
@@ -315,15 +369,32 @@ export function TracePanel({ trace }: Props) {
                     {trace.ais.toolAccessLimits.join(" | ")}
                   </div>
                 )}
-                {trace.ais.sources.length > 0 && (
+                {detail.ais.observedSources.length > 0 && (
                   <div>
-                    <strong>Nguồn quan sát được ({trace.ais.sources.length}):</strong>
-                    {trace.ais.sources.map((s) => (
-                      <div key={`${s.index}-${s.url}`}>
+                    <strong>Nguồn quan sát được ({detail.ais.observedSources.length}):</strong>
+                    {detail.ais.observedSources.map((s) => (
+                      <div key={`obs-${s.index}-${s.url}`}>
                         [S{s.index}] <span className="chip">{readLevelLabel(s.readLevel)}</span>{" "}
                         {s.title} — <code>{s.url}</code>
                       </div>
                     ))}
+                  </div>
+                )}
+                {detail.ais.actualReads !== null && (
+                  <div>
+                    <strong>Nguồn thực sự đọc ({detail.ais.actualReads.length}):</strong>
+                    {detail.ais.actualReads.length === 0 ? (
+                      <div className="label-tiny">
+                        Chưa có nguồn nào được xác nhận đã đọc nội dung.
+                      </div>
+                    ) : (
+                      detail.ais.actualReads.map((s) => (
+                        <div key={`read-${s.index}-${s.url}`}>
+                          [S{s.index}] <span className="chip chip-ok">{readLevelLabel(s.readLevel)}</span>{" "}
+                          {s.title} — <code>{s.url}</code>
+                        </div>
+                      ))
+                    )}
                   </div>
                 )}
                 {trace.ais.decisiveGaps.length > 0 && (

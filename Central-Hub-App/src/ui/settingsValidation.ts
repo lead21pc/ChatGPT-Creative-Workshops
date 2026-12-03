@@ -9,9 +9,17 @@ export type StagedSecretChange =
   | { action: "set"; value: string }
   | { action: "delete" };
 
+export type CredentialStoredStatus = "stored" | "missing" | "unknown";
+
+export interface CredentialStatusEntry {
+  status: CredentialStoredStatus;
+  error?: string;
+}
+
 export type CredentialDisplayState =
   | "stored"
   | "missing"
+  | "unknown"
   | "replacing"
   | "saving_new"
   | "deleting_on_save";
@@ -91,21 +99,55 @@ export function validateProfileBaseUrl(
   return { ok: true, normalized };
 }
 
+export async function loadCredentialStatuses(
+  refs: readonly string[],
+  hasSecretFn: (secretRef: string) => Promise<boolean>
+): Promise<Record<string, CredentialStatusEntry>> {
+  const uniqueRefs = Array.from(
+    new Set(refs.map((r) => r.trim()).filter((r) => r.length > 0))
+  );
+  const settled = await Promise.allSettled(
+    uniqueRefs.map(async (ref) => ({ ref, stored: await hasSecretFn(ref) }))
+  );
+
+  const result: Record<string, CredentialStatusEntry> = {};
+  settled.forEach((outcome, index) => {
+    const ref = uniqueRefs[index];
+    if (outcome.status === "fulfilled") {
+      result[ref] = { status: outcome.value.stored ? "stored" : "missing" };
+    } else {
+      const errMsg =
+        outcome.reason instanceof Error ? outcome.reason.message : String(outcome.reason);
+      result[ref] = { status: "unknown", error: errMsg };
+    }
+  });
+  return result;
+}
+
 export function computeCredentialDisplayState(
-  hasStored: boolean,
+  storedStatus: CredentialStoredStatus,
   staged?: StagedSecretChange
 ): { state: CredentialDisplayState; label: string } {
   if (staged?.action === "delete") {
     return { state: "deleting_on_save", label: "Xóa khóa khi Lưu" };
   }
   if (staged?.action === "set") {
-    return hasStored
-      ? { state: "replacing", label: "Đang thay khóa (áp dụng khi Lưu)" }
-      : { state: "saving_new", label: "Sẽ lưu khóa mới khi Lưu" };
+    if (storedStatus === "stored") {
+      return { state: "replacing", label: "Đang thay khóa (áp dụng khi Lưu)" };
+    }
+    if (storedStatus === "unknown") {
+      return { state: "replacing", label: "Sẽ ghi khóa khi Lưu" };
+    }
+    return { state: "saving_new", label: "Sẽ lưu khóa mới khi Lưu" };
   }
-  return hasStored
-    ? { state: "stored", label: "Đã lưu khóa" }
-    : { state: "missing", label: "Chưa lưu khóa" };
+  switch (storedStatus) {
+    case "stored":
+      return { state: "stored", label: "Đã lưu khóa" };
+    case "missing":
+      return { state: "missing", label: "Chưa lưu khóa" };
+    case "unknown":
+      return { state: "unknown", label: "Không đọc được trạng thái khóa" };
+  }
 }
 
 export function validateSettingsDraft(draft: AppSettings): SettingsValidationResult {

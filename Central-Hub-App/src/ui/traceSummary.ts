@@ -1,3 +1,4 @@
+import type { EvidenceSource, FallbackRecord } from "../ais/types";
 import type { ExecutionState, TurnTrace } from "../hub/types";
 
 export type SummaryTone = "ok" | "warn" | "err" | "muted" | "info";
@@ -15,6 +16,7 @@ export interface TraceSummaryModel {
   hasFallback: boolean;
   fallbackLabel: string | null;
   fallbackPaths: string[];
+  fallbackEntries: string[];
   aisRelevant: boolean;
   aisStatusLabel: string | null;
   aisTone: SummaryTone;
@@ -23,6 +25,36 @@ export interface TraceSummaryModel {
   warningCount: number;
   nonCancelWarnings: string[];
   blockerCount: number;
+}
+
+export interface TraceDetailModel {
+  selectedPackages: string[];
+  selectedLeaves: string[];
+  ais: {
+    requestedSpans: string[];
+    semanticScope: string | null;
+    applicability: string | null;
+    qualityTarget: string | null;
+    observedSources: EvidenceSource[];
+    actualReads: EvidenceSource[] | null;
+    observedSourceCount: number;
+    actualReadCount: number | null;
+  };
+}
+
+export function formatFallbackPhase(phase: FallbackRecord["phase"]): string {
+  switch (phase) {
+    case "ais":
+      return "AIS";
+    case "main":
+      return "Main";
+    case "router":
+      return "Router";
+  }
+}
+
+export function formatFallbackEntry(fb: FallbackRecord): string {
+  return `Fallback ${formatFallbackPhase(fb.phase)}: ${fb.fromProfile} → ${fb.toProfile}`;
 }
 
 export function getExecutionStateDisplay(state: ExecutionState): {
@@ -106,10 +138,11 @@ export function buildTraceSummary(trace: TurnTrace): TraceSummaryModel {
 
   const hasFallback = fallbacks.length > 0;
   const fallbackPaths = fallbacks.map((fb) => `${fb.fromProfile} → ${fb.toProfile}`);
+  const fallbackEntries = fallbacks.map(formatFallbackEntry);
   const fallbackLabel = hasFallback
     ? fallbacks.length === 1
-      ? `CLI → API fallback (${fallbackPaths[0]})`
-      : `CLI → API fallback (${fallbacks.length} bước)`
+      ? fallbackEntries[0]
+      : `${fallbacks.length} lần chuyển dự phòng`
     : null;
 
   const aisRelevant = Boolean(trace.ais && trace.ais.status !== "NOT_NEEDED");
@@ -140,6 +173,7 @@ export function buildTraceSummary(trace: TurnTrace): TraceSummaryModel {
     hasFallback,
     fallbackLabel,
     fallbackPaths,
+    fallbackEntries,
     aisRelevant,
     aisStatusLabel: aisRelevant ? aisDisplay.label : null,
     aisTone: aisDisplay.tone,
@@ -148,5 +182,29 @@ export function buildTraceSummary(trace: TurnTrace): TraceSummaryModel {
     warningCount: nonCancelWarnings.length,
     nonCancelWarnings,
     blockerCount: blockers.length,
+  };
+}
+
+/**
+ * Pure provenance derivation for the expandable Trace detail sections.
+ * Preserves full package/leaf identifiers and keeps `sources` strictly distinct from `actualReads`.
+ */
+export function buildTraceDetailModel(trace: TurnTrace): TraceDetailModel {
+  const observedSources = trace.ais.sources ?? [];
+  const actualReads = Array.isArray(trace.ais.actualReads) ? trace.ais.actualReads : null;
+
+  return {
+    selectedPackages: [...trace.selectedPackages],
+    selectedLeaves: [...trace.selectedLeaves],
+    ais: {
+      requestedSpans: trace.ais.requestedSpans ?? [],
+      semanticScope: trace.ais.semanticScope?.trim() || null,
+      applicability: trace.ais.applicability?.trim() || null,
+      qualityTarget: trace.ais.qualityTarget?.trim() || null,
+      observedSources,
+      actualReads,
+      observedSourceCount: observedSources.length,
+      actualReadCount: actualReads ? actualReads.length : null,
+    },
   };
 }
