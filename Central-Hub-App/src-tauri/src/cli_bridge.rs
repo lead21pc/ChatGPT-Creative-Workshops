@@ -233,55 +233,194 @@ pub fn validate_allowed_tool(tool: &str) -> Result<&'static str, String> {
     ))
 }
 
-fn resolve_executable(tool: &str) -> Option<PathBuf> {
-    let path_env = std::env::var_os("PATH")?;
-    #[cfg(target_os = "windows")]
-    let candidates = [
-        format!("{tool}.exe"),
-        format!("{tool}.cmd"),
-        format!("{tool}.bat"),
-        tool.to_string(),
-    ];
-    #[cfg(not(target_os = "windows"))]
-    let candidates = [tool.to_string()];
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ResolvedCliLaunch {
+    program: PathBuf,
+    prefix_args: Vec<String>,
+}
 
-    for dir in std::env::split_paths(&path_env) {
-        for name in &candidates {
-            let full = dir.join(name);
-            if full.is_file() {
-                return Some(full);
-            }
+#[cfg(target_os = "windows")]
+fn resolve_node_exe(shim_dir: &Path, search_dirs: &[PathBuf]) -> Option<PathBuf> {
+    let sibling = shim_dir.join("node.exe");
+    if sibling.is_file() {
+        return Some(sibling);
+    }
+    for dir in search_dirs {
+        let candidate = dir.join("node.exe");
+        if candidate.is_file() {
+            return Some(candidate);
         }
     }
     None
 }
 
-fn build_tokio_command(exe: &Path, args: &[String]) -> Command {
+#[cfg(target_os = "windows")]
+fn resolve_npm_shim_target(
+    tool: &str,
+    shim_dir: &Path,
+    search_dirs: &[PathBuf],
+) -> Option<ResolvedCliLaunch> {
+    match tool {
+        "codex" => {
+            #[cfg(target_arch = "aarch64")]
+            let (platform_pkg, triple) = ("@openai/codex-win32-arm64", "aarch64-pc-windows-msvc");
+            #[cfg(not(target_arch = "aarch64"))]
+            let (platform_pkg, triple) = ("@openai/codex-win32-x64", "x86_64-pc-windows-msvc");
+
+            let native_candidates = [
+                shim_dir
+                    .join("node_modules")
+                    .join("@openai")
+                    .join("codex")
+                    .join("node_modules")
+                    .join(platform_pkg)
+                    .join("vendor")
+                    .join(triple)
+                    .join("bin")
+                    .join("codex.exe"),
+                shim_dir
+                    .join("node_modules")
+                    .join(platform_pkg)
+                    .join("vendor")
+                    .join(triple)
+                    .join("bin")
+                    .join("codex.exe"),
+                shim_dir
+                    .join("node_modules")
+                    .join("@openai")
+                    .join("codex")
+                    .join("vendor")
+                    .join(triple)
+                    .join("bin")
+                    .join("codex.exe"),
+            ];
+            for candidate in native_candidates {
+                if candidate.is_file() {
+                    return Some(ResolvedCliLaunch {
+                        program: candidate,
+                        prefix_args: Vec::new(),
+                    });
+                }
+            }
+
+            let js_entry = shim_dir
+                .join("node_modules")
+                .join("@openai")
+                .join("codex")
+                .join("bin")
+                .join("codex.js");
+            if js_entry.is_file() {
+                if let Some(node) = resolve_node_exe(shim_dir, search_dirs) {
+                    return Some(ResolvedCliLaunch {
+                        program: node,
+                        prefix_args: vec![js_entry.to_string_lossy().to_string()],
+                    });
+                }
+            }
+            None
+        }
+        "claude" => {
+            let js_entry = shim_dir
+                .join("node_modules")
+                .join("@anthropic-ai")
+                .join("claude-code")
+                .join("cli.js");
+            if js_entry.is_file() {
+                if let Some(node) = resolve_node_exe(shim_dir, search_dirs) {
+                    return Some(ResolvedCliLaunch {
+                        program: node,
+                        prefix_args: vec![js_entry.to_string_lossy().to_string()],
+                    });
+                }
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn resolve_cli_launch_in_dirs(
+    tool: &str,
+    search_dirs: &[PathBuf],
+) -> Result<ResolvedCliLaunch, String> {
+    let mut saw_unsafe_batch: Option<PathBuf> = None;
+
+    for dir in search_dirs {
+        let exe_candidate = dir.join(format!("{tool}.exe"));
+        if exe_candidate.is_file() {
+            return Ok(ResolvedCliLaunch {
+                program: exe_candidate,
+                prefix_args: Vec::new(),
+            });
+        }
+
+        for ext in ["cmd", "bat"] {
+            let batch_candidate = dir.join(format!("{tool}.{ext}"));
+            if batch_candidate.is_file() {
+                if let Some(target) = resolve_npm_shim_target(tool, dir, search_dirs) {
+                    return Ok(target);
+                }
+                if saw_unsafe_batch.is_none() {
+                    saw_unsafe_batch = Some(batch_candidate);
+                }
+            }
+        }
+    }
+
+    if let Some(batch_path) = saw_unsafe_batch {
+        return Err(format!(
+            "Từ chối khởi chạy shim batch '{}' qua cmd.exe để tránh command injection; không tìm thấy binary thực thi trực tiếp cho '{tool}'.",
+            batch_path.display()
+        ));
+    }
+
+    Err(format!("Không tìm thấy '{tool}' trong PATH hệ thống."))
+}
+
+#[cfg(not(target_os = "windows"))]
+fn resolve_cli_launch_in_dirs(
+    tool: &str,
+    search_dirs: &[PathBuf],
+) -> Result<ResolvedCliLaunch, String> {
+    for dir in search_dirs {
+        let candidate = dir.join(tool);
+        if candidate.is_file() {
+            return Ok(ResolvedCliLaunch {
+                program: candidate,
+                prefix_args: Vec::new(),
+            });
+        }
+    }
+    Err(format!("Không tìm thấy '{tool}' trong PATH hệ thống."))
+}
+
+fn resolve_cli_launch(tool: &str) -> Result<ResolvedCliLaunch, String> {
+    let Some(path_env) = std::env::var_os("PATH") else {
+        return Err(format!("Không tìm thấy '{tool}' trong PATH hệ thống."));
+    };
+    let dirs: Vec<PathBuf> = std::env::split_paths(&path_env).collect();
+    resolve_cli_launch_in_dirs(tool, &dirs)
+}
+
+fn build_tokio_command(exe: &Path, args: &[String]) -> Result<Command, String> {
     #[cfg(target_os = "windows")]
-    let mut cmd = {
+    {
         let is_batch = exe
             .extension()
             .and_then(|s| s.to_str())
             .map(|ext| ext.eq_ignore_ascii_case("cmd") || ext.eq_ignore_ascii_case("bat"))
             .unwrap_or(false);
         if is_batch {
-            let mut c = Command::new("cmd.exe");
-            c.arg("/D").arg("/C").arg(exe);
-            c.args(args);
-            c
-        } else {
-            let mut c = Command::new(exe);
-            c.args(args);
-            c
+            return Err(
+                "Từ chối khởi chạy trực tiếp tệp batch (.cmd/.bat) qua shell để ngăn chặn command injection."
+                    .to_string(),
+            );
         }
-    };
+    }
 
-    #[cfg(not(target_os = "windows"))]
-    let mut cmd = {
-        let mut c = Command::new(exe);
-        c.args(args);
-        c
-    };
+    let mut cmd = Command::new(exe);
+    cmd.args(args);
 
     #[cfg(target_os = "windows")]
     {
@@ -289,7 +428,7 @@ fn build_tokio_command(exe: &Path, args: &[String]) -> Command {
     }
 
     cmd.env_clear();
-    // PATH launches npm shims; SystemRoot is required by the Windows runtime.
+    // PATH resolves runtime libraries/tools; SystemRoot is required by the Windows runtime.
     // Windows account/profile discovery preserves subscription login without home env overrides.
     #[cfg(target_os = "windows")]
     let allowed_env = ["PATH", "SystemRoot"];
@@ -301,23 +440,33 @@ fn build_tokio_command(exe: &Path, args: &[String]) -> Command {
         }
     }
     cmd.kill_on_drop(true);
-    cmd
+    Ok(cmd)
+}
+
+fn build_launch_command(launch: &ResolvedCliLaunch, args: &[String]) -> Result<Command, String> {
+    let mut full_args = Vec::with_capacity(launch.prefix_args.len() + args.len());
+    full_args.extend(launch.prefix_args.iter().cloned());
+    full_args.extend(args.iter().cloned());
+    build_tokio_command(&launch.program, &full_args)
 }
 
 #[tauri::command]
 pub async fn check_cli_tool(tool: String) -> Result<CliCheckResult, String> {
     let allowed = validate_allowed_tool(&tool)?;
-    let Some(exe) = resolve_executable(allowed) else {
-        return Ok(CliCheckResult {
-            available: false,
-            path: String::new(),
-            version: String::new(),
-            error: Some(format!("Không tìm thấy '{allowed}' trong PATH hệ thống.")),
-        });
+    let launch = match resolve_cli_launch(allowed) {
+        Ok(l) => l,
+        Err(msg) => {
+            return Ok(CliCheckResult {
+                available: false,
+                path: String::new(),
+                version: String::new(),
+                error: Some(msg),
+            });
+        }
     };
 
     let args = vec!["--version".to_string()];
-    let mut cmd = build_tokio_command(&exe, &args);
+    let mut cmd = build_launch_command(&launch, &args)?;
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
 
     let output = tokio::time::timeout(Duration::from_secs(12), cmd.output())
@@ -335,7 +484,7 @@ pub async fn check_cli_tool(tool: String) -> Result<CliCheckResult, String> {
 
     Ok(CliCheckResult {
         available: output.status.success(),
-        path: exe.to_string_lossy().to_string(),
+        path: launch.program.to_string_lossy().to_string(),
         version: first_line,
         error: if output.status.success() {
             None
@@ -366,11 +515,10 @@ pub async fn cli_run_process(
     }
 
     let allowed = validate_allowed_tool(&req.tool)?;
-    let exe = resolve_executable(allowed)
-        .ok_or_else(|| format!("Không tìm thấy CLI '{allowed}' trong PATH."))?;
+    let launch = resolve_cli_launch(allowed)?;
 
     let temp_dir = TempDirGuard::create(allowed)?;
-    let mut cmd = build_tokio_command(&exe, &req.args);
+    let mut cmd = build_launch_command(&launch, &req.args)?;
     cmd.current_dir(temp_dir.path())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -665,8 +813,7 @@ async fn run_codex_turn(
         ));
     }
 
-    let exe = resolve_executable("codex")
-        .ok_or_else(|| "Không tìm thấy 'codex' trong PATH hệ thống.".to_string())?;
+    let launch = resolve_cli_launch("codex")?;
     let temp_dir = TempDirGuard::create("codex")?;
 
     let enable_ws = req.enable_web_search.unwrap_or(false);
@@ -729,7 +876,7 @@ async fn run_codex_turn(
         args.push(format!("mcp_servers.{mcp_name}.enabled=false"));
     }
 
-    let mut cmd = build_tokio_command(&exe, &args);
+    let mut cmd = build_launch_command(&launch, &args)?;
     cmd.current_dir(temp_dir.path())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -1010,7 +1157,7 @@ if ([ConsoleProbe]::GetConsoleWindow() -ne [IntPtr]::Zero) { exit 13 }
 Write-Output 'isolated-no-console'
 "#;
         let args = vec!["-NoProfile".into(), "-NonInteractive".into(), "-Command".into(), script.into()];
-        let mut command = build_tokio_command(Path::new("powershell.exe"), &args);
+        let mut command = build_tokio_command(Path::new("powershell.exe"), &args).unwrap();
         // Keep the parent sentinel present through spawn; restoring it earlier would
         // let a builder with full inheritance pass this test accidentally.
         let output = command.output().await;
@@ -1023,13 +1170,239 @@ Write-Output 'isolated-no-console'
 
     #[cfg(target_os = "windows")]
     #[tokio::test]
-    async fn isolated_builder_preserves_placeholder_cmd_invocation() {
-        let temp = TempDirGuard::create("placeholder-env").unwrap();
+    async fn rejects_unresolved_batch_shim_without_shell_side_effect() {
+        let temp = TempDirGuard::create("reject-batch").unwrap();
+        let sentinel = temp.path().join("sentinel.txt");
         let shim = temp.path().join("claude.cmd");
-        fs::write(&shim, "@echo off\r\necho placeholder-ready\r\n").unwrap();
-        let output = build_tokio_command(&shim, &["--version".into()]).output().await.unwrap();
-        assert!(output.status.success());
-        assert!(String::from_utf8_lossy(&output.stdout).contains("placeholder-ready"));
+        fs::write(&shim, "@echo off\r\necho unsafe-ran\r\n").unwrap();
+
+        let malicious_args = vec![
+            format!("safe & echo PWNED > \"{}\"", sentinel.display()),
+            "| calc".to_string(),
+        ];
+        let direct_res = build_tokio_command(&shim, &malicious_args);
+        assert!(direct_res.is_err(), "direct .cmd/.bat execution must be rejected");
+
+        let resolve_res = resolve_cli_launch_in_dirs("claude", &[temp.path().to_path_buf()]);
+        assert!(
+            resolve_res.is_err(),
+            "unknown .cmd shim without direct binary target must be rejected"
+        );
+        assert!(
+            !sentinel.exists(),
+            "sentinel file must never be created when batch execution is refused"
+        );
+    }
+
+    #[cfg(target_os = "windows")]
+    #[tokio::test]
+    async fn windows_metacharacter_args_preserved_as_data_without_shell_side_effect() {
+        let temp = TempDirGuard::create("cli-metachar").unwrap();
+        let sentinel = temp.path().join("sentinel.txt");
+        let sentinel_str = sentinel.to_string_lossy().to_string();
+
+        // Simulate both codex.cmd and claude.cmd npm shims with JS entrypoints; no cmd.exe must run.
+        let codex_shim = temp.path().join("codex.cmd");
+        let codex_js = temp
+            .path()
+            .join("node_modules")
+            .join("@openai")
+            .join("codex")
+            .join("bin")
+            .join("codex.js");
+        fs::create_dir_all(codex_js.parent().unwrap()).unwrap();
+        fs::write(&codex_shim, "@echo off\r\necho SHOULD_NOT_RUN\r\n").unwrap();
+
+        let claude_shim = temp.path().join("claude.cmd");
+        let claude_js = temp
+            .path()
+            .join("node_modules")
+            .join("@anthropic-ai")
+            .join("claude-code")
+            .join("cli.js");
+        fs::create_dir_all(claude_js.parent().unwrap()).unwrap();
+        fs::write(&claude_shim, "@echo off\r\necho SHOULD_NOT_RUN\r\n").unwrap();
+
+        let dump_script = "process.stdout.write(JSON.stringify(process.argv.slice(2)));";
+        fs::write(&codex_js, dump_script).unwrap();
+        fs::write(&claude_js, dump_script).unwrap();
+
+        let mut search_dirs = vec![temp.path().to_path_buf()];
+        if let Some(path_env) = std::env::var_os("PATH") {
+            search_dirs.extend(std::env::split_paths(&path_env));
+        }
+
+        let codex_launch = resolve_cli_launch_in_dirs("codex", &search_dirs)
+            .expect("codex npm shim should resolve directly to node + codex.js");
+        let claude_launch = resolve_cli_launch_in_dirs("claude", &search_dirs)
+            .expect("claude npm shim should resolve directly to node + cli.js");
+
+        assert_ne!(
+            codex_launch.program.extension().and_then(|e| e.to_str()),
+            Some("cmd")
+        );
+        assert_ne!(
+            claude_launch.program.extension().and_then(|e| e.to_str()),
+            Some("cmd")
+        );
+
+        let hostile_args = vec![
+            "--system-prompt".to_string(),
+            format!(
+                "line1 & echo PWNED > \"{sentinel_str}\" | more < nul ^ %COMSPEC% !PATH! (group) \"quoted\"\nline2"
+            ),
+            "--json-schema".to_string(),
+            format!("{{\"cmd\":\"a & echo x > {sentinel_str} | b ^ c\"}}"),
+        ];
+
+        let env_sentinel = "CENTRAL_HUB_TEST_SECRET_SENTINEL";
+        let prev = std::env::var_os(env_sentinel);
+        std::env::set_var(env_sentinel, "must-not-leak");
+
+        let codex_out = build_launch_command(&codex_launch, &hostile_args)
+            .unwrap()
+            .current_dir(temp.path())
+            .output()
+            .await
+            .unwrap();
+        let claude_out = build_launch_command(&claude_launch, &hostile_args)
+            .unwrap()
+            .current_dir(temp.path())
+            .output()
+            .await
+            .unwrap();
+
+        if let Some(v) = prev {
+            std::env::set_var(env_sentinel, v);
+        } else {
+            std::env::remove_var(env_sentinel);
+        }
+
+        assert!(codex_out.status.success(), "codex non-shell launch failed");
+        assert!(claude_out.status.success(), "claude non-shell launch failed");
+        assert!(!sentinel.exists(), "sentinel.txt must NOT be created by shell metacharacters");
+
+        let codex_argv: Vec<String> = serde_json::from_slice(&codex_out.stdout).unwrap();
+        let claude_argv: Vec<String> = serde_json::from_slice(&claude_out.stdout).unwrap();
+        assert_eq!(codex_argv, hostile_args);
+        assert_eq!(claude_argv, hostile_args);
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn resolves_codex_native_exe_behind_npm_shim_layout() {
+        let temp = TempDirGuard::create("codex-native-shim").unwrap();
+        let shim = temp.path().join("codex.cmd");
+        fs::write(&shim, "@echo off\r\n").unwrap();
+
+        #[cfg(target_arch = "aarch64")]
+        let (pkg, triple) = ("@openai/codex-win32-arm64", "aarch64-pc-windows-msvc");
+        #[cfg(not(target_arch = "aarch64"))]
+        let (pkg, triple) = ("@openai/codex-win32-x64", "x86_64-pc-windows-msvc");
+
+        let native_exe = temp
+            .path()
+            .join("node_modules")
+            .join("@openai")
+            .join("codex")
+            .join("node_modules")
+            .join(pkg)
+            .join("vendor")
+            .join(triple)
+            .join("bin")
+            .join("codex.exe");
+        fs::create_dir_all(native_exe.parent().unwrap()).unwrap();
+        fs::write(&native_exe, b"MZ").unwrap();
+
+        let launch = resolve_cli_launch_in_dirs("codex", &[temp.path().to_path_buf()]).unwrap();
+        assert_eq!(launch.program, native_exe);
+        assert!(launch.prefix_args.is_empty());
+    }
+
+    #[cfg(target_os = "windows")]
+    #[tokio::test]
+    async fn claude_fixture_stream_timeout_and_stop_cleanup() {
+        let temp = TempDirGuard::create("claude-fixture-tree").unwrap();
+        let claude_shim = temp.path().join("claude.cmd");
+        let claude_js = temp
+            .path()
+            .join("node_modules")
+            .join("@anthropic-ai")
+            .join("claude-code")
+            .join("cli.js");
+        fs::create_dir_all(claude_js.parent().unwrap()).unwrap();
+        fs::write(&claude_shim, "@echo off\r\n").unwrap();
+
+        let pid_file = temp.path().join("descendant.pid");
+        let script = r#"
+const fs = require("fs");
+const { spawn } = require("child_process");
+const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
+fs.writeFileSync(process.argv[2], String(child.pid));
+console.log(JSON.stringify({ type: "stream_event", argSeen: process.argv[3] }));
+setInterval(() => {}, 1000);
+"#;
+        fs::write(&claude_js, script).unwrap();
+
+        let mut search_dirs = vec![temp.path().to_path_buf()];
+        if let Some(path_env) = std::env::var_os("PATH") {
+            search_dirs.extend(std::env::split_paths(&path_env));
+        }
+        let launch = resolve_cli_launch_in_dirs("claude", &search_dirs).unwrap();
+
+        let sentinel = temp.path().join("sentinel.txt");
+        let args = vec![
+            pid_file.to_string_lossy().to_string(),
+            format!("--system-prompt & echo PWNED > \"{}\"", sentinel.display()),
+        ];
+        let mut cmd = build_launch_command(&launch, &args).unwrap();
+        cmd.current_dir(temp.path())
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+
+        let mut child = cmd.spawn().unwrap();
+        let mut tree_guard = ProcessTreeGuard::attach(&child);
+        let parent_pid = child.id().unwrap();
+        let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+
+        let first_line = tokio::time::timeout(Duration::from_secs(5), lines.next_line())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        let parsed: Value = serde_json::from_str(&first_line).unwrap();
+        assert_eq!(parsed["argSeen"], args[1]);
+        assert!(!sentinel.exists());
+
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        let descendant_pid = loop {
+            if let Ok(raw) = fs::read_to_string(&pid_file) {
+                if let Ok(p) = raw.trim().parse::<u32>() {
+                    if p > 0 {
+                        break p;
+                    }
+                }
+            }
+            assert!(tokio::time::Instant::now() < deadline, "timed out waiting for descendant pid");
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        };
+
+        assert!(crate::process_tree::is_pid_alive(parent_pid));
+        assert!(crate::process_tree::is_pid_alive(descendant_pid));
+
+        let warn = tree_guard.terminate_tree(&mut child).await;
+        assert!(warn.is_none(), "expected clean Stop cleanup, got: {warn:?}");
+
+        let cleanup_deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        while (crate::process_tree::is_pid_alive(parent_pid)
+            || crate::process_tree::is_pid_alive(descendant_pid))
+            && tokio::time::Instant::now() < cleanup_deadline
+        {
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+        assert!(!crate::process_tree::is_pid_alive(parent_pid));
+        assert!(!crate::process_tree::is_pid_alive(descendant_pid));
     }
 
     #[cfg(target_os = "windows")]
@@ -1051,9 +1424,10 @@ Write-Output 'isolated-no-console'
     #[tokio::test]
     #[ignore = "Environment minimization probe; account type only, no inference or credentials logged"]
     async fn live_minimum_environment_account_probe() {
-        let exe = resolve_executable("codex").unwrap();
+        let launch = resolve_cli_launch("codex").unwrap();
         let temp = TempDirGuard::create("minimum-env-account").unwrap();
-        let mut command = build_tokio_command(&exe, &["app-server".into(), "--stdio".into()]);
+        let mut command =
+            build_launch_command(&launch, &["app-server".into(), "--stdio".into()]).unwrap();
         command.env_remove("USERPROFILE").current_dir(temp.path())
             .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
         let mut child = command.spawn().unwrap();
@@ -1183,7 +1557,7 @@ command = "python"
     #[tokio::test]
     #[ignore = "Live Codex CLI probe (run explicitly with --ignored)"]
     async fn live_codex_cli_cancellation_terminates_owned_tree_with_no_orphans() {
-        let exe = resolve_executable("codex").expect("codex executable must exist in PATH");
+        let launch = resolve_cli_launch("codex").expect("codex executable must exist in PATH");
         let temp_dir = TempDirGuard::create("live-codex-probe").unwrap();
         let args = vec![
             "app-server".to_string(),
@@ -1191,7 +1565,7 @@ command = "python"
             "-c".to_string(),
             "analytics.enabled=false".to_string(),
         ];
-        let mut cmd = build_tokio_command(&exe, &args);
+        let mut cmd = build_launch_command(&launch, &args).unwrap();
         cmd.current_dir(temp_dir.path())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -1247,7 +1621,7 @@ command = "python"
 
         println!(
             "LIVE_CODEX_PROBE_BEFORE_CANCEL exe={} parent_pid={} descendant_pids={:?}",
-            exe.display(),
+            launch.program.display(),
             parent_pid,
             desc_pids
         );

@@ -8,7 +8,9 @@ use reqwest::header::{
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::net::IpAddr;
+use std::future::Future;
+use std::net::{IpAddr, SocketAddr};
+use std::sync::Arc;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, State};
 use tokio::sync::watch;
@@ -488,7 +490,73 @@ pub fn is_blocked_ip(ip: IpAddr) -> bool {
     }
 }
 
-async fn validate_public_url(url: &reqwest::Url) -> Result<(), String> {
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum ValidatedPublicTarget {
+    LiteralIp(IpAddr),
+    PinnedDomain {
+        host: String,
+        addrs: Vec<SocketAddr>,
+    },
+}
+
+struct PinnedDnsResolver {
+    expected_host: Option<String>,
+    approved_addrs: Vec<SocketAddr>,
+}
+
+impl PinnedDnsResolver {
+    fn for_host(expected_host: String, approved_addrs: Vec<SocketAddr>) -> Self {
+        Self {
+            expected_host: Some(expected_host),
+            approved_addrs,
+        }
+    }
+
+    fn deny_all() -> Self {
+        Self {
+            expected_host: None,
+            approved_addrs: Vec::new(),
+        }
+    }
+}
+
+impl reqwest::dns::Resolve for PinnedDnsResolver {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        let req_host = name.as_str().trim_end_matches('.').to_ascii_lowercase();
+        let allowed = self.expected_host.as_deref().is_some_and(|expected| {
+            !self.approved_addrs.is_empty()
+                && expected.trim_end_matches('.').eq_ignore_ascii_case(&req_host)
+        });
+        let addrs = if allowed {
+            Some(self.approved_addrs.clone())
+        } else {
+            None
+        };
+
+        Box::pin(async move {
+            match addrs {
+                Some(list) => Ok(Box::new(list.into_iter()) as reqwest::dns::Addrs),
+                None => Err(Box::new(std::io::Error::new(
+                    std::io::ErrorKind::PermissionDenied,
+                    format!(
+                        "Từ chối phân giải DNS không khớp với đích đã kiểm định cho '{req_host}'."
+                    ),
+                )) as Box<dyn std::error::Error + Send + Sync>),
+            }
+        })
+    }
+}
+
+async fn resolve_public_target_with_lookup<IpCheck, Lookup, LookupFut>(
+    url: &reqwest::Url,
+    is_blocked: &IpCheck,
+    lookup: &mut Lookup,
+) -> Result<ValidatedPublicTarget, String>
+where
+    IpCheck: Fn(IpAddr) -> bool,
+    Lookup: FnMut(String, u16) -> LookupFut,
+    LookupFut: Future<Output = Result<Vec<SocketAddr>, String>>,
+{
     match url.scheme() {
         "http" | "https" => {}
         _ => return Err("Chỉ cho phép URL http/https.".to_string()),
@@ -496,34 +564,57 @@ async fn validate_public_url(url: &reqwest::Url) -> Result<(), String> {
     let host = url
         .host_str()
         .ok_or_else(|| "URL thiếu tên miền.".to_string())?;
-    let lower = host.to_ascii_lowercase();
-    if lower == "localhost" || lower.ends_with(".localhost") || lower.ends_with(".local") {
-        return Err("Chặn truy cập địa chỉ nội bộ (SSRF guard).".to_string());
-    }
-    if let Ok(ip) = host.parse::<IpAddr>() {
-        if is_blocked_ip(ip) {
+    let unbracketed = host.trim_matches(|c| c == '[' || c == ']');
+    if let Ok(ip) = unbracketed.parse::<IpAddr>() {
+        if is_blocked(ip) {
             return Err("Chặn truy cập địa chỉ IP nội bộ/private (SSRF guard).".to_string());
         }
-        return Ok(());
+        return Ok(ValidatedPublicTarget::LiteralIp(ip));
+    }
+
+    let lower = host.trim_end_matches('.').to_ascii_lowercase();
+    if lower.is_empty() || lower == "localhost" || lower.ends_with(".localhost") || lower.ends_with(".local") {
+        return Err("Chặn truy cập địa chỉ nội bộ (SSRF guard).".to_string());
     }
 
     let port = url.port_or_known_default().unwrap_or(443);
-    let addrs = tokio::net::lookup_host((host, port))
-        .await
-        .map_err(|e| format!("Không phân giải được DNS cho '{host}': {e}"))?;
-    let mut resolved_any = false;
-    for addr in addrs {
-        resolved_any = true;
-        if is_blocked_ip(addr.ip()) {
+    let addrs = lookup(host.to_string(), port).await?;
+    if addrs.is_empty() {
+        return Err(format!("Không tìm thấy bản ghi DNS cho '{host}'."));
+    }
+    for addr in &addrs {
+        if is_blocked(addr.ip()) {
             return Err(format!(
                 "Chặn '{host}' vì phân giải sang IP nội bộ/private (SSRF guard)."
             ));
         }
     }
-    if !resolved_any {
-        return Err(format!("Không tìm thấy bản ghi DNS cho '{host}'."));
-    }
-    Ok(())
+
+    Ok(ValidatedPublicTarget::PinnedDomain {
+        host: host.to_string(),
+        addrs,
+    })
+}
+
+fn build_pinned_safe_fetch_client(
+    target: &ValidatedPublicTarget,
+    timeout: Duration,
+) -> Result<reqwest::Client, String> {
+    let resolver = match target {
+        ValidatedPublicTarget::LiteralIp(_) => PinnedDnsResolver::deny_all(),
+        ValidatedPublicTarget::PinnedDomain { host, addrs } => {
+            PinnedDnsResolver::for_host(host.clone(), addrs.clone())
+        }
+    };
+
+    reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .no_proxy()
+        .dns_resolver(Arc::new(resolver))
+        .connect_timeout(Duration::from_secs(8))
+        .timeout(timeout)
+        .build()
+        .map_err(|e| format!("Lỗi khởi tạo trình tải trang: {e}"))
 }
 
 #[derive(Debug, Serialize)]
@@ -548,8 +639,35 @@ pub async fn safe_fetch_web_page(
         .map(str::trim)
         .filter(|id| !id.is_empty())
         .map(|id| active_requests.register(id));
-    let mut cancel_rx = _guard.as_ref().map(|g| g.receiver());
+    let cancel_rx = _guard.as_ref().map(|g| g.receiver());
 
+    safe_fetch_web_page_inner(
+        &url,
+        timeout_secs,
+        cancel_rx,
+        is_blocked_ip,
+        |host, port| async move {
+            tokio::net::lookup_host((host.as_str(), port))
+                .await
+                .map(|iter| iter.collect::<Vec<_>>())
+                .map_err(|e| format!("Không phân giải được DNS cho '{host}': {e}"))
+        },
+    )
+    .await
+}
+
+async fn safe_fetch_web_page_inner<IpCheck, Lookup, LookupFut>(
+    url: &str,
+    timeout_secs: Option<u64>,
+    mut cancel_rx: Option<watch::Receiver<bool>>,
+    is_blocked: IpCheck,
+    mut lookup: Lookup,
+) -> Result<SafeFetchResult, String>
+where
+    IpCheck: Fn(IpAddr) -> bool,
+    Lookup: FnMut(String, u16) -> LookupFut,
+    LookupFut: Future<Output = Result<Vec<SocketAddr>, String>>,
+{
     if is_cancelled(&cancel_rx) {
         return Err(format_pre_dispatch_cancel(
             "Đã dừng tải trang web trước khi gửi yêu cầu mạng.",
@@ -560,13 +678,6 @@ pub async fn safe_fetch_web_page(
         .map_err(|e| format!("URL không hợp lệ: {e}"))?;
     let timeout = Duration::from_secs(timeout_secs.unwrap_or(12).clamp(3, 30));
 
-    let client = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .connect_timeout(Duration::from_secs(8))
-        .timeout(timeout)
-        .build()
-        .map_err(|e| format!("Lỗi khởi tạo trình tải trang: {e}"))?;
-
     for hop in 0..=MAX_SAFE_REDIRECTS {
         if is_cancelled(&cancel_rx) {
             return Err(if hop == 0 {
@@ -576,7 +687,7 @@ pub async fn safe_fetch_web_page(
             });
         }
 
-        validate_public_url(&current).await?;
+        let target = resolve_public_target_with_lookup(&current, &is_blocked, &mut lookup).await?;
 
         if is_cancelled(&cancel_rx) {
             return Err(if hop == 0 {
@@ -586,6 +697,7 @@ pub async fn safe_fetch_web_page(
             });
         }
 
+        let client = build_pinned_safe_fetch_client(&target, timeout)?;
         let req = client
             .get(current.clone())
             .header(
@@ -887,12 +999,18 @@ mod tests {
         assert!(is_blocked_ip(IpAddr::V4(Ipv4Addr::new(192, 168, 1, 1))));
         assert!(is_blocked_ip(IpAddr::V4(Ipv4Addr::new(169, 254, 169, 254))));
         assert!(is_blocked_ip(IpAddr::V4(Ipv4Addr::new(100, 64, 0, 1))));
+        assert!(is_blocked_ip(IpAddr::V4(Ipv4Addr::new(0, 0, 0, 0))));
+        assert!(is_blocked_ip(IpAddr::V4(Ipv4Addr::new(0, 1, 2, 3))));
         assert!(is_blocked_ip(IpAddr::V6(Ipv6Addr::LOCALHOST)));
         assert!(is_blocked_ip(IpAddr::V6("fe80::1".parse().unwrap())));
         assert!(is_blocked_ip(IpAddr::V6("fc00::1".parse().unwrap())));
+        assert!(is_blocked_ip(IpAddr::V6("fd00::1".parse().unwrap())));
+        assert!(is_blocked_ip(IpAddr::V6("::ffff:127.0.0.1".parse().unwrap())));
+        assert!(is_blocked_ip(IpAddr::V6("::ffff:10.0.0.1".parse().unwrap())));
 
         assert!(!is_blocked_ip(IpAddr::V4(Ipv4Addr::new(1, 1, 1, 1))));
         assert!(!is_blocked_ip(IpAddr::V4(Ipv4Addr::new(93, 184, 216, 34))));
+        assert!(!is_blocked_ip(IpAddr::V6("2606:4700:4700::1111".parse().unwrap())));
     }
 
     #[test]
@@ -1196,5 +1314,381 @@ mod tests {
             "expected pre-dispatch cancel prefix, got: {err}"
         );
         assert_eq!(reg.active_count(), 0);
+    }
+
+    #[tokio::test]
+    async fn safe_fetch_validation_matrix_s1_to_s6() {
+        use std::sync::{
+            atomic::{AtomicUsize, Ordering},
+            Arc,
+        };
+
+        // S1: public domain & literal public IP accepted
+        let lookup_calls = Arc::new(AtomicUsize::new(0));
+        let calls_clone = lookup_calls.clone();
+        let pub_url = reqwest::Url::parse("https://example.com/article").unwrap();
+        let target = resolve_public_target_with_lookup(
+            &pub_url,
+            &is_blocked_ip,
+            &mut |_host, port| {
+                calls_clone.fetch_add(1, Ordering::SeqCst);
+                async move { Ok(vec![SocketAddr::new(IpAddr::V4(Ipv4Addr::new(93, 184, 216, 34)), port)]) }
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            target,
+            ValidatedPublicTarget::PinnedDomain {
+                host: "example.com".to_string(),
+                addrs: vec![SocketAddr::new(IpAddr::V4(Ipv4Addr::new(93, 184, 216, 34)), 443)],
+            }
+        );
+        assert_eq!(lookup_calls.load(Ordering::SeqCst), 1);
+
+        let lit_calls = Arc::new(AtomicUsize::new(0));
+        let lit_clone = lit_calls.clone();
+        let lit_pub = reqwest::Url::parse("https://1.1.1.1/dns-query").unwrap();
+        let lit_target = resolve_public_target_with_lookup(
+            &lit_pub,
+            &is_blocked_ip,
+            &mut |_host, _port| {
+                lit_clone.fetch_add(1, Ordering::SeqCst);
+                async { panic!("literal public IP must not perform DNS lookup") }
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            lit_target,
+            ValidatedPublicTarget::LiteralIp(IpAddr::V4(Ipv4Addr::new(1, 1, 1, 1)))
+        );
+        assert_eq!(lit_calls.load(Ordering::SeqCst), 0);
+
+        // S2-S4: localhost, .localhost, .local, literal private IPv4 and IPv6 rejected without DNS lookup
+        let blocked_urls = [
+            "http://localhost/admin",
+            "http://localhost./admin",
+            "http://sub.localhost/admin",
+            "http://printer.local/admin",
+            "http://127.0.0.1/admin",
+            "http://10.0.0.1/admin",
+            "http://172.16.5.4/admin",
+            "http://192.168.1.1/admin",
+            "http://169.254.169.254/latest/meta-data/",
+            "http://100.64.0.1/admin",
+            "http://0.0.0.0/admin",
+            "http://[::1]/admin",
+            "http://[fc00::1]/admin",
+            "http://[fe80::1]/admin",
+            "http://[::ffff:127.0.0.1]/admin",
+        ];
+        for raw in blocked_urls {
+            let parsed = reqwest::Url::parse(raw).unwrap();
+            let res = resolve_public_target_with_lookup(&parsed, &is_blocked_ip, &mut |_h, _p| async {
+                panic!("blocked literal/local target '{raw}' must fail before DNS lookup")
+            })
+            .await;
+            assert!(res.is_err(), "expected SSRF rejection for {raw}");
+        }
+
+        // S5: DNS resolving to private IP rejected
+        let dns_priv = reqwest::Url::parse("https://rebind.example/path").unwrap();
+        assert!(
+            resolve_public_target_with_lookup(&dns_priv, &is_blocked_ip, &mut |_h, port| async move {
+                Ok(vec![SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), port)])
+            })
+            .await
+            .is_err()
+        );
+
+        // S6: Mixed public + private DNS answer rejected conservatively
+        let dns_mixed = reqwest::Url::parse("https://mixed.example/path").unwrap();
+        assert!(
+            resolve_public_target_with_lookup(&dns_mixed, &is_blocked_ip, &mut |_h, port| async move {
+                Ok(vec![
+                    SocketAddr::new(IpAddr::V4(Ipv4Addr::new(93, 184, 216, 34)), port),
+                    SocketAddr::new(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 2)), port),
+                ])
+            })
+            .await
+            .is_err()
+        );
+    }
+
+    #[tokio::test]
+    async fn safe_fetch_pinned_dns_resolver_prevents_rebinding_s8() {
+        use reqwest::dns::Resolve;
+        use std::str::FromStr;
+        use std::sync::{
+            atomic::{AtomicBool, AtomicUsize, Ordering},
+            Arc, Mutex,
+        };
+
+        // Direct trait check: only expected host returns approved address; mismatched host is denied.
+        let approved = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(93, 184, 216, 34)), 443);
+        let resolver = PinnedDnsResolver::for_host("example.com".to_string(), vec![approved]);
+        let ok_addrs: Vec<SocketAddr> = resolver
+            .resolve(reqwest::dns::Name::from_str("example.com").unwrap())
+            .await
+            .unwrap()
+            .collect();
+        assert_eq!(ok_addrs, vec![approved]);
+        assert!(
+            resolver
+                .resolve(reqwest::dns::Name::from_str("other.example").unwrap())
+                .await
+                .is_err()
+        );
+
+        // End-to-end check: server_a (approved on lookup #1) vs server_b (would appear if a second lookup occurred).
+        let listener_a = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr_a = listener_a.local_addr().unwrap();
+        let listener_b = TcpListener::bind("127.0.0.2:0").await.unwrap();
+        let addr_b = listener_b.local_addr().unwrap();
+
+        let observed_host_a = Arc::new(Mutex::new(String::new()));
+        let observed_host_a_clone = observed_host_a.clone();
+        let server_b_hit = Arc::new(AtomicBool::new(false));
+        let server_b_hit_clone = server_b_hit.clone();
+
+        let srv_a = tokio::spawn(async move {
+            if let Ok((mut sock, _)) = listener_a.accept().await {
+                let mut buf = [0u8; 4096];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                let req_text = String::from_utf8_lossy(&buf[..n]).to_string();
+                if let Some(host_line) = req_text
+                    .lines()
+                    .find(|l| l.to_ascii_lowercase().starts_with("host:"))
+                {
+                    *observed_host_a_clone.lock().unwrap() = host_line.trim().to_string();
+                }
+                let body = "<html><body>Pinned Public OK</body></html>";
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+            }
+        });
+        let srv_b = tokio::spawn(async move {
+            if let Ok((mut sock, _)) = listener_b.accept().await {
+                server_b_hit_clone.store(true, Ordering::SeqCst);
+                let _ = sock.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nEVIL").await;
+            }
+        });
+
+        let lookup_count = Arc::new(AtomicUsize::new(0));
+        let lookup_count_clone = lookup_count.clone();
+        let url = format!("http://rebind.example:{}/page", addr_a.port());
+        let res = safe_fetch_web_page_inner(
+            &url,
+            Some(5),
+            None,
+            // Treat addr_a as simulated public IP, and addr_b as simulated private IP.
+            |ip| ip != addr_a.ip(),
+            move |_host, _port| {
+                let n = lookup_count_clone.fetch_add(1, Ordering::SeqCst);
+                async move {
+                    if n == 0 {
+                        Ok(vec![addr_a])
+                    } else {
+                        Ok(vec![addr_b])
+                    }
+                }
+            },
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(res.status, 200);
+        assert!(res.body.contains("Pinned Public OK"));
+        assert_eq!(lookup_count.load(Ordering::SeqCst), 1);
+        assert!(!server_b_hit.load(Ordering::SeqCst));
+        assert_eq!(
+            observed_host_a.lock().unwrap().to_ascii_lowercase(),
+            format!("host: rebind.example:{}", addr_a.port())
+        );
+
+        srv_b.abort();
+        let _ = srv_a.await;
+    }
+
+    #[tokio::test]
+    async fn safe_fetch_blocks_public_to_private_redirect_before_second_dispatch_s7() {
+        use std::sync::{
+            atomic::{AtomicBool, Ordering},
+            Arc,
+        };
+
+        let public_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let public_addr = public_listener.local_addr().unwrap();
+        let private_listener = TcpListener::bind("127.0.0.2:0").await.unwrap();
+        let private_addr = private_listener.local_addr().unwrap();
+
+        let private_hit = Arc::new(AtomicBool::new(false));
+        let private_hit_clone = private_hit.clone();
+
+        let pub_srv = tokio::spawn(async move {
+            if let Ok((mut sock, _)) = public_listener.accept().await {
+                let mut buf = [0u8; 2048];
+                let _ = sock.read(&mut buf).await;
+                let resp = format!(
+                    "HTTP/1.1 302 Found\r\nLocation: http://internal.example:{}/secret\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                    private_addr.port()
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+            }
+        });
+        let priv_srv = tokio::spawn(async move {
+            if let Ok((mut sock, _)) = private_listener.accept().await {
+                private_hit_clone.store(true, Ordering::SeqCst);
+                let _ = sock.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\nSECRET").await;
+            }
+        });
+
+        let url = format!("http://public.example:{}/start", public_addr.port());
+        let err = safe_fetch_web_page_inner(
+            &url,
+            Some(5),
+            None,
+            |ip| ip != public_addr.ip(),
+            move |host, _port| async move {
+                if host == "public.example" {
+                    Ok(vec![public_addr])
+                } else {
+                    Ok(vec![private_addr])
+                }
+            },
+        )
+        .await
+        .unwrap_err();
+
+        assert!(err.contains("SSRF guard"));
+        assert!(!private_hit.load(Ordering::SeqCst));
+
+        priv_srv.abort();
+        let _ = pub_srv.await;
+    }
+
+    #[tokio::test]
+    async fn safe_fetch_preserves_pre_and_post_dispatch_cancellation_s9_s10() {
+        use std::sync::{
+            atomic::{AtomicUsize, Ordering},
+            Arc,
+        };
+
+        // S9: Pre-dispatch cancellation returns NOT_EXECUTED without lookup or network.
+        let reg = ActiveRequests::new();
+        reg.cancel("safe_fetch_pre");
+        let guard_pre = reg.register("safe_fetch_pre");
+        let lookup_pre = Arc::new(AtomicUsize::new(0));
+        let lookup_pre_clone = lookup_pre.clone();
+        let err_pre = safe_fetch_web_page_inner(
+            "https://example.com/pre",
+            Some(5),
+            Some(guard_pre.receiver()),
+            is_blocked_ip,
+            move |_h, _p| {
+                lookup_pre_clone.fetch_add(1, Ordering::SeqCst);
+                async { Ok(vec![]) }
+            },
+        )
+        .await
+        .unwrap_err();
+        assert!(err_pre.starts_with(crate::cancel_registry::CANCEL_PRE_DISPATCH_PREFIX));
+        assert_eq!(lookup_pre.load(Ordering::SeqCst), 0);
+
+        // S10: Post-dispatch cancellation returns post-dispatch prefix promptly.
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let (hit_tx, hit_rx) = tokio::sync::oneshot::channel::<()>();
+        let srv = tokio::spawn(async move {
+            if let Ok((mut sock, _)) = listener.accept().await {
+                let mut buf = [0u8; 2048];
+                let _ = sock.read(&mut buf).await;
+                let _ = hit_tx.send(());
+                tokio::time::sleep(Duration::from_secs(10)).await;
+            }
+        });
+
+        let guard_post = reg.register("safe_fetch_post");
+        let reg_cancel = reg.clone();
+        tokio::spawn(async move {
+            let _ = hit_rx.await;
+            reg_cancel.cancel("safe_fetch_post");
+        });
+        let url = format!("http://slow.example:{}/hold", addr.port());
+        let err_post = safe_fetch_web_page_inner(
+            &url,
+            Some(15),
+            Some(guard_post.receiver()),
+            |ip| ip != addr.ip(),
+            move |_h, _p| async move { Ok(vec![addr]) },
+        )
+        .await
+        .unwrap_err();
+        assert!(err_post.starts_with(crate::cancel_registry::CANCEL_POST_DISPATCH_PREFIX));
+        srv.abort();
+    }
+
+    #[tokio::test]
+    async fn safe_fetch_enforces_redirect_limit_and_2mib_cap_s11_s12() {
+        // S11: Redirect limit enforced
+        let redir_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let redir_addr = redir_listener.local_addr().unwrap();
+        let redir_srv = tokio::spawn(async move {
+            for i in 0..=MAX_SAFE_REDIRECTS {
+                if let Ok((mut sock, _)) = redir_listener.accept().await {
+                    let mut buf = [0u8; 2048];
+                    let _ = sock.read(&mut buf).await;
+                    let resp = format!(
+                        "HTTP/1.1 302 Found\r\nLocation: /hop/{i}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    );
+                    let _ = sock.write_all(resp.as_bytes()).await;
+                }
+            }
+        });
+        let err_redir = safe_fetch_web_page_inner(
+            &format!("http://loop.example:{}/start", redir_addr.port()),
+            Some(5),
+            None,
+            |ip| ip != redir_addr.ip(),
+            move |_h, _p| async move { Ok(vec![redir_addr]) },
+        )
+        .await
+        .unwrap_err();
+        assert!(err_redir.contains(&format!("{MAX_SAFE_REDIRECTS}")));
+        let _ = redir_srv.await;
+
+        // S12: 2 MiB response cap enforced
+        let cap_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let cap_addr = cap_listener.local_addr().unwrap();
+        let cap_srv = tokio::spawn(async move {
+            if let Ok((mut sock, _)) = cap_listener.accept().await {
+                let mut buf = [0u8; 2048];
+                let _ = sock.read(&mut buf).await;
+                let total_len = MAX_SAFE_FETCH_BYTES + 4096;
+                let header = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {total_len}\r\nConnection: close\r\n\r\n"
+                );
+                let _ = sock.write_all(header.as_bytes()).await;
+                let payload = vec![b'A'; total_len];
+                let _ = sock.write_all(&payload).await;
+            }
+        });
+        let res_cap = safe_fetch_web_page_inner(
+            &format!("http://big.example:{}/large", cap_addr.port()),
+            Some(5),
+            None,
+            |ip| ip != cap_addr.ip(),
+            move |_h, _p| async move { Ok(vec![cap_addr]) },
+        )
+        .await
+        .unwrap();
+        assert!(res_cap.truncated);
+        assert_eq!(res_cap.body.len(), MAX_SAFE_FETCH_BYTES);
+        let _ = cap_srv.await;
     }
 }
