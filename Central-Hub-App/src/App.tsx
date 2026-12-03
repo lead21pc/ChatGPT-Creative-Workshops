@@ -22,7 +22,6 @@ import {
   classifyExecutionError,
   ExecutionError,
   isUserCancelledError,
-  type ModelMessage,
 } from "./adapters/types";
 import { createTauriAisTransport } from "./ais/tauriAisTransport";
 import {
@@ -65,6 +64,7 @@ import {
   type PendingUserMessage,
 } from "./hub/chatInteraction";
 import { loadHubSnapshot } from "./hub/loader";
+import { eligibleHistory, startNewHistoryContext, useFullHistory } from "./hub/historyContext";
 import {
   DEFAULT_AIS_SETTINGS,
   DEFAULT_FALLBACK_SETTINGS,
@@ -89,6 +89,7 @@ import { PersistenceBanner, type IoStatusNotice } from "./ui/PersistenceBanner";
 import { SessionSidebar } from "./ui/SessionSidebar";
 import { SettingsModal } from "./ui/SettingsModal";
 import { TracePanel } from "./ui/TracePanel";
+import { HistoryContextControls } from "./ui/HistoryContextControls";
 import { resolveGlobalShortcut } from "./ui/keyboardShortcuts";
 
 function toSafeFilenameSlug(raw: string): string {
@@ -712,6 +713,13 @@ export function App() {
     activeTurnControllerRef.current?.abort();
   };
 
+  const handleHistoryContext = async (start: boolean) => {
+    if (busy || !activeSession) return;
+    const sessionId = activeSession.id;
+    await mutateAndPersistSessions((prev) => prev.map((session) => session.id === sessionId
+      ? (start ? startNewHistoryContext(session) : useFullHistory(session)) : session));
+  };
+
   const handleSend = async (overridePrompt?: string) => {
     if (busy || !activeSession) return;
     const targetSessionId = activeSession.id;
@@ -768,9 +776,7 @@ export function App() {
       settings.profiles.find((p) => isCliProfileKind(p.kind)) ??
       null;
 
-    const priorHistory: ModelMessage[] = activeSession.messages
-      .filter((m) => !m.error)
-      .map((m) => ({ role: m.role, content: m.content }));
+    const priorHistory = eligibleHistory(activeSession.messages);
 
     const startedIso = new Date().toISOString();
     const userMsg: ChatMessage = {
@@ -820,6 +826,7 @@ export function App() {
         readFile: (rel) => readHubFile(settings.hubDir, rel),
         cachedSnapshot: hubSnapshot,
         history: priorHistory,
+        historyContext: activeSession,
         userText: rawPrompt,
         routerAdapter,
         mainAdapter,
@@ -1081,6 +1088,8 @@ export function App() {
           </div>
         </header>
 
+        {activeSession && <HistoryContextControls session={activeSession} busy={busy}
+          onStart={() => void handleHistoryContext(true)} onFull={() => void handleHistoryContext(false)} />}
         <UsagePanel available={ledgerAvailable} ledger={ledger} profiles={settings.profiles} sessionId={activeSessionId} error={ledgerError}
           onRetry={() => void (ledgerReadyRef.current ? persistLedger() : loadLedger())} />
         {settings.profiles.filter((p) => ledgerAvailable && budgetStatus(p, ledger).warn).map((p) =>

@@ -3,6 +3,17 @@ import type { UiLanguage } from "../hub/types";
 import { EN } from "./uiCatalog";
 
 export const VI = {
+  "History context": "Ngữ cảnh lịch sử",
+  "Full": "Toàn bộ",
+  "Since boundary": "Từ mốc ngữ cảnh",
+  "Start new model context": "Bắt đầu ngữ cảnh model mới",
+  "Start new model context from here": "Bắt đầu ngữ cảnh model mới từ đây",
+  "Use full history": "Dùng toàn bộ lịch sử",
+  "Earlier messages remain in this conversation but will not be sent to Main with new turns while a boundary is active.": "Các tin nhắn trước mốc vẫn được lưu trong cuộc trò chuyện nhưng sẽ không gửi cho Main ở lượt mới khi mốc đang được dùng.",
+  "Configured history boundary was invalid; full history was used.": "Mốc ngữ cảnh không hợp lệ; đã dùng toàn bộ lịch sử.",
+  "Historical messages": "Tin nhắn lịch sử",
+  "History payload bytes": "Byte nội dung lịch sử",
+  "Current request only (/AT)": "Chỉ yêu cầu hiện tại (/AT)",
   "Deterministic parser (0 tokens)": "Parser tất định (0 token)",
   "2. Models": "2. Model", "4. Fallback": "4. Dự phòng", "5. Credentials": "5. Khóa truy cập",
 

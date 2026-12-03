@@ -62,6 +62,7 @@ import type {
 } from "./types";
 
 import { TurnUsageCoverage } from "./usageCoverage";
+import { resolveMainHistory, type HistoryContextPolicy, type HistoryMessage } from "./historyContext";
 
 export const DEFAULT_AIS_SETTINGS: AisSettings = {
   timeBudgetSecs: null,
@@ -80,7 +81,8 @@ export interface RunTurnInput {
   turnId?: string;
   readFile: FileReader;
   cachedSnapshot?: HubSnapshot | null;
-  history: ModelMessage[];
+  history: HistoryMessage[];
+  historyContext?: HistoryContextPolicy;
   userText: string;
   routerAdapter: ModelAdapter;
   mainAdapter: ModelAdapter;
@@ -559,6 +561,7 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
 
   let aisPacket: EvidencePacket = makeNotNeededPacket();
   let usedMainAdapter = input.mainAdapter;
+  let mainHistoryTrace: Pick<TurnTrace, "historyContextMode" | "historyMessageCount" | "historyPayloadBytes"> = {};
 
   const buildPartialTrace = (
     execState: ExecutionState,
@@ -570,6 +573,7 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
       usedMainAdapter.capabilities ?? getExecutorCapabilities(usedMainAdapter.profile);
     return {
       turnId, usageCompleteness: coverage.value,
+      ...(coverage.records.some((r) => r.phase === "main") ? mainHistoryTrace : {}),
       ...(aisDuration() !== undefined ? { aisElapsedMs: aisDuration() } : {}),
       startedAt,
       elapsedMs: Date.now() - startedMs,
@@ -1226,11 +1230,20 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
     }
   }
 
-  // Enforce /AT source boundary physically in messages array
+  const mainHistory = directives.authoring
+    ? { history: directives.authoring.form === "/AT" ? [] : input.history, mode: undefined, warning: undefined }
+    : resolveMainHistory(input.history, input.historyContext);
+  if (mainHistory.warning) warnings.push(mainHistory.warning);
+  mainHistoryTrace = {
+    ...(mainHistory.mode ? { historyContextMode: mainHistory.mode } : {}),
+    historyMessageCount: mainHistory.history.length,
+    historyPayloadBytes: new TextEncoder().encode(mainHistory.history.map((m) => m.content).join("")).byteLength,
+  };
+  // Enforce /AT and ordinary Main history boundaries physically in messages.
   const finalMessages: ModelMessage[] =
     directives.authoring?.form === "/AT"
       ? [{ role: "user", content: input.userText }]
-      : [...input.history, { role: "user", content: input.userText }];
+      : [...mainHistory.history, { role: "user", content: input.userText }];
 
   const finalInstructions = buildFinalInstructions({
     snapshot,
@@ -1335,6 +1348,7 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
 
   const trace: TurnTrace = {
     turnId, usageCompleteness: coverage.value,
+    ...mainHistoryTrace,
     ...(aisDuration() !== undefined ? { aisElapsedMs: aisDuration() } : {}),
     startedAt,
     elapsedMs: Date.now() - startedMs,

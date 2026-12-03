@@ -175,6 +175,9 @@ export type TurnPhase =
 
 export interface TurnTrace {
   turnId?: string;
+  historyContextMode?: HistoryContextMode;
+  historyMessageCount?: number;
+  historyPayloadBytes?: number;
   usageCompleteness?: UsageCoverage;
   aisElapsedMs?: number;
   startedAt: string;
@@ -214,12 +217,16 @@ export interface ChatMessage {
   executionState?: ExecutionState;
 }
 
+export type HistoryContextMode = "full" | "boundary";
+
 export interface ChatSession {
   id: string;
   title: string;
   createdAt: string;
   updatedAt: string;
   messages: ChatMessage[];
+  historyContextMode?: HistoryContextMode;
+  contextBoundaryAfterMessageId?: string;
 }
 
 export type ApiMode = "chat_completions" | "responses";

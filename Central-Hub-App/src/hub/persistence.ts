@@ -349,6 +349,10 @@ export function normalizeChatSession(raw: unknown): ChatSession | null {
     createdAt: raw.createdAt.trim(),
     updatedAt: raw.updatedAt.trim(),
     messages: normalizedMessages,
+    // Preserve even malformed policy metadata so execution can warn and use
+    // FULL instead of silently repairing a boundary during a load/save cycle.
+    ...(raw.historyContextMode !== undefined ? { historyContextMode: raw.historyContextMode as ChatSession["historyContextMode"] } : {}),
+    ...(raw.contextBoundaryAfterMessageId !== undefined ? { contextBoundaryAfterMessageId: raw.contextBoundaryAfterMessageId as string } : {}),
   };
 }
 
@@ -649,6 +653,8 @@ function sanitizeSessionForExport(session: ChatSession): ChatSession {
     title: session.title,
     createdAt: session.createdAt,
     updatedAt: session.updatedAt,
+    ...(session.historyContextMode !== undefined ? { historyContextMode: session.historyContextMode } : {}),
+    ...(session.contextBoundaryAfterMessageId !== undefined ? { contextBoundaryAfterMessageId: session.contextBoundaryAfterMessageId } : {}),
     messages: session.messages.map((m) => ({
       id: m.id,
       role: m.role,

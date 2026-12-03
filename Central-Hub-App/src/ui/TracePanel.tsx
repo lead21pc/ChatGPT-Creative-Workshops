@@ -139,6 +139,12 @@ export function TracePanel({ trace }: Props) {
               )}
 
               <div>{t("Coverage")}: Router {t(trace.usageCompleteness?.router ?? "unknown")} · AIS {t(trace.usageCompleteness?.ais ?? "unknown")} · Main {t(trace.usageCompleteness?.main ?? "unknown")} · {t(trace.usageCompleteness?.total ?? "unknown")}</div>
+              {trace.historyMessageCount !== undefined && <div>
+                {t("History context")}: {trace.authoringForm === "/AT" ? t("Current request only (/AT)")
+                  : t(trace.historyContextMode === "boundary" ? "Since boundary" : "Full")}
+                {" · "}{t("Historical messages")}: {trace.historyMessageCount}
+                {" · "}{t("History payload bytes")}: {trace.historyPayloadBytes}
+              </div>}
               {trace.aisElapsedMs !== undefined && <div>{t("AIS elapsed")}: {(trace.aisElapsedMs / 1000).toFixed(1)}s</div>}
               {trace.executionSteps && trace.executionSteps.length > 0 && (
                 <div>
