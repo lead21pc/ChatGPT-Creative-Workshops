@@ -334,6 +334,7 @@ export async function buildAisSearchContract(params: {
     .filter(Boolean)
     .join("\n\n");
 
+  let observedUsage: TokenUsage | undefined;
   try {
     const resp = await params.classifierAdapter.complete({
       instructions,
@@ -343,6 +344,7 @@ export async function buildAisSearchContract(params: {
       jsonSchema: AIS_CONTRACT_JSON_SCHEMA as unknown as Record<string, unknown>,
       signal: params.signal,
     });
+    observedUsage = resp.usage;
     const obj = extractJsonObject(resp.text);
     const contract = validateAndNormalizeAisContract(
       obj,
@@ -363,7 +365,7 @@ export async function buildAisSearchContract(params: {
       requestedSpans: params.requestedSpans,
       semanticScope: params.semanticScope,
     });
-    return { contract: fallback };
+    return { contract: fallback, usage: observedUsage };
   }
 }
 

@@ -266,6 +266,7 @@ export function applyTurnFailureToSessions(params: {
   sentPrompt: string;
   errMsg: string;
   executionState: ExecutionState;
+  partialTrace?: TurnTrace;
   nowIso?: string;
 }): ChatSession[] {
   const nowIso = params.nowIso ?? new Date().toISOString();
@@ -282,6 +283,7 @@ export function applyTurnFailureToSessions(params: {
     error: params.errMsg,
     retryText: params.sentPrompt,
     executionState: params.executionState,
+    ...(params.partialTrace ? { trace: params.partialTrace } : {}),
   };
 
   const next = params.sessions.map((s) =>

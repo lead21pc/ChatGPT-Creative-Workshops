@@ -39,11 +39,13 @@ export interface ModelResponse {
 
 export class ExecutionError extends Error {
   readonly executionState: ExecutionState;
+  readonly partialTrace?: TurnTrace;
 
-  constructor(executionState: ExecutionState, message: string) {
+  constructor(executionState: ExecutionState, message: string, partialTrace?: TurnTrace) {
     super(message);
     this.name = "ExecutionError";
     this.executionState = executionState;
+    this.partialTrace = partialTrace;
   }
 }
 
@@ -58,7 +60,6 @@ export class UserCancelledError extends ExecutionError {
   readonly reason = "user_cancelled" as const;
   readonly executionSteps?: ExecutionStepRecord[];
   readonly partialAis?: EvidencePacket;
-  readonly partialTrace?: TurnTrace;
 
   constructor(
     executionState: "not_executed" | "execution_unknown",
@@ -69,11 +70,10 @@ export class UserCancelledError extends ExecutionError {
       executionState === "not_executed"
         ? "Đã dừng theo yêu cầu trước khi gửi ra bên ngoài."
         : "Đã dừng theo yêu cầu. Yêu cầu đã được gửi; phía provider có thể vẫn tiếp tục xử lý.";
-    super(executionState, message && message.trim() ? message : defaultMsg);
+    super(executionState, message && message.trim() ? message : defaultMsg, meta?.partialTrace);
     this.name = "UserCancelledError";
     this.executionSteps = meta?.executionSteps;
     this.partialAis = meta?.partialAis;
-    this.partialTrace = meta?.partialTrace;
   }
 }
 

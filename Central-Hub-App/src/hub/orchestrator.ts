@@ -1,6 +1,7 @@
 import { isQuotaOrRateLimitError, runWithCliFallback } from "../adapters/fallback";
 import {
   classifyExecutionError,
+  ExecutionError,
   getExecutorCapabilities,
   isUserCancelledError,
   normalizeCancellationOrExecutionError,
@@ -17,6 +18,7 @@ import {
   runLocalToolLoopAis,
 } from "../ais/aisEngine";
 import { buildAisSearchContract, createMinimalAisContract } from "../ais/contract";
+import { isClaimSupportEligible } from "../ais/citationAndBoundary";
 import type {
   AisSearchContract,
   AisSettings,
@@ -412,6 +414,7 @@ async function executeAisCoreService(params: {
     });
   }
 
+  let priorLocalEvidence: PartialAisEvidence | undefined;
   const localAttempt = await runWithCliFallback({
     phase: "ais",
     primaryAdapter: params.localModelAdapter,
@@ -422,8 +425,18 @@ async function executeAisCoreService(params: {
       params.fallbacks.push(rec);
       params.onPhase?.("ais_running", `AIS Fallback: ${rec.fromProfile} → ${rec.toProfile}…`);
     },
-    execute: (adapter) =>
-      runLocalMode(params.aisSettings.preferredMode as "local_pipeline" | "local_tool_loop", adapter),
+    execute: async (adapter) => {
+      try {
+        return await runLocalMode(
+          params.aisSettings.preferredMode as "local_pipeline" | "local_tool_loop",
+          adapter,
+          priorLocalEvidence
+        );
+      } catch (err) {
+        if (err instanceof AisPartialFailureError) priorLocalEvidence = err.partialEvidence;
+        throw err;
+      }
+    },
   });
   return localAttempt.value;
 }
@@ -529,21 +542,23 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
   };
 
   let aisPacket: EvidencePacket = makeNotNeededPacket();
+  let usedMainAdapter = input.mainAdapter;
 
-  const buildPartialCancelTrace = (
-    execState: "not_executed" | "execution_unknown",
-    aisOverride?: EvidencePacket
+  const buildPartialTrace = (
+    execState: ExecutionState,
+    aisOverride?: EvidencePacket,
+    cancelled = false
   ): TurnTrace => {
     const effectiveAis = aisOverride ?? aisPacket;
     const mainCapabilities =
-      input.mainAdapter.capabilities ?? getExecutorCapabilities(input.mainAdapter.profile);
+      usedMainAdapter.capabilities ?? getExecutorCapabilities(usedMainAdapter.profile);
     return {
       startedAt,
       elapsedMs: Date.now() - startedMs,
       routerProfileName: usedRouterAdapter.profile.name,
       routerModel: usedRouterAdapter.profile.model || "mặc định",
-      mainProfileName: input.mainAdapter.profile.name,
-      mainModel: input.mainAdapter.profile.model || "mặc định",
+      mainProfileName: usedMainAdapter.profile.name,
+      mainModel: usedMainAdapter.profile.model || "mặc định",
       authoringForm: directives.authoring?.form ?? null,
       selectedPackages: selectedPackageSpecs.map((p) => p.packageId),
       selectedLeaves: selectedLeafIds,
@@ -559,7 +574,7 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
       aisUsage: effectiveAis.usage,
       totalUsage: combineUsages(routerUsage, effectiveAis.usage),
       fallbacks,
-      warnings: warnings.includes("user_cancelled") ? warnings : [...warnings, "user_cancelled"],
+      warnings: cancelled && !warnings.includes("user_cancelled") ? [...warnings, "user_cancelled"] : [...warnings],
       blockers,
     };
   };
@@ -569,7 +584,7 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
     message?: string,
     aisOverride?: EvidencePacket
   ): never => {
-    const trace = buildPartialCancelTrace(execState, aisOverride);
+    const trace = buildPartialTrace(execState, aisOverride, true);
     throw new UserCancelledError(execState, message, {
       executionSteps: [...executionSteps],
       partialAis: aisOverride ?? aisPacket,
@@ -1083,7 +1098,29 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
       aisStep.detail = msg;
       warnings.push(`AIS gặp lỗi thực thi (${errState}): ${msg}`);
       const bypass = searchContract.freshExecutionRequired && !searchContract.explicitReuseAllowed;
-      if (errState === "not_executed") {
+      if (err instanceof AisPartialFailureError && err.partialEvidence) {
+        const prior = err.partialEvidence;
+        const sources = prior.sources.map(({ content: _content, ...source }) => source);
+        const actualReads = sources.filter(isClaimSupportEligible);
+        const observed = prior.actionsPerformed.some((action) => action.status === "EXECUTED");
+        aisPacket = {
+          status: "PARTIAL",
+          executor: aisSettings.preferredMode,
+          observedExecutor: observed ? aisSettings.preferredMode : "UNKNOWN",
+          reason: `AIS chưa hoàn tất (${errState}): ${msg}`,
+          contract: searchContract, requestedSpans, semanticScope,
+          queries: [...prior.queries],
+          cacheHits: prior.actionsPerformed.filter((action) => action.action === "CACHE_READ" && action.status === "EXECUTED").length,
+          bypassCache: bypass,
+          supportedFindings: [...prior.supportedFindings], sources, actualReads,
+          materialInferences: [...prior.materialInferences], conflicts: [...prior.conflicts],
+          decisiveGaps: [...prior.decisiveGaps],
+          qualityTarget: searchContract.researchStrategy.qualityTarget,
+          achievedCoverage: `Giữ lại ${actualReads.length} nguồn đã đọc trước khi lỗi.`,
+          toolAccessLimits: [...prior.toolAccessLimits, msg],
+          actionsPerformed: [...prior.actionsPerformed], usage: prior.usage,
+        };
+      } else if (errState === "not_executed") {
         aisPacket = makeNotExecutedPacket({
           reason: `AIS chưa thực thi (pre-submission/unavailable): ${msg}`,
           contract: searchContract,
@@ -1130,6 +1167,7 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
           ],
         };
       }
+      aisPacket = { ...aisPacket, usage: combineUsages(contractUsage, aisPacket.usage) };
     }
   }
 
@@ -1197,8 +1235,9 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
         );
         emitPhase("generating", `Main Fallback: ${rec.fromProfile} → ${rec.toProfile}…`);
       },
-      execute: (adapter) =>
-        adapter.stream(
+      execute: (adapter) => {
+        usedMainAdapter = adapter;
+        return adapter.stream(
           {
             instructions: finalInstructions,
             messages: finalMessages,
@@ -1209,7 +1248,8 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
               input.onDelta?.(delta);
             }
           }
-        ),
+        );
+      },
     });
     if (input.signal?.aborted) {
       mainStep.state = "execution_unknown";
@@ -1231,7 +1271,7 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
     }
     mainStep.state = classifyExecutionError(err);
     mainStep.detail = err instanceof Error ? err.message : String(err);
-    throw err;
+    throw new ExecutionError(mainStep.state, mainStep.detail, buildPartialTrace(mainStep.state));
   }
 
   const mainCapabilities =

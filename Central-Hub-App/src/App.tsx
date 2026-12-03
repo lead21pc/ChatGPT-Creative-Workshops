@@ -15,6 +15,7 @@ import {
 import { createModelAdapter, isCliProfileKind, providerKindBadge } from "./adapters/factory";
 import {
   classifyExecutionError,
+  ExecutionError,
   isUserCancelledError,
   type ModelMessage,
 } from "./adapters/types";
@@ -840,6 +841,7 @@ export function App() {
             sentPrompt: rawPrompt,
             errMsg,
             executionState: execState,
+            partialTrace: err instanceof ExecutionError ? err.partialTrace : undefined,
           })
         );
       }

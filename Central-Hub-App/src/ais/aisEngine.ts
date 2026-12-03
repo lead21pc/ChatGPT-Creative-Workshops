@@ -1,4 +1,6 @@
 import {
+  classifyExecutionError,
+  ExecutionError,
   isUserCancelledError,
   normalizeCancellationOrExecutionError,
   UserCancelledError,
@@ -45,11 +47,15 @@ const PAGE_CACHE_TTL_SECS = 7 * 24 * 60 * 60; // 7 days
  * Error subclass allowing an executor that failed mid-way (e.g. CLI quota after partial reads)
  * to hand completed valid evidence to the fallback executor without resetting the research task.
  */
-export class AisPartialFailureError extends Error {
+export class AisPartialFailureError extends ExecutionError {
   readonly partialEvidence?: PartialAisEvidence;
 
-  constructor(message: string, partialEvidence?: PartialAisEvidence) {
-    super(message);
+  constructor(
+    message: string,
+    partialEvidence?: PartialAisEvidence,
+    executionState = classifyExecutionError(message)
+  ) {
+    super(executionState, message);
     this.name = "AisPartialFailureError";
     this.partialEvidence = partialEvidence;
   }
@@ -229,6 +235,12 @@ async function cachedBraveSearch(
       });
       throw normalized;
     }
+    const notDispatched = classifyExecutionError(err) === "not_executed";
+    actions.push({
+      action: "SEARCH", target: query, executor: `${executorLabel}/brave`,
+      status: notDispatched ? "NOT_EXECUTED" : "UNKNOWN",
+      evidenceBasis: `search failed (${notDispatched ? "before dispatch" : "outcome unconfirmed"}): ${err instanceof Error ? err.message : String(err)}`,
+    });
     throw err;
   }
   actions.push({
@@ -354,7 +366,7 @@ async function cachedFetchAndExtract(
       action: "READ",
       target: hit.url,
       executor: `${executorLabel}/safe_fetch`,
-      status: "NOT_EXECUTED",
+      status: classifyExecutionError(err) === "not_executed" ? "NOT_EXECUTED" : "UNKNOWN",
       evidenceBasis: `fetch/extract failed: ${errText.slice(0, 160)}`,
     });
     // Preserve SEARCH HIT != SOURCE READ strictly: snippet is discovery-only, NEVER claim support
@@ -393,7 +405,8 @@ async function extractEvidenceWithModel(
   sources: EvidenceSource[],
   allowFollowUp: boolean,
   retainedFindings: string[],
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  onUsage?: (usage: TokenUsage | undefined) => void
 ): Promise<{ payload: ExtractedEvidencePayload; usage?: TokenUsage }> {
   if (signal?.aborted) {
     throw new UserCancelledError("not_executed");
@@ -445,6 +458,8 @@ async function extractEvidenceWithModel(
     jsonMode: true,
     signal,
   });
+  // Account for a completed call even if parsing or citation validation subsequently fails.
+  onUsage?.(resp.usage);
 
   const obj = extractJsonObject(resp.text);
   const rawFindings = toStringArray(obj.supported_findings);
@@ -781,9 +796,9 @@ export async function runLocalPipelineAis(params: {
         chunked,
         round < maxRounds,
         retainedFindings,
-        params.signal
+        params.signal,
+        (observed) => { totalUsage = addUsage(totalUsage, observed); }
       );
-      totalUsage = addUsage(totalUsage, extracted.usage);
       latestExtraction = {
         ...extracted.payload,
         supportedFindings: uniqueStrings([
@@ -829,7 +844,15 @@ export async function runLocalPipelineAis(params: {
       }
       rethrowCancelled(err, "execution_unknown");
     }
-    throw err;
+    const message = err instanceof Error ? err.message : String(err);
+    throw new AisPartialFailureError(message, {
+      queries, sources: allSources,
+      supportedFindings: latestExtraction.supportedFindings,
+      materialInferences: latestExtraction.materialInferences ?? [],
+      conflicts: latestExtraction.conflicts,
+      decisiveGaps: uniqueStrings([...latestExtraction.decisiveGaps, `AIS chưa hoàn tất: ${message}`]),
+      actionsPerformed, toolAccessLimits, usage: totalUsage,
+    }, classifyExecutionError(err));
   }
 
   const actualReads = allSources.filter(isClaimSupportEligible);
@@ -1042,10 +1065,10 @@ export async function runLocalToolLoopAis(params: {
         jsonMode: true,
         signal: params.signal,
       });
+      totalUsage = addUsage(totalUsage, resp.usage);
       if (params.signal?.aborted) {
         rethrowCancelled(new UserCancelledError("execution_unknown"), "execution_unknown");
       }
-      totalUsage = addUsage(totalUsage, resp.usage);
       loopMessages.push({ role: "assistant", content: resp.text });
 
       const cmd = extractJsonObject(resp.text);
@@ -1278,9 +1301,9 @@ export async function runLocalToolLoopAis(params: {
         chunked,
         false,
         retainedFindings,
-        params.signal
+        params.signal,
+        (observed) => { totalUsage = addUsage(totalUsage, observed); }
       );
-      totalUsage = addUsage(totalUsage, fallbackExtract.usage);
       const gaps = uniqueStrings([
         ...fallbackExtract.payload.decisiveGaps,
         `Đạt giới hạn ${maxSteps} bước của vòng lặp AIS trước khi xác nhận đủ bằng chứng.`,
@@ -1323,7 +1346,13 @@ export async function runLocalToolLoopAis(params: {
       }
       rethrowCancelled(err, "execution_unknown");
     }
-    throw err;
+    const message = err instanceof Error ? err.message : String(err);
+    throw new AisPartialFailureError(message, {
+      queries, sources: readSources, supportedFindings: retainedFindings,
+      materialInferences: retainedInferences, conflicts: retainedConflicts,
+      decisiveGaps: uniqueStrings([...(params.priorEvidence?.decisiveGaps ?? []), `AIS chưa hoàn tất: ${message}`]),
+      actionsPerformed, toolAccessLimits, usage: totalUsage,
+    }, classifyExecutionError(err));
   }
 
   return {
@@ -1548,7 +1577,36 @@ export async function runCliNativeAis(params: {
     throw err;
   }
 
-  const obj = extractJsonObject(rawText);
+  let obj: Record<string, unknown>;
+  try {
+    obj = extractJsonObject(rawText);
+  } catch (err) {
+    // The CLI response already completed: retain only reads/searches verified by host trace.
+    const sources: EvidenceSource[] = uniqueStrings([...observedReadUrls, ...observedSearchUrls])
+      .map((url, index) => ({
+        index: index + 1, title: url, url,
+        readLevel: observedReadUrls.includes(url) ? "verified_cli_read" : "cli_search_hit",
+      }));
+    const actionsPerformed: AisActionRecord[] = [
+      ...observedSearchQueries.map((target): AisActionRecord => ({
+        action: "SEARCH", target, executor: executorLabel, status: "EXECUTED",
+        evidenceBasis: `host ${params.cliKind} trace observed web search query`,
+      })),
+      ...(observedSearchQueries.length === 0 && observedSearchUrls.length > 0
+        ? [{ action: "SEARCH" as const, target: contract.question.target, executor: executorLabel,
+            status: "EXECUTED" as const, evidenceBasis: `host ${params.cliKind} trace observed search hit URLs` }]
+        : []),
+      ...observedReadUrls.map((target): AisActionRecord => ({
+        action: "READ", target, executor: executorLabel, status: "EXECUTED",
+        evidenceBasis: `host ${params.cliKind} trace observed explicit page read`,
+      })),
+    ];
+    const message = `AIS EvidencePacket JSON không hợp lệ: ${err instanceof Error ? err.message : String(err)}`;
+    throw new AisPartialFailureError(message, {
+      queries: observedSearchQueries, sources, supportedFindings: [], materialInferences: [],
+      conflicts: [], decisiveGaps: [message], actionsPerformed, toolAccessLimits: [], usage,
+    }, classifyExecutionError(err));
+  }
   const rawSources = Array.isArray(obj.sources) ? obj.sources : [];
   const rawSupportedFindings = toStringArray(obj.supported_findings);
   const materialInferences = toStringArray(obj.material_inferences);

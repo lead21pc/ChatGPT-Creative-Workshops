@@ -1065,7 +1065,8 @@ describe("M2 Local Integration (FIXTURE — real loopback HTTP page fetch)", () 
       "search_snippet_only"
     );
     expect(packet.actualReads?.map((s) => s.url)).toEqual([`${baseUrl}/ok-page`]);
-    expect(packet.actionsPerformed?.some((a) => a.action === "READ" && a.status === "NOT_EXECUTED")).toBe(true);
+    // The HTTP request was dispatched; 403 establishes no successful source read, not non-dispatch.
+    expect(packet.actionsPerformed?.some((a) => a.action === "READ" && a.status === "UNKNOWN")).toBe(true);
     expect(packet.actionsPerformed?.some((a) => a.action === "READ" && a.status === "EXECUTED")).toBe(true);
 
     const formatted = formatEvidenceForHub(packet);
