@@ -19,8 +19,10 @@ import {
 import { runLocalToolLoopAis } from "../../ais/aisEngine";
 import { createMinimalAisContract } from "../../ais/contract";
 import type { AisTransport, BraveSearchHit } from "../../ais/types";
+import { runWithNativeCancel } from "../../bridge/tauriBridge";
 import {
   applyTurnCancelledToSessions,
+  finalizeResolvedTurnOutcome,
   restoreDraftIfEmpty,
   setSessionDraft,
 } from "../chatInteraction";
@@ -802,5 +804,239 @@ describe("M4.2B Safe Stop / Cancellation", () => {
       () => {}
     );
     expect(raceRes.text).toBe("Trusted final answer");
+  });
+
+  it("rejects late native success as UserCancelledError(execution_unknown) with diagnostic when cancel_request IPC fails", async () => {
+    const controller = new AbortController();
+    let resolveNativeRun!: (val: { status: number; body: string }) => void;
+    const nativePromise = new Promise<{ status: number; body: string }>((resolve) => {
+      resolveNativeRun = resolve;
+    });
+
+    const failingCancelIpc = vi.fn(async () => {
+      throw new Error("IPC cancel_request unavailable");
+    });
+
+    const pending = runWithNativeCancel(
+      "http_cancel_ipc_fail",
+      controller.signal,
+      () => nativePromise,
+      failingCancelIpc
+    );
+
+    // User clicks Stop while native run is in flight -> cancel IPC fails -> native run resolves late
+    controller.abort();
+    await Promise.resolve();
+    resolveNativeRun({ status: 200, body: '{"choices":[{"message":{"content":"late success"}}]}' });
+
+    let caught: unknown = null;
+    try {
+      await pending;
+    } catch (err) {
+      caught = err;
+    }
+
+    expect(failingCancelIpc).toHaveBeenCalledWith("http_cancel_ipc_fail");
+    expect(isUserCancelledError(caught)).toBe(true);
+    const cancelErr = caught as UserCancelledError;
+    expect(cancelErr.executionState).toBe("execution_unknown");
+    expect(cancelErr.message).toContain("Stop was requested but native cancellation signalling failed");
+    expect(cancelErr.message).toContain("IPC cancel_request unavailable");
+
+    // Race rule check: trusted terminal result resolving BEFORE cancellation still succeeds
+    const okController = new AbortController();
+    const okVal = await runWithNativeCancel(
+      "http_terminal_before_cancel",
+      okController.signal,
+      async () => ({ status: 200, body: "trusted" }),
+      failingCancelIpc
+    );
+    expect(okVal).toEqual({ status: 200, body: "trusted" });
+  });
+
+  it("never triggers API fallback when CLI cancel signalling fails and underlying CLI resolves or errors late", async () => {
+    const fallbackComplete = vi.fn(async (): Promise<ModelResponse> => ({
+      text: "fallback must never run",
+      model: "fallback-api",
+    }));
+    const fallbackAdapter: ModelAdapter = {
+      profile: makeApiProfile("fallback-api", "http://127.0.0.1:1/v1"),
+      complete: fallbackComplete,
+      stream: vi.fn(async () => ({ text: "never", model: "fallback-api" })),
+      testConnection: async () => ({ ok: true, detail: "ok" }),
+    };
+
+    const failingCancelIpc = vi.fn(async () => {
+      throw new Error("IPC channel closed");
+    });
+
+    // Case A: CLI resolves late after abort + cancel IPC failure
+    const controllerA = new AbortController();
+    const cliLateSuccess = new CodexCliAdapter(makeCliProfile("codex-a", "cli-codex"), {
+      checkTool: async () => ({ available: true, path: "codex", version: "1.0" }),
+      runProcess: async () => ({ exitCode: 0, stderr: "" }),
+      codexTurn: (_req, _onDelta, signal) =>
+        runWithNativeCancel(
+          "codex_late_ok",
+          signal,
+          () =>
+            new Promise((resolve) => {
+              setTimeout(() => resolve({ text: "late codex answer" }), 20);
+            }),
+          failingCancelIpc
+        ),
+    });
+
+    let errA: unknown = null;
+    try {
+      const p = runWithCliFallback({
+        phase: "main",
+        primaryAdapter: cliLateSuccess,
+        fallbackApiAdapter: fallbackAdapter,
+        fallbackEnabled: true,
+        signal: controllerA.signal,
+        execute: (a) =>
+          a.complete({
+            instructions: "test",
+            messages: [{ role: "user", content: "hi" }],
+            signal: controllerA.signal,
+          }),
+      });
+      controllerA.abort();
+      await p;
+    } catch (err) {
+      errA = err;
+    }
+
+    expect(isUserCancelledError(errA)).toBe(true);
+    expect((errA as UserCancelledError).executionState).toBe("execution_unknown");
+    expect((errA as UserCancelledError).message).toContain(
+      "Stop was requested but native cancellation signalling failed"
+    );
+    expect(fallbackComplete).toHaveBeenCalledTimes(0);
+
+    // Case B: CLI rejects late with rate-limit wording after abort + cancel IPC failure
+    const controllerB = new AbortController();
+    const cliLateRateLimitErr = new CodexCliAdapter(makeCliProfile("codex-b", "cli-codex"), {
+      checkTool: async () => ({ available: true, path: "codex", version: "1.0" }),
+      runProcess: async () => ({ exitCode: 0, stderr: "" }),
+      codexTurn: (_req, _onDelta, signal) =>
+        runWithNativeCancel(
+          "codex_late_err",
+          signal,
+          () =>
+            new Promise((_resolve, reject) => {
+              setTimeout(() => reject(new Error("HTTP 429 rate limit exceeded")), 20);
+            }),
+          failingCancelIpc
+        ),
+    });
+
+    let errB: unknown = null;
+    try {
+      const p = runWithCliFallback({
+        phase: "main",
+        primaryAdapter: cliLateRateLimitErr,
+        fallbackApiAdapter: fallbackAdapter,
+        fallbackEnabled: true,
+        signal: controllerB.signal,
+        execute: (a) =>
+          a.complete({
+            instructions: "test",
+            messages: [{ role: "user", content: "hi" }],
+            signal: controllerB.signal,
+          }),
+      });
+      controllerB.abort();
+      await p;
+    } catch (err) {
+      errB = err;
+    }
+
+    expect(isUserCancelledError(errB)).toBe(true);
+    expect((errB as UserCancelledError).executionState).toBe("execution_unknown");
+    expect(fallbackComplete).toHaveBeenCalledTimes(0);
+  });
+
+  it("prevents App finalization from committing a successful assistant message when Stop occurred before terminal acceptance", () => {
+    const baseSession = createNewSession("2026-12-03T08:00:00.000Z");
+    const userMsg = {
+      id: "m_u_1",
+      role: "user" as const,
+      content: "Prompt cần dừng trước khi commit",
+      createdAt: "2026-12-03T08:00:01.000Z",
+    };
+    const fakeTrace = {
+      startedAt: "2026-12-03T08:00:01.000Z",
+      elapsedMs: 120,
+      routerProfileName: "Test Router",
+      routerModel: "m",
+      mainProfileName: "Test Main",
+      mainModel: "m",
+      authoringForm: null,
+      selectedPackages: [],
+      selectedLeaves: [],
+      loadedFiles: [],
+      executionState: "executed_success" as const,
+      ais: {
+        status: "NOT_NEEDED" as const,
+        executor: "none",
+        reason: "",
+        requestedSpans: [],
+        semanticScope: "",
+        queries: [],
+        cacheHits: 0,
+        bypassCache: false,
+        supportedFindings: [],
+        sources: [],
+        conflicts: [],
+        decisiveGaps: [],
+      },
+      routeReason: "baseline",
+      fallbacks: [],
+      warnings: [],
+      blockers: [],
+    };
+
+    // Stop occurred before terminal success acceptance -> cancellation wins, no success committed, prompt recovered
+    const cancelledOutcome = finalizeResolvedTurnOutcome({
+      signalAborted: true,
+      sessions: [baseSession],
+      drafts: {},
+      targetSessionId: baseSession.id,
+      userMsg,
+      assistantAnswer: "Late answer that must NOT be committed",
+      trace: fakeTrace,
+      wasManuallyRenamed: false,
+      nowIso: "2026-12-03T08:00:02.000Z",
+    });
+
+    expect(cancelledOutcome.outcome).toBe("cancelled");
+    const msgs = cancelledOutcome.sessions[0].messages;
+    expect(msgs).toHaveLength(1);
+    expect(msgs.filter((m) => !m.error)).toHaveLength(0);
+    expect(msgs[0].error).toContain("user_cancelled");
+    expect(msgs[0].executionState).toBe("execution_unknown");
+    expect(msgs[0].retryText).toBe("Prompt cần dừng trước khi commit");
+    expect(msgs[0].content).not.toContain("Late answer that must NOT be committed");
+    expect(cancelledOutcome.drafts[baseSession.id]).toBe("Prompt cần dừng trước khi commit");
+
+    // Control check: terminal result accepted BEFORE any cancellation commits normally
+    const successOutcome = finalizeResolvedTurnOutcome({
+      signalAborted: false,
+      sessions: [baseSession],
+      drafts: {},
+      targetSessionId: baseSession.id,
+      userMsg,
+      assistantAnswer: "Trusted terminal answer",
+      trace: fakeTrace,
+      wasManuallyRenamed: false,
+      nowIso: "2026-12-03T08:00:03.000Z",
+    });
+
+    expect(successOutcome.outcome).toBe("committed_success");
+    expect(successOutcome.sessions[0].messages).toHaveLength(2);
+    expect(successOutcome.sessions[0].messages[1].content).toBe("Trusted terminal answer");
+    expect(successOutcome.sessions[0].messages[1].error).toBeUndefined();
   });
 });

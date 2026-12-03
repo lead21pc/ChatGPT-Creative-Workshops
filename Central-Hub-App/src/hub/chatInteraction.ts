@@ -350,6 +350,64 @@ export function applyTurnCancelledToSessions(params: {
   return sortSessionsByUpdatedAtDesc(next);
 }
 
+/**
+ * Deterministic App-level turn finalization boundary:
+ * if Stop (`signalAborted`) was observed before a terminal result is accepted,
+ * the turn MUST finalize as cancellation (`execution_unknown`) with prompt recovery
+ * and MUST NEVER commit a successful user/assistant message pair.
+ */
+export function finalizeResolvedTurnOutcome(params: {
+  signalAborted: boolean;
+  sessions: readonly ChatSession[];
+  drafts: Readonly<Record<string, string>>;
+  targetSessionId: string;
+  userMsg: ChatMessage;
+  assistantAnswer: string;
+  trace: TurnTrace;
+  wasManuallyRenamed: boolean;
+  nowIso?: string;
+}): {
+  outcome: "committed_success" | "cancelled";
+  sessions: ChatSession[];
+  drafts: Record<string, string>;
+} {
+  if (params.signalAborted) {
+    const cancelledTrace: TurnTrace = {
+      ...params.trace,
+      executionState: "execution_unknown",
+      warnings: params.trace.warnings.includes("user_cancelled")
+        ? params.trace.warnings
+        : [...params.trace.warnings, "user_cancelled"],
+    };
+    return {
+      outcome: "cancelled",
+      sessions: applyTurnCancelledToSessions({
+        sessions: params.sessions,
+        targetSessionId: params.targetSessionId,
+        sentPrompt: params.userMsg.content,
+        executionState: "execution_unknown",
+        partialTrace: cancelledTrace,
+        nowIso: params.nowIso,
+      }),
+      drafts: restoreDraftIfEmpty(params.drafts, params.targetSessionId, params.userMsg.content),
+    };
+  }
+
+  return {
+    outcome: "committed_success",
+    sessions: applyTurnSuccessToSessions({
+      sessions: params.sessions,
+      targetSessionId: params.targetSessionId,
+      userMsg: params.userMsg,
+      assistantAnswer: params.assistantAnswer,
+      trace: params.trace,
+      wasManuallyRenamed: params.wasManuallyRenamed,
+      nowIso: params.nowIso,
+    }),
+    drafts: { ...params.drafts },
+  };
+}
+
 export function shouldAutoFocusComposer(context: {
   showSettings: boolean;
   busy: boolean;

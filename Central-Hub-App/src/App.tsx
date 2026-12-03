@@ -40,13 +40,13 @@ import {
 import {
   applyTurnCancelledToSessions,
   applyTurnFailureToSessions,
-  applyTurnSuccessToSessions,
   clearSessionDraft,
   COMPOSER_MAX_HEIGHT_PX,
   COMPOSER_MIN_HEIGHT_PX,
   computeAutoGrowHeight,
   copyTextToClipboard,
   dismissErrorMessageFromSession,
+  finalizeResolvedTurnOutcome,
   findReusableEmptySession,
   getSessionDraft,
   isViewportNearBottom,
@@ -689,23 +689,31 @@ export function App() {
       if (finalized || turnId !== activeTurnIdRef.current) return;
       finalized = true;
 
-      setHubSnapshot(result.snapshot);
-      setHubError(null);
-
       setPendingUserMessage(null);
       setStreamingText("");
       setPhaseText("");
 
-      await mutateAndPersistSessions((prev) =>
-        applyTurnSuccessToSessions({
+      const wasStoppedBeforeAcceptance = controller.signal.aborted;
+      if (!wasStoppedBeforeAcceptance) {
+        setHubSnapshot(result.snapshot);
+        setHubError(null);
+      } else {
+        updateDrafts((prev) => restoreDraftIfEmpty(prev, targetSessionId, rawPrompt));
+      }
+
+      await mutateAndPersistSessions((prev) => {
+        const resolved = finalizeResolvedTurnOutcome({
+          signalAborted: wasStoppedBeforeAcceptance,
           sessions: prev,
+          drafts: draftsRef.current,
           targetSessionId,
           userMsg,
           assistantAnswer: result.answer,
           trace: result.trace,
           wasManuallyRenamed: manuallyRenamedIdsRef.current.has(targetSessionId),
-        })
-      );
+        });
+        return resolved.sessions;
+      });
     } catch (err) {
       if (finalized || turnId !== activeTurnIdRef.current) return;
       finalized = true;

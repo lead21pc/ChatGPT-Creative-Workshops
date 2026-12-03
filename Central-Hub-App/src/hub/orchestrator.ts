@@ -711,6 +711,12 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
           }),
       });
 
+      if (input.signal?.aborted) {
+        routeStep.state = "execution_unknown";
+        routeStep.detail = "user_cancelled: cancellation observed before router result acceptance";
+        throwTurnCancelled("execution_unknown");
+      }
+
       usedRouterAdapter = routeAttempt.usedAdapter;
       routerUsage = routeAttempt.value.usage;
       const routerCaps =
@@ -1205,6 +1211,11 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
           }
         ),
     });
+    if (input.signal?.aborted) {
+      mainStep.state = "execution_unknown";
+      mainStep.detail = "user_cancelled: cancellation observed before terminal result acceptance";
+      throwTurnCancelled("execution_unknown");
+    }
     mainStep.state = "executed_success";
   } catch (err) {
     if (isUserCancelledError(err) || input.signal?.aborted) {

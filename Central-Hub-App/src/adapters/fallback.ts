@@ -66,6 +66,9 @@ export async function runWithCliFallback<T>(params: {
   }
   try {
     const value = await params.execute(params.primaryAdapter);
+    if (params.signal?.aborted) {
+      throw new UserCancelledError("execution_unknown");
+    }
     return { value, usedAdapter: params.primaryAdapter };
   } catch (err) {
     // User cancellation MUST NEVER trigger CLI -> API fallback.

@@ -22,34 +22,88 @@ export async function cancelRequest(requestId: string): Promise<boolean> {
   return invoke<boolean>("cancel_request", { requestId });
 }
 
-async function runWithNativeCancel<T>(
+export async function runWithNativeCancel<T>(
   requestId: string,
   signal: AbortSignal | undefined,
-  run: () => Promise<T>
+  run: () => Promise<T>,
+  cancelFn: (id: string) => Promise<boolean> = cancelRequest
 ): Promise<T> {
   if (signal?.aborted) {
     throw new UserCancelledError("not_executed");
   }
+
+  let cancelControlError: string | null = null;
+  let cancelPromise: Promise<void> | null = null;
+
   const onAbort = () => {
-    void cancelRequest(requestId).catch(() => {});
+    cancelPromise = Promise.resolve()
+      .then(() => cancelFn(requestId))
+      .then(() => {})
+      .catch((cancelErr) => {
+        cancelControlError =
+          cancelErr instanceof Error ? cancelErr.message : String(cancelErr ?? "unknown IPC error");
+      });
   };
+
+  const awaitCancelControlSettled = async () => {
+    if (!cancelPromise) return;
+    await Promise.race([
+      cancelPromise,
+      new Promise<void>((resolve) => setTimeout(resolve, 250)),
+    ]);
+  };
+
+  const buildPostDispatchCancelDetail = (baseDetail?: string): string => {
+    const cleanBase =
+      baseDetail && baseDetail.trim().length > 0
+        ? baseDetail.trim()
+        : "Đã dừng theo yêu cầu. Yêu cầu đã được gửi; phía provider có thể vẫn tiếp tục xử lý.";
+    if (cancelControlError) {
+      return `${cleanBase} (Stop was requested but native cancellation signalling failed: ${cancelControlError})`;
+    }
+    return cleanBase;
+  };
+
   signal?.addEventListener("abort", onAbort, { once: true });
   try {
-    return await run();
-  } catch (err) {
-    if (
-      typeof err === "string" &&
-      (err.startsWith("USER_CANCELLED_PRE_DISPATCH:") ||
-        err.startsWith("USER_CANCELLED_POST_DISPATCH:"))
-    ) {
-      throw normalizeCancellationOrExecutionError(err);
+    const result = await run();
+    if (signal?.aborted) {
+      await awaitCancelControlSettled();
+      throw new UserCancelledError("execution_unknown", buildPostDispatchCancelDetail());
     }
+    return result;
+  } catch (err) {
+    if (err instanceof UserCancelledError) {
+      if (signal?.aborted && cancelPromise) {
+        await awaitCancelControlSettled();
+        if (cancelControlError && !err.message.includes("native cancellation signalling failed")) {
+          const state: "not_executed" | "execution_unknown" =
+            err.executionState === "not_executed" ? "not_executed" : "execution_unknown";
+          throw new UserCancelledError(state, buildPostDispatchCancelDetail(err.message));
+        }
+      }
+      throw err;
+    }
+
+    const rawMsg =
+      typeof err === "string" ? err : err instanceof Error ? err.message : "";
     if (
-      err instanceof Error &&
-      (err.message.startsWith("USER_CANCELLED_PRE_DISPATCH:") ||
-        err.message.startsWith("USER_CANCELLED_POST_DISPATCH:"))
+      rawMsg.startsWith("USER_CANCELLED_PRE_DISPATCH:") ||
+      rawMsg.startsWith("USER_CANCELLED_POST_DISPATCH:")
     ) {
-      throw normalizeCancellationOrExecutionError(err);
+      await awaitCancelControlSettled();
+      const normalized = normalizeCancellationOrExecutionError(err);
+      const state: "not_executed" | "execution_unknown" =
+        normalized.executionState === "not_executed" ? "not_executed" : "execution_unknown";
+      throw new UserCancelledError(
+        state,
+        cancelControlError ? buildPostDispatchCancelDetail(normalized.message) : normalized.message
+      );
+    }
+
+    if (signal?.aborted) {
+      await awaitCancelControlSettled();
+      throw new UserCancelledError("execution_unknown", buildPostDispatchCancelDetail());
     }
     throw err;
   } finally {
