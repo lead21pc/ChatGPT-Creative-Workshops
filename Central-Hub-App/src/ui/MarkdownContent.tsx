@@ -1,3 +1,4 @@
+import { useUiText } from "./i18n";
 import { isValidElement, useEffect, useRef, useState, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -38,6 +39,7 @@ function CodeBlock({
   code: string;
   onCopyError?: (err: string) => void;
 }) {
+  const { t } = useUiText();
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<number | null>(null);
 
@@ -73,15 +75,15 @@ function CodeBlock({
           type="button"
           className="code-copy-btn"
           onClick={() => void handleCopy()}
-          title="Sao chép nội dung khối mã"
+          title={t("Sao chép nội dung khối mã")}
         >
           {copied ? (
             <>
-              <Check size={12} style={{ color: "var(--ok)" }} /> Đã sao chép
+              <Check size={12} style={{ color: "var(--ok)" }} /> {t("Đã sao chép")}
             </>
           ) : (
             <>
-              <Copy size={12} /> Sao chép mã
+              <Copy size={12} /> {t("Sao chép mã")}
             </>
           )}
         </button>

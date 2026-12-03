@@ -1,3 +1,4 @@
+import { useUiText } from "./i18n";
 import type { RefObject } from "react";
 import {
   Check,
@@ -67,6 +68,7 @@ export function SessionSidebar({
   onExportAllJson,
   onImportJson,
 }: Props) {
+  const { t, owned } = useUiText();
   return (
     <aside className="sidebar">
       <div className="brand">
@@ -78,8 +80,8 @@ export function SessionSidebar({
           type="button"
           className="icon-btn"
           onClick={onCollapse}
-          title="Thu gọn thanh bên"
-          aria-label="Thu gọn thanh bên"
+          title={t("Thu gọn thanh bên")}
+          aria-label={t("Thu gọn thanh bên")}
         >
           <PanelLeftClose size={16} />
         </button>
@@ -92,12 +94,11 @@ export function SessionSidebar({
         disabled={busy}
         title={
           busy
-            ? "Đang chạy lượt hiện tại — bấm Dừng hoặc đợi hoàn tất trước khi tạo phiên mới"
-            : "Tạo cuộc trò chuyện mới (Ctrl+N)"
+            ? t("Đang chạy lượt hiện tại — bấm Dừng hoặc đợi hoàn tất trước khi tạo phiên mới")
+            : t("Tạo cuộc trò chuyện mới (Ctrl+N)")
         }
       >
-        <Plus size={15} /> Cuộc trò chuyện mới
-      </button>
+        <Plus size={15} />{" "}{t("Cuộc trò chuyện mới")}{" "}</button>
 
       <div className="sidebar-filter">
         <Search size={13} className="sidebar-filter-icon" />
@@ -106,15 +107,15 @@ export function SessionSidebar({
           type="text"
           value={filter}
           onChange={(e) => onFilterChange(e.target.value)}
-          placeholder="Lọc theo tiêu đề… (Ctrl+K)"
-          aria-label="Lọc cuộc trò chuyện theo tiêu đề"
+          placeholder={t("Lọc theo tiêu đề… (Ctrl+K)")}
+          aria-label={t("Lọc cuộc trò chuyện theo tiêu đề")}
         />
         {filter && (
           <button
             type="button"
             className="icon-btn"
             onClick={() => onFilterChange("")}
-            title="Xóa bộ lọc"
+            title={t("Xóa bộ lọc")}
           >
             <X size={13} />
           </button>
@@ -123,7 +124,7 @@ export function SessionSidebar({
 
       <div className="session-list">
         {sessions.length === 0 && (
-          <div className="sidebar-empty">Không có cuộc trò chuyện khớp bộ lọc.</div>
+          <div className="sidebar-empty">{t("Không có cuộc trò chuyện khớp bộ lọc.")}</div>
         )}
 
         {sessions.map((s) => {
@@ -159,7 +160,7 @@ export function SessionSidebar({
                     <button
                       type="button"
                       className="icon-btn"
-                      title="Lưu tiêu đề"
+                      title={t("Lưu tiêu đề")}
                       onClick={onConfirmRename}
                     >
                       <Check size={14} style={{ color: "var(--ok)" }} />
@@ -167,13 +168,13 @@ export function SessionSidebar({
                     <button
                       type="button"
                       className="icon-btn"
-                      title="Hủy đổi tên"
+                      title={t("Hủy đổi tên")}
                       onClick={onCancelRename}
                     >
                       <X size={14} />
                     </button>
                   </div>
-                  {renameError && <span className="rename-error">{renameError}</span>}
+                  {renameError && <span className="rename-error">{owned(renameError)}</span>}
                 </div>
               </div>
             );
@@ -186,8 +187,7 @@ export function SessionSidebar({
                 className={`session-item ${isActive ? "active" : ""}`}
                 onClick={(e) => e.stopPropagation()}
               >
-                <span className="session-title" title={s.title}>
-                  Xóa &ldquo;{s.title}&rdquo;?
+                <span className="session-title" title={s.title}>{" "}{t("Xóa &ldquo;")}{s.title}&rdquo;?
                 </span>
                 <div className="confirm-inline">
                   <button
@@ -195,16 +195,12 @@ export function SessionSidebar({
                     className="btn btn-danger btn-sm"
                     disabled={busy}
                     onClick={() => onConfirmDelete(s.id)}
-                  >
-                    Xóa
-                  </button>
+                  >{" "}{t("Xóa")}{" "}</button>
                   <button
                     type="button"
                     className="btn btn-sm"
                     onClick={onCancelDelete}
-                  >
-                    Hủy
-                  </button>
+                  >{" "}{t("Hủy")}{" "}</button>
                 </div>
               </div>
             );
@@ -228,8 +224,8 @@ export function SessionSidebar({
                   className="icon-btn"
                   title={
                     busy
-                      ? "Đang chạy lượt hiện tại — không thể đổi tên lúc này"
-                      : "Đổi tên cuộc trò chuyện"
+                      ? t("Đang chạy lượt hiện tại — không thể đổi tên lúc này")
+                      : t("Đổi tên cuộc trò chuyện")
                   }
                   disabled={busy}
                   onClick={(e) => {
@@ -243,7 +239,7 @@ export function SessionSidebar({
                   type="button"
                   className="icon-btn"
                   title={
-                    busy ? "Đang chạy lượt hiện tại — không thể xóa lúc này" : "Xóa cuộc trò chuyện"
+                    busy ? t("Đang chạy lượt hiện tại — không thể xóa lúc này") : t("Xóa cuộc trò chuyện")
                   }
                   disabled={busy}
                   onClick={(e) => {
@@ -260,7 +256,7 @@ export function SessionSidebar({
       </div>
 
       <div className="sidebar-backup">
-        <div className="label-tiny">Phiên đang mở:</div>
+        <div className="label-tiny">{t("Phiên đang mở:")}</div>
         <div className="sidebar-backup-row">
           <button
             type="button"
@@ -269,12 +265,11 @@ export function SessionSidebar({
             onClick={onExportActiveMarkdown}
             title={
               busy
-                ? "Đang chạy lượt hiện tại — đợi hoàn tất để xuất tệp"
-                : "Xuất cuộc trò chuyện hiện tại ra tệp Markdown (.md)"
+                ? t("Đang chạy lượt hiện tại — đợi hoàn tất để xuất tệp")
+                : t("Xuất cuộc trò chuyện hiện tại ra tệp Markdown (.md)")
             }
           >
-            <FileText size={13} /> Xuất .md
-          </button>
+            <FileText size={13} />{" "}{t("Xuất .md")}{" "}</button>
           <button
             type="button"
             className="btn btn-sm"
@@ -282,15 +277,14 @@ export function SessionSidebar({
             onClick={onExportActiveJson}
             title={
               busy
-                ? "Đang chạy lượt hiện tại — đợi hoàn tất để xuất tệp"
-                : "Xuất cuộc trò chuyện hiện tại ra tệp sao lưu JSON (.json)"
+                ? t("Đang chạy lượt hiện tại — đợi hoàn tất để xuất tệp")
+                : t("Xuất cuộc trò chuyện hiện tại ra tệp sao lưu JSON (.json)")
             }
           >
-            <FileJson size={13} /> Xuất .json
-          </button>
+            <FileJson size={13} />{" "}{t("Xuất .json")}{" "}</button>
         </div>
 
-        <div className="label-tiny">Toàn bộ lịch sử:</div>
+        <div className="label-tiny">{t("Toàn bộ lịch sử:")}</div>
         <div className="sidebar-backup-row">
           <button
             type="button"
@@ -299,12 +293,11 @@ export function SessionSidebar({
             onClick={onExportAllJson}
             title={
               busy
-                ? "Đang chạy lượt hiện tại — đợi hoàn tất để sao lưu"
-                : "Sao lưu toàn bộ cuộc trò chuyện ra tệp JSON (.json)"
+                ? t("Đang chạy lượt hiện tại — đợi hoàn tất để sao lưu")
+                : t("Sao lưu toàn bộ cuộc trò chuyện ra tệp JSON (.json)")
             }
           >
-            <Download size={13} /> Sao lưu JSON
-          </button>
+            <Download size={13} />{" "}{t("Sao lưu JSON")}{" "}</button>
           <button
             type="button"
             className="btn btn-sm"
@@ -312,12 +305,11 @@ export function SessionSidebar({
             onClick={onImportJson}
             title={
               busy
-                ? "Đang chạy lượt hiện tại — đợi hoàn tất để nhập lịch sử"
-                : "Nhập / khôi phục lịch sử hội thoại từ tệp JSON (hợp nhất an toàn)"
+                ? t("Đang chạy lượt hiện tại — đợi hoàn tất để nhập lịch sử")
+                : t("Nhập / khôi phục lịch sử hội thoại từ tệp JSON (hợp nhất an toàn)")
             }
           >
-            <Upload size={13} /> Nhập JSON
-          </button>
+            <Upload size={13} />{" "}{t("Nhập JSON")}{" "}</button>
         </div>
       </div>
     </aside>

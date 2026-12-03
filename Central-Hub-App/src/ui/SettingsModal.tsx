@@ -1,3 +1,5 @@
+import { BudgetFields } from "./UsagePanel";
+import { useUiText } from "./i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -53,79 +55,11 @@ interface Props {
   hubSnapshot: HubSnapshot | null;
   hubError: string | null;
   onSave: (next: AppSettings) => Promise<void>;
+  onLanguageChange: (language: "en" | "vi") => Promise<void>;
   onClose: () => void;
 }
 
-type PresetDef = Omit<ProviderProfile, "id" | "secretRef"> & { needsKey: boolean };
-
-const PRESETS: Record<string, PresetDef> = {
-  openai: {
-    name: "OpenAI",
-    kind: "openai-compatible",
-    baseUrl: "https://api.openai.com/v1",
-    model: "gpt-4.1-mini",
-    apiMode: "chat_completions",
-    supportsTemperature: false,
-    supportsJsonMode: true,
-    streaming: true,
-    needsKey: true,
-  },
-  openrouter: {
-    name: "OpenRouter",
-    kind: "openai-compatible",
-    baseUrl: "https://openrouter.ai/api/v1",
-    model: "openai/gpt-4.1-mini",
-    apiMode: "chat_completions",
-    supportsTemperature: true,
-    supportsJsonMode: true,
-    streaming: true,
-    needsKey: true,
-  },
-  deepseek: {
-    name: "DeepSeek",
-    kind: "openai-compatible",
-    baseUrl: "https://api.deepseek.com/v1",
-    model: "deepseek-chat",
-    apiMode: "chat_completions",
-    supportsTemperature: true,
-    supportsJsonMode: true,
-    streaming: true,
-    needsKey: true,
-  },
-  ollama: {
-    name: "Ollama (Cục bộ)",
-    kind: "openai-compatible",
-    baseUrl: "http://127.0.0.1:11434/v1",
-    model: "qwen2.5:14b",
-    apiMode: "chat_completions",
-    supportsTemperature: true,
-    supportsJsonMode: true,
-    streaming: true,
-    needsKey: false,
-  },
-  codex: {
-    name: "Codex CLI (Gói thuê bao)",
-    kind: "cli-codex",
-    baseUrl: "",
-    model: "",
-    apiMode: "responses",
-    supportsTemperature: false,
-    supportsJsonMode: true,
-    streaming: true,
-    needsKey: false,
-  },
-  claude: {
-    name: "Claude CLI (Gói thuê bao)",
-    kind: "cli-claude",
-    baseUrl: "",
-    model: "sonnet",
-    apiMode: "chat_completions",
-    supportsTemperature: false,
-    supportsJsonMode: true,
-    streaming: true,
-    needsKey: false,
-  },
-};
+import { PRESETS } from "./providerPresets";
 
 const SECTION_META: Array<{ id: SettingsSectionId; label: string }> = [
   { id: "hub", label: "1. Hub" },
@@ -135,7 +69,8 @@ const SECTION_META: Array<{ id: SettingsSectionId; label: string }> = [
   { id: "credentials", label: "5. Credentials" },
 ];
 
-export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose }: Props) {
+export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onLanguageChange, onClose }: Props) {
+  const { t, owned } = useUiText();
   const [draft, setDraft] = useState<AppSettings>(() => ({
     ...structuredClone(settings),
     ais: { ...DEFAULT_AIS_SETTINGS, ...(settings.ais ?? {}) },
@@ -387,7 +322,7 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
         setTestResult({
           ok: false,
           detail:
-            "Kiểm tra (Test) dùng cấu hình đã lưu trên hệ thống. Hãy bấm 'Lưu & Kiểm tra' hoặc 'Lưu cài đặt' trước khi kiểm tra endpoint/khóa vừa chỉnh sửa.",
+            t("Kiểm tra (Test) dùng cấu hình đã lưu trên hệ thống. Hãy bấm 'Lưu & Kiểm tra' hoặc 'Lưu cài đặt' trước khi kiểm tra endpoint/khóa vừa chỉnh sửa."),
         });
         return;
       }
@@ -443,7 +378,7 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
 
       if (secretErrors.length > 0) {
         setSaveModalError(
-          `Đã lưu cài đặt chung, nhưng gặp lỗi với Windows Credential Manager: ${secretErrors.join(" | ")}`
+          t("Đã lưu cài đặt chung, nhưng gặp lỗi với Windows Credential Manager: {0}", secretErrors.join(" | "))
         );
         return null;
       }
@@ -480,9 +415,9 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
   const handleClearAisCache = async () => {
     try {
       await clearAisCache();
-      setAisStatusMessage("Đã xóa toàn bộ cache tìm kiếm & trang web của AIS.");
+      setAisStatusMessage(t("Đã xóa toàn bộ cache tìm kiếm & trang web của AIS."));
     } catch (err) {
-      setAisStatusMessage(`Lỗi xóa cache AIS: ${err instanceof Error ? err.message : String(err)}`);
+      setAisStatusMessage(t("Lỗi xóa cache AIS: {0}", err instanceof Error ? err.message : String(err)));
     }
   };
 
@@ -491,7 +426,7 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
     if (!msg) return null;
     return (
       <div className="field-error" role="alert">
-        {msg}
+        {owned(msg)}
       </div>
     );
   };
@@ -501,7 +436,7 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
     staged?: StagedSecretChange
   ) => {
     if (!entry && !staged) {
-      return <span className="chip cred-badge-missing">Đang kiểm tra khóa…</span>;
+      return <span className="chip cred-badge-missing">{t("Đang kiểm tra khóa…")}</span>;
     }
     const info = computeCredentialDisplayState(entry?.status ?? "unknown", staged);
     const cls =
@@ -516,7 +451,7 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
               : "cred-badge-missing";
     return (
       <span className={`chip ${cls}`} title={entry?.error}>
-        {info.label}
+        {owned(info.label)}
       </span>
     );
   };
@@ -536,19 +471,19 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-header">
-          <h2 id="settings-modal-title">Cài đặt Central Hub & Provider</h2>
+          <h2 id="settings-modal-title">{t("Cài đặt Central Hub & Provider")}</h2>
           <button
             type="button"
             className="icon-btn"
             onClick={onClose}
-            title="Đóng Cài đặt (Esc)"
-            aria-label="Đóng Cài đặt"
+            title={t("Đóng Cài đặt (Esc)")}
+            aria-label={t("Đóng Cài đặt")}
           >
             <X size={18} />
           </button>
         </div>
 
-        <nav className="settings-nav" aria-label="Nhóm cài đặt">
+        <nav className="settings-nav" aria-label={t("Nhóm cài đặt")}>
           {SECTION_META.map((sec) => {
             const errCount = showValidationErrors ? errorsBySection[sec.id] : 0;
             return (
@@ -558,14 +493,14 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
                 className={`settings-nav-btn ${activeSection === sec.id ? "active" : ""}`}
                 onClick={() => jumpToSection(sec.id)}
               >
-                <span>{sec.label}</span>
+                <span>{owned(sec.label)}</span>
                 {sec.id === "credentials" && stagedCount > 0 && (
-                  <span className="settings-staged-pill" title="Có thay đổi khóa chờ Lưu">
+                  <span className="settings-staged-pill" title={t("Có thay đổi khóa chờ Lưu")}>
                     {stagedCount}
                   </span>
                 )}
                 {errCount > 0 && (
-                  <span className="settings-err-pill" title={`${errCount} lỗi cần sửa`}>
+                  <span className="settings-err-pill" title={t("{0} lỗi cần sửa", errCount)}>
                     {errCount}
                   </span>
                 )}
@@ -575,6 +510,10 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
         </nav>
 
         <div className="modal-body">
+          <label className="field-row">{t("Language")} <select aria-label={t("Language")} value={settings.uiLanguage ?? "en"} onChange={(e) => {
+            const uiLanguage = e.target.value as "en" | "vi";
+            setDraft((prev) => ({ ...prev, uiLanguage })); void onLanguageChange(uiLanguage);
+          }}><option value="en">EN</option><option value="vi">VI</option></select></label>
           {/* 1. Hub */}
           <div
             className="section-card"
@@ -582,7 +521,7 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
               sectionRefs.current.hub = el;
             }}
           >
-            <h3>1. Thư mục quy tắc Central Hub v2.2 (đọc động, ngoài app)</h3>
+            <h3>{t("1. Thư mục quy tắc Central Hub v2.2 (đọc động, ngoài app)")}</h3>
             <div className="field-row">
               <input
                 ref={registerFieldRef("hubDir")}
@@ -595,30 +534,25 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
                 }}
                 value={draft.hubDir}
                 onChange={(e) => setDraft((prev) => ({ ...prev, hubDir: e.target.value }))}
-                placeholder="Chọn thư mục chứa HUB_ROUTER_v2.1.yaml..."
+                placeholder={t("Chọn thư mục chứa HUB_ROUTER_v2.1.yaml...")}
               />
               <button type="button" className="btn" onClick={handleBrowseHub}>
-                <FolderOpen size={15} /> Chọn thư mục
-              </button>
+                <FolderOpen size={15} />{" "}{t("Chọn thư mục")}{" "}</button>
             </div>
             {hubSnapshot && (
-              <div className="note-box">
-                Trạng thái hiện tại: đã xác minh <strong>{hubSnapshot.verifiedFiles.length}</strong>{" "}
-                tệp (Router {hubSnapshot.routerVersion} · Catalog {hubSnapshot.catalogVersion}).
+              <div className="note-box">{" "}{t("Trạng thái hiện tại: đã xác minh")}{" "}<strong>{hubSnapshot.verifiedFiles.length}</strong>{" "}{" "}{t("tệp (Router")}{" "}{hubSnapshot.routerVersion} · Catalog {hubSnapshot.catalogVersion}).
                 {hubSnapshot.errors.length > 0 && (
-                  <div style={{ color: "#fde68a", marginTop: 4 }}>
-                    Lỗi từng phần: {hubSnapshot.errors.join(" | ")}
+                  <div style={{ color: "#fde68a", marginTop: 4 }}>{" "}{t("Lỗi từng phần:")}{" "}{hubSnapshot.errors.map(owned).join(" | ")}
                   </div>
                 )}
               </div>
             )}
             {hubError && (
               <div className="note-box" style={{ color: "#fca5a5" }}>
-                {hubError}
+                {owned(hubError)}
               </div>
             )}
-            <div className="label-tiny">
-              Thư mục lưu cục bộ (ngoài Git):{" "}
+            <div className="label-tiny">{" "}{t("Thư mục lưu cục bộ (ngoài Git):")}{" "}
               <code>{appDataDir || "%APPDATA%\\com.centralhub.app"}</code>
             </div>
           </div>
@@ -630,30 +564,23 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
               sectionRefs.current.models = el;
             }}
           >
-            <h3>2. Models & Provider Profiles (API / CLI Subscription)</h3>
+            <h3>{t("2. Models & Provider Profiles (API / CLI Subscription)")}</h3>
             {renderFieldError("profiles")}
             {renderFieldError("activeMainProfileId")}
             {renderFieldError("activeRouterProfileId")}
 
             <div className="field-row" style={{ flexWrap: "wrap" }}>
-              <span className="label-tiny">API preset:</span>
-              {(["openai", "openrouter", "deepseek", "ollama"] as const).map((key) => {
+              <span className="label-tiny">{t("API preset:")}</span>
+              {(["openai", "openrouter", "kimi", "gemini", "ollama"] as const).map((key) => {
                 const exists = Boolean(findExistingPreset(key));
-                const label =
-                  key === "openai"
-                    ? "OpenAI"
-                    : key === "openrouter"
-                      ? "OpenRouter"
-                      : key === "deepseek"
-                        ? "DeepSeek"
-                        : "Ollama";
+                const label = PRESETS[key].name;
                 return (
                   <button
                     key={key}
                     type="button"
                     className="btn btn-sm"
                     onClick={() => addOrSelectPreset(key)}
-                    title={exists ? "Đã có profile — bấm để chuyển tới" : "Thêm mới profile"}
+                    title={exists ? t("Đã có profile — bấm để chuyển tới") : t("Thêm mới profile")}
                   >
                     {exists ? <Check size={13} style={{ color: "var(--ok)" }} /> : <Plus size={13} />}{" "}
                     {label}
@@ -672,7 +599,7 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
                     type="button"
                     className="btn btn-sm"
                     onClick={() => addOrSelectPreset(key)}
-                    title={exists ? "Đã có profile — bấm để chuyển tới" : "Thêm mới CLI profile"}
+                    title={exists ? t("Đã có profile — bấm để chuyển tới") : t("Thêm mới CLI profile")}
                   >
                     {exists ? (
                       <Check size={13} style={{ color: "var(--ok)" }} />
@@ -700,24 +627,27 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
                     }}
                   >
                     [{providerKindBadge(p.kind)}] {p.name || p.id}
-                    {hasProfileErr && <span className="settings-err-dot" title="Profile có lỗi" />}
+                    {hasProfileErr && <span className="settings-err-dot" title={t("Profile có lỗi")} />}
                   </button>
                 );
               })}
             </div>
 
+            {selectedProfile && renderFieldError(`profile:${selectedProfile.id}:localBudget`)}
+            {selectedProfile && <BudgetFields profile={selectedProfile} onChange={(profile) =>
+              setDraft((prev) => ({ ...prev, profiles: prev.profiles.map((p) => p.id === profile.id ? profile : p) }))} />}
             {selectedProfile && selectedCaps && (
               <>
                 <div className="field-row" style={{ flexWrap: "wrap", gap: 6 }}>
                   <span className="chip">{selectedCaps.networkBoundary}</span>
                   <span className="chip">
-                    Streaming: {selectedCaps.supportsStreaming ? "Bật" : "Tắt"}
+                    Streaming: {selectedCaps.supportsStreaming ? t("Bật") : t("Tắt")}
                   </span>
                   <span className="chip">
                     JSON Schema: {selectedCaps.supportsJsonSchema ? "Strict" : selectedCaps.supportsJsonMode ? "JSON Object" : "Prompt"}
                   </span>
                   <span className="chip">
-                    Native Web Search: {selectedCaps.supportsNativeWebSearch ? "Có" : "Không"}
+                    Native Web Search: {selectedCaps.supportsNativeWebSearch ? t("Có") : t("Không")}
                   </span>
                   {!selectedIsCli && selectedProfile.secretRef.trim() && (
                     <>
@@ -729,17 +659,16 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
                         type="button"
                         className="btn btn-sm"
                         onClick={() => jumpToSection("credentials")}
-                        title="Quản lý khóa tại mục 5. Credentials"
+                        title={t("Quản lý khóa tại mục 5. Credentials")}
                       >
-                        <KeyRound size={12} /> Chỉnh khóa ở Credentials
-                      </button>
+                        <KeyRound size={12} />{" "}{t("Chỉnh khóa ở Credentials")}{" "}</button>
                     </>
                   )}
                 </div>
 
                 <div className="field-grid">
                   <div className="field">
-                    <label>Tên hiển thị</label>
+                    <label>{t("Tên hiển thị")}</label>
                     <input
                       ref={registerFieldRef(`profile:${selectedProfile.id}:name`)}
                       className={
@@ -755,7 +684,7 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
                   </div>
                   <div className="field">
                     <label>
-                      {selectedIsCli ? "Model ID (để trống = mặc định của CLI)" : "Model ID *"}
+                      {selectedIsCli ? t("Model ID (để trống = mặc định của CLI)") : "Model ID *"}
                     </label>
                     <input
                       ref={registerFieldRef(`profile:${selectedProfile.id}:model`)}
@@ -769,9 +698,9 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
                       onChange={(e) => updateSelectedProfile({ model: e.target.value })}
                       placeholder={
                         selectedProfile.kind === "cli-claude"
-                          ? "sonnet / opus / haiku (hoặc để trống)"
+                          ? t("sonnet / opus / haiku (hoặc để trống)")
                           : selectedProfile.kind === "cli-codex"
-                            ? "gpt-6.1-sol / o4-mini (hoặc để trống)"
+                            ? t("gpt-6.1-sol / o4-mini (hoặc để trống)")
                             : "gpt-4.1-mini / deepseek-chat / qwen2.5:14b"
                       }
                     />
@@ -781,7 +710,7 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
                   {!selectedIsCli && (
                     <>
                       <div className="field">
-                        <label>Base URL (OpenAI-compatible) *</label>
+                        <label>{t("Base URL (OpenAI-compatible) *")}</label>
                         <input
                           ref={registerFieldRef(`profile:${selectedProfile.id}:baseUrl`)}
                           className={
@@ -797,7 +726,7 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
                         {renderFieldError(`profile:${selectedProfile.id}:baseUrl`)}
                       </div>
                       <div className="field">
-                        <label>Chuẩn gọi API</label>
+                        <label>{t("Chuẩn gọi API")}</label>
                         <select
                           value={selectedProfile.apiMode}
                           onChange={(e) =>
@@ -806,9 +735,7 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
                             })
                           }
                         >
-                          <option value="chat_completions">
-                            Chat Completions (/v1/chat/completions — phổ quát)
-                          </option>
+                          <option value="chat_completions">{" "}{t("Chat Completions (/v1/chat/completions — phổ quát)")}{" "}</option>
                           <option value="responses">OpenAI Responses (/v1/responses)</option>
                         </select>
                       </div>
@@ -819,19 +746,14 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
                 {selectedIsCli ? (
                   <>
                     <div className="note-box">
-                      <strong>Chế độ gói thuê bao CLI ({providerKindBadge(selectedProfile.kind)}):</strong>{" "}
-                      Không cần Base URL hay API key. Ứng dụng tự gỡ biến môi trường API key, chạy
-                      CLI trong thư mục tạm rỗng cô lập và giữ nguyên biên bảo mật trung tính.
-                    </div>
+                      <strong>{t("Chế độ gói thuê bao CLI (")}{providerKindBadge(selectedProfile.kind)}):</strong>{" "}{" "}{t("Không cần Base URL hay API key. Ứng dụng tự gỡ biến môi trường API key, chạy CLI trong thư mục tạm rỗng cô lập và giữ nguyên biên bảo mật trung tính.")}{" "}</div>
                     <div className="checkbox-row">
                       <label>
                         <input
                           type="checkbox"
                           checked={selectedProfile.streaming}
                           onChange={(e) => updateSelectedProfile({ streaming: e.target.checked })}
-                        />
-                        Streaming chữ trực tiếp
-                      </label>
+                        />{" "}{t("Streaming chữ trực tiếp")}{" "}</label>
                       <label>
                         <input
                           type="checkbox"
@@ -839,9 +761,7 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
                           onChange={(e) =>
                             updateSelectedProfile({ supportsJsonMode: e.target.checked })
                           }
-                        />
-                        Dùng JSON Schema cứng cho bước Router
-                      </label>
+                        />{" "}{t("Dùng JSON Schema cứng cho bước Router")}{" "}</label>
                     </div>
                   </>
                 ) : (
@@ -851,9 +771,7 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
                         type="checkbox"
                         checked={selectedProfile.streaming}
                         onChange={(e) => updateSelectedProfile({ streaming: e.target.checked })}
-                      />
-                      Streaming chữ trực tiếp
-                    </label>
+                      />{" "}{t("Streaming chữ trực tiếp")}{" "}</label>
                     <label>
                       <input
                         type="checkbox"
@@ -861,9 +779,7 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
                         onChange={(e) =>
                           updateSelectedProfile({ supportsTemperature: e.target.checked })
                         }
-                      />
-                      Hỗ trợ temperature
-                    </label>
+                      />{" "}{t("Hỗ trợ temperature")}{" "}</label>
                     <label>
                       <input
                         type="checkbox"
@@ -871,9 +787,7 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
                         onChange={(e) =>
                           updateSelectedProfile({ supportsJsonMode: e.target.checked })
                         }
-                      />
-                      Hỗ trợ JSON mode
-                    </label>
+                      />{" "}{t("Hỗ trợ JSON mode")}{" "}</label>
                   </div>
                 )}
 
@@ -884,47 +798,43 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
                       className="btn"
                       disabled={testing || saving}
                       onClick={handleTestConnection}
-                      title="Kiểm tra kết nối trên cấu hình đã lưu (Test không tự Save)"
+                      title={t("Kiểm tra kết nối trên cấu hình đã lưu (Test không tự Save)")}
                     >
                       {selectedIsCli ? <Terminal size={14} /> : <Wifi size={14} />}{" "}
                       {testing
-                        ? "Đang kiểm tra…"
+                        ? t("Đang kiểm tra…")
                         : selectedIsCli
-                          ? "Kiểm tra CLI (0 token)"
-                          : "Kiểm tra kết nối (Test)"}
+                          ? t("Kiểm tra CLI (0 token)")
+                          : t("Kiểm tra kết nối (Test)")}
                     </button>
                     <button
                       type="button"
                       className="btn"
                       disabled={testing || saving}
                       onClick={() => void handleSaveAndTest()}
-                      title="Lưu toàn bộ bản nháp hợp lệ rồi kiểm tra kết nối profile này"
-                    >
-                      Lưu & Kiểm tra
-                    </button>
+                      title={t("Lưu toàn bộ bản nháp hợp lệ rồi kiểm tra kết nối profile này")}
+                    >{" "}{t("Lưu & Kiểm tra")}{" "}</button>
                   </div>
                   <div className="field-row">
                     <button
                       type="button"
                       className="btn btn-sm"
                       onClick={duplicateSelectedProfile}
-                      title="Tạo thêm 1 profile khác model dựa trên profile hiện tại"
+                      title={t("Tạo thêm 1 profile khác model dựa trên profile hiện tại")}
                     >
-                      <Copy size={13} /> Nhân bản
-                    </button>
+                      <Copy size={13} />{" "}{t("Nhân bản")}{" "}</button>
                     <button
                       type="button"
                       className="btn btn-danger btn-sm"
                       disabled={draft.profiles.length <= 1}
                       title={
                         draft.profiles.length <= 1
-                          ? "Phải giữ lại ít nhất 1 profile"
-                          : "Xóa profile này khỏi bản nháp (xác nhận khi Lưu)"
+                          ? t("Phải giữ lại ít nhất 1 profile")
+                          : t("Xóa profile này khỏi bản nháp (xác nhận khi Lưu)")
                       }
                       onClick={() => removeProfile(selectedProfile)}
                     >
-                      <Trash2 size={13} /> Xóa profile
-                    </button>
+                      <Trash2 size={13} />{" "}{t("Xóa profile")}{" "}</button>
                   </div>
                 </div>
 
@@ -933,7 +843,7 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
                     className="note-box"
                     style={{ color: testResult.ok ? "#86efac" : "#fca5a5" }}
                   >
-                    {testResult.detail}
+                    {owned(testResult.detail)}
                   </div>
                 )}
               </>
@@ -948,12 +858,16 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
             }}
           >
             <h3 style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <Globe size={15} /> 3. AIS 2.0 Core Service (Tìm kiếm & Đọc nguồn ngoài)
-            </h3>
+              <Globe size={15} />{" "}{t("3. AIS 2.0 Core Service (Tìm kiếm & Đọc nguồn ngoài)")}{" "}</h3>
+            {renderFieldError("ais.timeBudgetSecs")}
+            <label className="field-row">{t("AIS time budget (seconds)")}
+              <input aria-label={t("AIS time budget (seconds)")} type="number" min="1" placeholder={t("Unlimited")} value={aisCfg.timeBudgetSecs ?? ""}
+                onChange={(e) => setDraft((prev) => ({ ...prev, ais: { ...aisCfg, timeBudgetSecs: e.target.value ? Number(e.target.value) : null } }))} />
+            </label>
 
             <div className="field-grid">
               <div className="field">
-                <label>Chế độ AIS mặc định (giá trị nội bộ giữ nguyên)</label>
+                <label>{t("Chế độ AIS mặc định (giá trị nội bộ giữ nguyên)")}</label>
                 <select
                   value={aisCfg.preferredMode}
                   onChange={(e) =>
@@ -963,9 +877,7 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
                     }))
                   }
                 >
-                  <option value="cli_native">
-                    CLI Native Search (cli_native · 0đ phí Brave)
-                  </option>
+                  <option value="cli_native">{" "}{t("CLI Native Search (cli_native · 0đ phí Brave)")}{" "}</option>
                   <option value="local_pipeline">
                     Local Pipeline (local_pipeline · Brave + Rust Fetcher)
                   </option>
@@ -976,7 +888,7 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
               </div>
 
               <div className="field">
-                <label>Profile CLI cho AIS Native Search</label>
+                <label>{t("AIS Native Search CLI profile")}</label>
                 <select
                   ref={registerFieldRef("ais.preferredCliProfileId")}
                   className={
@@ -992,7 +904,7 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
                     }))
                   }
                 >
-                  <option value="">Tự động chọn CLI đầu tiên (Codex / Claude)</option>
+                  <option value="">{t("Tự động chọn CLI đầu tiên (Codex / Claude)")}</option>
                   {cliProfiles.map((p) => (
                     <option key={p.id} value={p.id}>
                       [{providerKindBadge(p.kind)}] {p.name}
@@ -1005,7 +917,7 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
 
             <div className="field-grid">
               <div className="field">
-                <label>Chế độ Local AIS dự phòng (nếu có Brave key)</label>
+                <label>{t("Chế độ Local AIS dự phòng (nếu có Brave key)")}</label>
                 <select
                   value={aisCfg.fallbackLocalMode}
                   onChange={(e) =>
@@ -1015,17 +927,13 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
                     }))
                   }
                 >
-                  <option value="local_pipeline">
-                    Local Pipeline (local_pipeline — ít lượt gọi)
-                  </option>
-                  <option value="local_tool_loop">
-                    Local Tool Loop (local_tool_loop — đa bước)
-                  </option>
+                  <option value="local_pipeline">{" "}{t("Local Pipeline (local_pipeline — ít lượt gọi)")}{" "}</option>
+                  <option value="local_tool_loop">{" "}{t("Local Tool Loop (local_tool_loop — đa bước)")}{" "}</option>
                 </select>
               </div>
 
               <div className="field">
-                <label>Khóa Brave Search (quản lý ở Credentials)</label>
+                <label>{t("Khóa Brave Search (quản lý ở Credentials)")}</label>
                 <div className="field-row" style={{ flexWrap: "wrap" }}>
                   {renderCredBadge(secretStatus[braveRef], stagedSecrets[braveRef])}
                   <button
@@ -1033,21 +941,19 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
                     className="btn btn-sm"
                     onClick={() => jumpToSection("credentials")}
                   >
-                    <KeyRound size={12} /> Chỉnh ở Credentials
-                  </button>
+                    <KeyRound size={12} />{" "}{t("Chỉnh ở Credentials")}{" "}</button>
                   <button
                     type="button"
                     className="btn btn-sm"
                     onClick={handleClearAisCache}
-                    title="Xóa cache tìm kiếm và trang web cục bộ của AIS"
+                    title={t("Xóa cache tìm kiếm và trang web cục bộ của AIS")}
                   >
-                    <RefreshCcw size={13} /> Xóa cache AIS
-                  </button>
+                    <RefreshCcw size={13} />{" "}{t("Xóa cache AIS")}{" "}</button>
                 </div>
               </div>
             </div>
 
-            {aisStatusMessage && <div className="label-tiny">{aisStatusMessage}</div>}
+            {aisStatusMessage && <div className="label-tiny">{owned(aisStatusMessage)}</div>}
           </div>
 
           {/* 4. Fallback */}
@@ -1057,7 +963,7 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
               sectionRefs.current.fallback = el;
             }}
           >
-            <h3>4. Chính sách Fallback CLI → API</h3>
+            <h3>{t("4. Chính sách Fallback CLI → API")}</h3>
 
             <div className="checkbox-row">
               <label>
@@ -1070,13 +976,11 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
                       fallback: { ...fallbackCfg, enabled: e.target.checked },
                     }))
                   }
-                />
-                Bật tự động chuyển sang API dự phòng khi CLI gặp lỗi hạn mức/rate-limit hợp lệ
-              </label>
+                />{" "}{t("Bật tự động chuyển sang API dự phòng khi CLI gặp lỗi hạn mức/rate-limit hợp lệ")}{" "}</label>
             </div>
 
             <div className="field">
-              <label>Profile API dự phòng (fallback.apiProfileId)</label>
+              <label>{t("Profile API dự phòng (fallback.apiProfileId)")}</label>
               <select
                 ref={registerFieldRef("fallback.apiProfileId")}
                 disabled={!fallbackCfg.enabled}
@@ -1093,10 +997,10 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
                   }))
                 }
               >
-                <option value="">Tự động chọn API profile đầu tiên</option>
+                <option value="">{t("Tự động chọn API profile đầu tiên")}</option>
                 {apiProfiles.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.name} ({p.model || "chưa đặt model"})
+                    {p.name} ({p.model || t("chưa đặt model")})
                   </option>
                 ))}
               </select>
@@ -1104,12 +1008,7 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
             </div>
 
             <div className="note-box">
-              <strong>Phạm vi fallback giữ nguyên:</strong> Chỉ tự động chuyển từ CLI sang API khi
-              gặp lỗi hạn mức/rate-limit (ví dụ HTTP 429 hoặc hết hạn mức phiên 5h). Không kích hoạt
-              fallback cho lỗi schema, lỗi vi phạm ranh giới bảo mật, thiếu thực thi trước dispatch,
-              hay khi người dùng bấm <strong>Dừng</strong>. Mọi lần fallback đều được ghi trung thực
-              trong Trace.
-            </div>
+              <strong>{t("Phạm vi fallback giữ nguyên:")}</strong>{" "}{t("Chỉ tự động chuyển từ CLI sang API khi gặp lỗi hạn mức/rate-limit (ví dụ HTTP 429 hoặc hết hạn mức phiên 5h). Không kích hoạt fallback cho lỗi schema, lỗi vi phạm ranh giới bảo mật, thiếu thực thi trước dispatch, hay khi người dùng bấm")}{" "}<strong>{t("Dừng")}</strong>{t(". Mọi lần fallback đều được ghi trung thực trong Trace.")}{" "}</div>
           </div>
 
           {/* 5. Credentials */}
@@ -1122,15 +1021,10 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
             <h3 style={{ display: "flex", alignItems: "center", gap: 6 }}>
               <KeyRound size={15} /> 5. Credentials (Windows Credential Manager)
             </h3>
-            <div className="note-box">
-              Khóa API được nhập dạng ẩn (masked), không bao giờ hiển thị lại dạng chữ rõ từ
-              Credential Manager. Mọi thao tác nhập khóa mới hoặc đánh dấu xóa khóa chỉ có hiệu lực
-              sau khi bạn bấm <strong>Lưu cài đặt</strong>; bấm <strong>Hủy</strong> sẽ bỏ toàn bộ
-              thay đổi chưa lưu.
-            </div>
+            <div className="note-box">{" "}{t("Khóa API được nhập dạng ẩn (masked), không bao giờ hiển thị lại dạng chữ rõ từ Credential Manager. Mọi thao tác nhập khóa mới hoặc đánh dấu xóa khóa chỉ có hiệu lực sau khi bạn bấm")}{" "}<strong>{t("Lưu cài đặt")}</strong>{t("; bấm")}{" "}<strong>{t("Hủy")}</strong>{" "}{t("sẽ bỏ toàn bộ thay đổi chưa lưu.")}{" "}</div>
 
             {apiProfiles.length === 0 ? (
-              <div className="note-box">Chưa có profile OpenAI-compatible API nào.</div>
+              <div className="note-box">{t("Chưa có profile OpenAI-compatible API nào.")}</div>
             ) : (
               apiProfiles.map((p) => {
                 const ref = p.secretRef.trim();
@@ -1144,25 +1038,24 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
                     <div className="field-row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
                       <div>
                         <strong>{p.name || p.id}</strong>{" "}
-                        <span className="label-tiny">({p.baseUrl || "chưa có URL"})</span>
+                        <span className="label-tiny">({p.baseUrl || t("chưa có URL")})</span>
                       </div>
                       {ref ? (
                         renderCredBadge(credEntry, staged)
                       ) : (
-                        <span className="chip chip-muted">Không dùng secretRef (cục bộ)</span>
+                        <span className="chip chip-muted">{t("Không dùng secretRef (cục bộ)")}</span>
                       )}
                     </div>
 
                     {ref && credEntry?.status === "unknown" && (
-                      <div className="cred-read-error" role="status">
-                        Không đọc được trạng thái khóa (<code>{ref}</code>)
+                      <div className="cred-read-error" role="status">{" "}{t("Không đọc được trạng thái khóa (")}<code>{ref}</code>)
                         {credEntry.error ? `: ${credEntry.error}` : "."}
                       </div>
                     )}
 
                     <div className="field-grid">
                       <div className="field">
-                        <label>Mã tham chiếu (secretRef)</label>
+                        <label>{t("Mã tham chiếu (secretRef)")}</label>
                         <input
                           ref={registerFieldRef(refErrKey)}
                           className={
@@ -1180,13 +1073,13 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
                               ),
                             }));
                           }}
-                          placeholder={`Ví dụ: profile:${p.id} (để trống nếu không cần auth)`}
+                          placeholder={t("Ví dụ: profile:{0} (để trống nếu không cần auth)", p.id)}
                         />
                         {renderFieldError(refErrKey)}
                       </div>
 
                       <div className="field">
-                        <label>Nhập khóa mới (chỉ lưu khi bấm Lưu cài đặt)</label>
+                        <label>{t("Nhập khóa mới (chỉ lưu khi bấm Lưu cài đặt)")}</label>
                         <div className="field-row">
                           <input
                             type="password"
@@ -1196,12 +1089,12 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
                             onChange={(e) => stageSecretValue(ref, e.target.value)}
                             placeholder={
                               !ref
-                                ? "Đặt secretRef để gắn khóa"
+                                ? t("Đặt secretRef để gắn khóa")
                                 : isStored
-                                  ? "Nhập khóa mới để thay thế…"
+                                  ? t("Nhập khóa mới để thay thế…")
                                   : credEntry?.status === "unknown"
-                                    ? "Nhập khóa để ghi lại…"
-                                    : "Nhập API key mới…"
+                                    ? t("Nhập khóa để ghi lại…")
+                                    : t("Nhập API key mới…")
                             }
                           />
                           {isStored && ref && staged?.action !== "delete" && (
@@ -1209,20 +1102,17 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
                               type="button"
                               className="btn btn-danger btn-sm"
                               onClick={() => stageSecretDeletion(ref)}
-                              title="Đánh dấu xóa khóa khi bấm Lưu cài đặt"
-                            >
-                              Xóa khóa
-                            </button>
+                              title={t("Đánh dấu xóa khóa khi bấm Lưu cài đặt")}
+                            >{" "}{t("Xóa khóa")}{" "}</button>
                           )}
                           {staged && ref && (
                             <button
                               type="button"
                               className="btn btn-sm"
                               onClick={() => revertStagedSecret(ref)}
-                              title="Hoàn tác thay đổi khóa chưa lưu"
+                              title={t("Hoàn tác thay đổi khóa chưa lưu")}
                             >
-                              <Undo2 size={12} /> Hoàn tác
-                            </button>
+                              <Undo2 size={12} />{" "}{t("Hoàn tác")}{" "}</button>
                           )}
                         </div>
                       </div>
@@ -1240,20 +1130,19 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
                 <div className="cred-card">
                   <div className="field-row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
                     <div>
-                      <strong>Brave Search API Key</strong>{" "}
-                      <span className="label-tiny">(Local AIS & dự phòng CLI hết hạn mức)</span>
+                      <strong>{t("Brave Search API Key")}</strong>{" "}
+                      <span className="label-tiny">{t("(Local AIS & dự phòng CLI hết hạn mức)")}</span>
                     </div>
                     {renderCredBadge(braveEntry, stagedSecrets[braveRef])}
                   </div>
                   {braveEntry?.status === "unknown" && (
-                    <div className="cred-read-error" role="status">
-                      Không đọc được trạng thái khóa (<code>{braveRef}</code>)
+                    <div className="cred-read-error" role="status">{" "}{t("Không đọc được trạng thái khóa (")}<code>{braveRef}</code>)
                       {braveEntry.error ? `: ${braveEntry.error}` : "."}
                     </div>
                   )}
                   <div className="field-grid">
                     <div className="field">
-                      <label>Mã tham chiếu Brave (ais.braveSecretRef)</label>
+                      <label>{t("Mã tham chiếu Brave (ais.braveSecretRef)")}</label>
                       <input
                         ref={registerFieldRef("ais.braveSecretRef")}
                         className={
@@ -1273,7 +1162,7 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
                       {renderFieldError("ais.braveSecretRef")}
                     </div>
                     <div className="field">
-                      <label>Nhập Brave API key mới (chỉ lưu khi bấm Lưu cài đặt)</label>
+                      <label>{t("Nhập Brave API key mới (chỉ lưu khi bấm Lưu cài đặt)")}</label>
                       <div className="field-row">
                         <input
                           type="password"
@@ -1282,10 +1171,10 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
                           onChange={(e) => stageSecretValue(braveRef, e.target.value)}
                           placeholder={
                             braveStored
-                              ? "Nhập khóa mới để thay thế…"
+                              ? t("Nhập khóa mới để thay thế…")
                               : braveEntry?.status === "unknown"
-                                ? "Nhập khóa để ghi lại…"
-                                : "Bỏ trống nếu chỉ dùng CLI Native Search"
+                                ? t("Nhập khóa để ghi lại…")
+                                : t("Bỏ trống nếu chỉ dùng CLI Native Search")
                           }
                         />
                         {braveStored && stagedSecrets[braveRef]?.action !== "delete" && (
@@ -1293,9 +1182,7 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
                             type="button"
                             className="btn btn-danger btn-sm"
                             onClick={() => stageSecretDeletion(braveRef)}
-                          >
-                            Xóa khóa
-                          </button>
+                          >{" "}{t("Xóa khóa")}{" "}</button>
                         )}
                         {stagedSecrets[braveRef] && (
                           <button
@@ -1303,8 +1190,7 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
                             className="btn btn-sm"
                             onClick={() => revertStagedSecret(braveRef)}
                           >
-                            <Undo2 size={12} /> Hoàn tác
-                          </button>
+                            <Undo2 size={12} />{" "}{t("Hoàn tác")}{" "}</button>
                         )}
                       </div>
                     </div>
@@ -1314,19 +1200,16 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
             })()}
 
             {pendingDeletedSecretRefs.length > 0 && (
-              <div className="note-box" style={{ color: "#fde68a" }}>
-                Khóa của profile đã xóa sẽ chỉ bị xóa khỏi Credential Manager khi bạn bấm{" "}
-                <strong>Lưu cài đặt</strong>: <code>{pendingDeletedSecretRefs.join(", ")}</code>
+              <div className="note-box" style={{ color: "#fde68a" }}>{" "}{t("Khóa của profile đã xóa sẽ chỉ bị xóa khỏi Credential Manager khi bạn bấm")}{" "}
+                <strong>{t("Lưu cài đặt")}</strong>: <code>{pendingDeletedSecretRefs.join(", ")}</code>
               </div>
             )}
 
             <div className="note-box" style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
               <ShieldCheck size={16} style={{ flexShrink: 0, marginTop: 2, color: "var(--ok)" }} />
               <div>
-                <strong>Ràng buộc bảo mật native:</strong> Kiểm tra URL ở giao diện chỉ mang tính
-                tiện ích; tầng Rust vẫn giữ quyền kiểm soát cuối cùng đối với ràng buộc{" "}
-                <code>profileId + secretRef + endpoint</code> và bảo vệ chống rò rỉ bí mật.
-              </div>
+                <strong>{t("Ràng buộc bảo mật native:")}</strong>{" "}{t("Kiểm tra URL ở giao diện chỉ mang tính tiện ích; tầng Rust vẫn giữ quyền kiểm soát cuối cùng đối với ràng buộc")}{" "}
+                <code>profileId + secretRef + endpoint</code>{" "}{t("và bảo vệ chống rò rỉ bí mật.")}{" "}</div>
             </div>
           </div>
         </div>
@@ -1334,8 +1217,7 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
         {showValidationErrors && !validation.valid && (
           <div className="modal-error-banner" role="alert">
             <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
-            <span>
-              Có {validation.errors.length} lỗi cấu hình cần sửa trước khi lưu:{" "}
+            <span>{" "}{t("Có")}{" "}{validation.errors.length}{" "}{t("lỗi cấu hình cần sửa trước khi lưu:")}{" "}
               <strong>{validation.errors[0]?.message}</strong>
             </span>
           </div>
@@ -1344,21 +1226,19 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
         {saveModalError && (
           <div className="modal-error-banner" role="alert">
             <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
-            <span>Không thể lưu cài đặt: {saveModalError}</span>
+            <span>{t("Không thể lưu cài đặt:")}{" "}{owned(saveModalError)}</span>
           </div>
         )}
 
         <div className="modal-footer">
-          <button type="button" className="btn" disabled={saving} onClick={onClose}>
-            Hủy
-          </button>
+          <button type="button" className="btn" disabled={saving} onClick={onClose}>{" "}{t("Hủy")}{" "}</button>
           <button
             type="button"
             className="btn btn-primary"
             disabled={saving}
             onClick={() => void persistAllSettings(true)}
           >
-            {saving ? "Đang lưu…" : "Lưu cài đặt"}
+            {saving ? t("Đang lưu…") : t("Lưu cài đặt")}
           </button>
         </div>
       </div>

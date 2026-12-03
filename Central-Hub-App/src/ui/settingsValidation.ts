@@ -231,6 +231,10 @@ export function validateSettingsDraft(draft: AppSettings): SettingsValidationRes
       }
     }
 
+    if (p.localBudget?.enabled && (!Number.isFinite(p.localBudget.tokenBudget) || (p.localBudget.tokenBudget ?? 0) <= 0)) {
+      pushError("models", `profile:${p.id}:localBudget`, "Token budget must be a positive number.", p.id);
+    }
+
     return {
       ...p,
       id: id || p.id,
@@ -260,6 +264,9 @@ export function validateSettingsDraft(draft: AppSettings): SettingsValidationRes
   }
 
   const ais = { ...DEFAULT_AIS_SETTINGS, ...(draft.ais ?? {}) };
+  if (ais.timeBudgetSecs != null && (!Number.isFinite(ais.timeBudgetSecs) || ais.timeBudgetSecs < 1 || ais.timeBudgetSecs > 2_147_483)) {
+    pushError("ais", "ais.timeBudgetSecs", "AIS time budget must be between 1 and 2147483 seconds.");
+  }
   if (ais.preferredCliProfileId) {
     const cliTarget = profileById.get(ais.preferredCliProfileId);
     if (!cliTarget) {

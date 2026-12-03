@@ -1,3 +1,8 @@
+import { makeUiText, UiLanguageContext } from "./ui/i18n";
+import { AisTimer } from "./ui/AisTimer";
+import { UsagePanel } from "./ui/UsagePanel";
+import { assertLocalBudget, budgetStatus, EMPTY_LEDGER, parseUsageLedger, upsertUsage, type UsageLedger } from "./hub/usageLedger";
+import { loadUsageLedgerEnvelope, saveUsageLedger } from "./bridge/tauriBridge";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -98,6 +103,40 @@ function toSafeFilenameSlug(raw: string): string {
 
 export function App() {
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
+  const { t, owned } = makeUiText(settings.uiLanguage ?? "en");
+  const [ledger, setLedger] = useState<UsageLedger>(EMPTY_LEDGER);
+  const ledgerRef = useRef<UsageLedger>(EMPTY_LEDGER);
+  const ledgerReadyRef = useRef(false);
+  const [ledgerAvailable, setLedgerAvailable] = useState(false);
+  const ledgerQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const [ledgerError, setLedgerError] = useState<string | null>(null);
+  const [aisActiveAt, setAisActiveAt] = useState<number | null>(null);
+  const persistLedger = () => {
+    if (!ledgerReadyRef.current) return Promise.resolve();
+    const snapshot = ledgerRef.current;
+    ledgerQueueRef.current = ledgerQueueRef.current.then(() => saveUsageLedger(snapshot)).then(
+      () => setLedgerError(null), (error) => setLedgerError(String(error)));
+    return ledgerQueueRef.current;
+  };
+  const loadLedger = async () => {
+    try {
+      const loaded = await loadUsageLedgerEnvelope();
+      const recovered = ["quarantined_corrupt", "recovered_from_backup", "recovered_in_memory_restore_failed"].includes(loaded.status);
+      const next = upsertUsage(parseUsageLedger(loaded.raw), ledgerRef.current.records);
+      // A backup can omit the latest receipts. Persist a gap marker rather than
+      // presenting restored records as fully accounted history.
+      if (ledgerRef.current.incompleteBefore && (!next.incompleteBefore || next.incompleteBefore < ledgerRef.current.incompleteBefore)) {
+        next.incompleteBefore = ledgerRef.current.incompleteBefore;
+      }
+      if (recovered) next.incompleteBefore = new Date().toISOString();
+      ledgerRef.current = next; setLedger(next); ledgerReadyRef.current = true; setLedgerAvailable(true);
+      setLedgerError(null);
+      if (recovered) await persistLedger();
+    } catch (error) { setLedgerError(String(error)); }
+  };
+  useEffect(() => { void loadLedger(); }, []);
+  useEffect(() => { document.documentElement.lang = settings.uiLanguage ?? "en"; }, [settings.uiLanguage]);
+
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string>("");
   const [initialLoaded, setInitialLoaded] = useState(false);
@@ -232,7 +271,7 @@ export function App() {
   const refreshHub = async (hubDir: string) => {
     if (!hubDir.trim()) {
       setHubSnapshot(null);
-      setHubError("Chưa cấu hình đường dẫn thư mục Central Hub v2.2 (mở Cài đặt để chọn).");
+      setHubError(t("Chưa cấu hình đường dẫn thư mục Central Hub v2.2 (mở Cài đặt để chọn)."));
       return;
     }
     setLoadingHub(true);
@@ -284,7 +323,7 @@ export function App() {
       if (loaded.settings.hubDir) {
         await refreshHub(loaded.settings.hubDir);
       } else {
-        setHubError("Chưa chọn thư mục Central Hub v2.2. Bấm 'Cài đặt' để cấu hình.");
+        setHubError(t("Chưa chọn thư mục Central Hub v2.2. Bấm 'Cài đặt' để cấu hình."));
       }
     })();
     return () => {
@@ -461,7 +500,7 @@ export function App() {
       setActiveSessionId(existingEmpty.id);
       return;
     }
-    const fresh = createNewSession();
+    const fresh = createNewSession(undefined, settings.uiLanguage ?? "en");
     if (sidebarFilter && !fresh.title.toLowerCase().includes(sidebarFilter.trim().toLowerCase())) {
       setSidebarFilter("");
     }
@@ -513,7 +552,7 @@ export function App() {
     setDeleteConfirmId(null);
     manuallyRenamedIdsRef.current.delete(id);
     updateDrafts((prev) => clearSessionDraft(prev, id));
-    const res = deleteSessionFromList(sessionsRef.current, id, activeSessionId);
+    const res = deleteSessionFromList(sessionsRef.current, id, activeSessionId, undefined, settings.uiLanguage ?? "en");
     setActiveSessionId(res.activeSessionId);
     void commitSessionsState(res.sessions);
   };
@@ -528,12 +567,12 @@ export function App() {
       await writeExportFile(path, md);
       setIoStatus({
         ok: true,
-        message: `Đã xuất cuộc trò chuyện ra Markdown: ${path}`,
+        message: t("Đã xuất cuộc trò chuyện ra Markdown: {0}", path),
       });
     } catch (err) {
       setIoStatus({
         ok: false,
-        message: `Lỗi xuất Markdown: ${err instanceof Error ? err.message : String(err)}`,
+        message: t("Lỗi xuất Markdown: {0}", err instanceof Error ? err.message : String(err)),
       });
     }
   };
@@ -548,12 +587,12 @@ export function App() {
       await writeExportFile(path, jsonText);
       setIoStatus({
         ok: true,
-        message: `Đã xuất cuộc trò chuyện ra JSON: ${path}`,
+        message: t("Đã xuất cuộc trò chuyện ra JSON: {0}", path),
       });
     } catch (err) {
       setIoStatus({
         ok: false,
-        message: `Lỗi xuất JSON: ${err instanceof Error ? err.message : String(err)}`,
+        message: t("Lỗi xuất JSON: {0}", err instanceof Error ? err.message : String(err)),
       });
     }
   };
@@ -567,12 +606,12 @@ export function App() {
       await writeExportFile(path, jsonText);
       setIoStatus({
         ok: true,
-        message: `Đã sao lưu ${sessionsRef.current.length} cuộc trò chuyện ra JSON: ${path}`,
+        message: t("Đã sao lưu {0} cuộc trò chuyện ra JSON: {1}", sessionsRef.current.length, path),
       });
     } catch (err) {
       setIoStatus({
         ok: false,
-        message: `Lỗi sao lưu JSON: ${err instanceof Error ? err.message : String(err)}`,
+        message: t("Lỗi sao lưu JSON: {0}", err instanceof Error ? err.message : String(err)),
       });
     }
   };
@@ -590,12 +629,12 @@ export function App() {
       const s = merged.summary;
       setIoStatus({
         ok: true,
-        message: `Nhập JSON hoàn tất: đã thêm ${s.imported}, bỏ qua ${s.skipped} bản trùng, đổi ID ${s.renamedCollision} bản xung đột, bỏ qua ${s.invalid} mục không hợp lệ.`,
+        message: t("Nhập JSON hoàn tất: đã thêm {0}, bỏ qua {1} bản trùng, đổi ID {2} bản xung đột, bỏ qua {3} mục không hợp lệ.", s.imported, s.skipped, s.renamedCollision, s.invalid),
       });
     } catch (err) {
       setIoStatus({
         ok: false,
-        message: `Không thể nhập tệp sao lưu JSON (dữ liệu hiện tại được giữ nguyên): ${err instanceof Error ? err.message : String(err)}`,
+        message: t("Không thể nhập tệp sao lưu JSON (dữ liệu hiện tại được giữ nguyên): {0}", err instanceof Error ? err.message : String(err)),
       });
     }
   };
@@ -603,7 +642,7 @@ export function App() {
   const handleCopyAssistantMessage = async (msg: ChatMessage) => {
     const res = await copyTextToClipboard(msg.content);
     if (!res.ok) {
-      setLinkOpenError(`Không thể sao chép nội dung: ${res.error}`);
+      setLinkOpenError(t("Không thể sao chép nội dung: {0}", res.error));
       return;
     }
     setCopiedMessageId(msg.id);
@@ -653,15 +692,23 @@ export function App() {
       await openExternalUrl(check.url);
     } catch (err) {
       setLinkOpenError(
-        `Không thể mở liên kết ngoài (${check.url}): ${err instanceof Error ? err.message : String(err)}`
+        t("Không thể mở liên kết ngoài ({0}): {1}", check.url, err instanceof Error ? err.message : String(err))
       );
     }
+  };
+
+  const handleLanguageChange = async (uiLanguage: "en" | "vi") => {
+    const next = { ...settingsRef.current, uiLanguage };
+    settingsRef.current = next; setSettings(next);
+    await saveTrackerRef.current.saveSettingsTracked(next, saveSettings);
+    setSaveError(saveTrackerRef.current.state.errorMessage);
   };
 
   const handleStop = () => {
     if (!busy || stopping) return;
     setStopping(true);
     setPhaseText("Đang dừng lượt hiện tại…");
+    setAisActiveAt(null);
     activeTurnControllerRef.current?.abort();
   };
 
@@ -759,6 +806,17 @@ export function App() {
     try {
       const result = await runCentralHubTurn({
         turnId,
+        onUsageRecords: (records) => {
+          const next = upsertUsage(ledgerRef.current, records.map((r) => ({ ...r, sessionId: targetSessionId })));
+          ledgerRef.current = next; setLedger(next);
+          void persistLedger();
+        },
+        beforeDispatch: (profile) => {
+          if (ledgerReadyRef.current) assertLocalBudget(profile, ledgerRef.current);
+        },
+        onAisActivity: (startedAt) => {
+          if (turnSequence === activeTurnIdRef.current) setAisActiveAt(startedAt);
+        },
         readFile: (rel) => readHubFile(settings.hubDir, rel),
         cachedSnapshot: hubSnapshot,
         history: priorHistory,
@@ -771,9 +829,10 @@ export function App() {
         fallbackSettings: fallbackCfg,
         aisTransport: createTauriAisTransport(turnId),
         signal: controller.signal,
-        onPhase: (_phase: TurnPhase, detail: string) => {
+        onPhase: (_phase: TurnPhase, _detail: string) => {
           if (finalized || turnSequence !== activeTurnIdRef.current || controller.signal.aborted) return;
-          setPhaseText(detail);
+          const labels = { loading_hub: "Loading Hub…", parsing_directives: "Parsing directives…", routing: "Routing…", ais_running: "AIS running…", generating: "Generating…", done: "Done", error: "Error" } as const;
+          setPhaseText(labels[_phase]);
         },
         onDelta: (delta: string) => {
           if (finalized || turnSequence !== activeTurnIdRef.current || controller.signal.aborted) return;
@@ -798,6 +857,7 @@ export function App() {
 
       await mutateAndPersistSessions((prev) => {
         const resolved = finalizeResolvedTurnOutcome({
+          localizeNotice: (source) => makeUiText(settingsRef.current.uiLanguage ?? "en").owned(source),
           signalAborted: wasStoppedBeforeAcceptance,
           sessions: prev,
           drafts: draftsRef.current,
@@ -824,6 +884,7 @@ export function App() {
           err.executionState === "not_executed" ? "not_executed" : "execution_unknown";
         await mutateAndPersistSessions((prev) =>
           applyTurnCancelledToSessions({
+            localizeNotice: (source) => makeUiText(settingsRef.current.uiLanguage ?? "en").owned(source),
             sessions: prev,
             targetSessionId,
             sentPrompt: rawPrompt,
@@ -838,6 +899,7 @@ export function App() {
 
         await mutateAndPersistSessions((prev) =>
           applyTurnFailureToSessions({
+            localizeNotice: (source) => makeUiText(settingsRef.current.uiLanguage ?? "en").owned(source),
             sessions: prev,
             targetSessionId,
             sentPrompt: rawPrompt,
@@ -850,6 +912,7 @@ export function App() {
     } finally {
       if (turnSequence === activeTurnIdRef.current) {
         activeTurnControllerRef.current = null;
+        setAisActiveAt(null);
         setStopping(false);
         setBusy(false);
       }
@@ -866,6 +929,7 @@ export function App() {
     pendingUserMessage !== null && pendingUserMessage.sessionId === activeSessionId;
 
   return (
+    <UiLanguageContext.Provider value={settings.uiLanguage ?? "en"}>
     <div className={`layout ${sidebarCollapsed ? "layout-collapsed" : ""}`}>
       {!sidebarCollapsed && (
         <SessionSidebar
@@ -907,16 +971,15 @@ export function App() {
                 type="button"
                 className="btn btn-sm"
                 onClick={() => setSidebarCollapsed(false)}
-                title="Mở thanh bên"
+                title={t("Mở thanh bên")}
               >
-                <PanelLeftOpen size={14} /> Phiên chat
-              </button>
+                <PanelLeftOpen size={14} />{" "}{t("Phiên chat")}{" "}</button>
             )}
             <div className="hub-pill" title={hubError ?? settings.hubDir}>
               <span className={`dot ${hubDotClass}`} />
               {hubSnapshot
-                ? `Hub v${hubSnapshot.catalogVersion}: ${hubSnapshot.verifiedFiles.length} lõi · ${hubSnapshot.packages.length} gói`
-                : "Hub chưa nạp"}
+                ? t("Hub v{0}: {1} lõi · {2} gói", hubSnapshot.catalogVersion, hubSnapshot.verifiedFiles.length, hubSnapshot.packages.length)
+                : t("Hub chưa nạp")}
             </div>
             <button
               type="button"
@@ -925,17 +988,21 @@ export function App() {
               disabled={loadingHub || busy}
               title={
                 busy
-                  ? "Đang chạy lượt hiện tại — bấm Dừng hoặc đợi hoàn tất trước khi nạp lại Hub"
+                  ? t("Đang chạy lượt hiện tại — bấm Dừng hoặc đợi hoàn tất trước khi nạp lại Hub")
                   : loadingHub
-                    ? "Đang đọc bộ quy tắc Hub…"
-                    : "Đọc lại toàn bộ tệp quy tắc Central Hub từ ổ đĩa"
+                    ? t("Đang đọc bộ quy tắc Hub…")
+                    : t("Đọc lại toàn bộ tệp quy tắc Central Hub từ ổ đĩa")
               }
             >
-              <RefreshCw size={13} /> Nạp lại Hub
-            </button>
+              <RefreshCw size={13} />{" "}{t("Nạp lại Hub")}{" "}</button>
           </div>
 
           <div className="topbar-controls">
+            <label className="topbar-field">{t("Language")}
+              <select aria-label={t("Language")} value={settings.uiLanguage ?? "en"} onChange={(e) => void handleLanguageChange(e.target.value as "en" | "vi")}>
+                <option value="en">EN</option><option value="vi">VI</option>
+              </select>
+            </label>
             <label className="topbar-field">
               <span className="label-tiny">Main:</span>
               <select
@@ -944,13 +1011,13 @@ export function App() {
                 disabled={busy}
                 title={
                   busy
-                    ? "Không thể đổi Main profile trong khi lượt hiện tại đang chạy"
+                    ? t("Không thể đổi Main profile trong khi lượt hiện tại đang chạy")
                     : (() => {
                         const p = settings.profiles.find(
                           (x) => x.id === settings.activeMainProfileId
                         );
                         return p
-                          ? `[${providerKindBadge(p.kind)}] ${p.name} (${p.model || "mặc định"})`
+                          ? `[${providerKindBadge(p.kind)}] ${p.name} (${p.model || t("mặc định")})`
                           : "";
                       })()
                 }
@@ -960,7 +1027,7 @@ export function App() {
               >
                 {settings.profiles.map((p) => (
                   <option key={p.id} value={p.id}>
-                    [{providerKindBadge(p.kind)}] {p.name} ({p.model || "mặc định"})
+                    [{providerKindBadge(p.kind)}] {p.name} ({p.model || t("mặc định")})
                   </option>
                 ))}
               </select>
@@ -974,25 +1041,25 @@ export function App() {
                 disabled={busy}
                 title={
                   busy
-                    ? "Không thể đổi Router profile trong khi lượt hiện tại đang chạy"
+                    ? t("Không thể đổi Router profile trong khi lượt hiện tại đang chạy")
                     : (() => {
-                        if (!settings.activeRouterProfileId) return "Dùng chung Main";
+                        if (!settings.activeRouterProfileId) return t("Dùng chung Main");
                         const p = settings.profiles.find(
                           (x) => x.id === settings.activeRouterProfileId
                         );
                         return p
-                          ? `[${providerKindBadge(p.kind)}] ${p.name} (${p.model || "mặc định"})`
-                          : "Dùng chung Main";
+                          ? `[${providerKindBadge(p.kind)}] ${p.name} (${p.model || t("mặc định")})`
+                          : t("Dùng chung Main");
                       })()
                 }
                 onChange={(e) =>
                   void handleQuickProfileChange("activeRouterProfileId", e.target.value)
                 }
               >
-                <option value="">Dùng chung Main</option>
+                <option value="">{t("Dùng chung Main")}</option>
                 {settings.profiles.map((p) => (
                   <option key={p.id} value={p.id}>
-                    [{providerKindBadge(p.kind)}] {p.name} ({p.model || "mặc định"})
+                    [{providerKindBadge(p.kind)}] {p.name} ({p.model || t("mặc định")})
                   </option>
                 ))}
               </select>
@@ -1006,15 +1073,19 @@ export function App() {
               disabled={busy}
               title={
                 busy
-                  ? "Cài đặt tạm khóa trong khi lượt hiện tại đang chạy (bấm Dừng để hủy)"
-                  : "Mở Cài đặt (Ctrl+,)"
+                  ? t("Cài đặt tạm khóa trong khi lượt hiện tại đang chạy (bấm Dừng để hủy)")
+                  : t("Mở Cài đặt (Ctrl+,)")
               }
             >
-              <Settings size={14} /> Cài đặt
-            </button>
+              <Settings size={14} />{" "}{t("Cài đặt")}{" "}</button>
           </div>
         </header>
 
+        <UsagePanel available={ledgerAvailable} ledger={ledger} profiles={settings.profiles} sessionId={activeSessionId} error={ledgerError}
+          onRetry={() => void (ledgerReadyRef.current ? persistLedger() : loadLedger())} />
+        {settings.profiles.filter((p) => ledgerAvailable && budgetStatus(p, ledger).warn).map((p) =>
+          <div key={p.id} role="alert" className="phase-banner usage-warning">{p.name}: {t("Local budget warning: known remaining ≤ 20%")}</div>)}
+        {ledgerError && <div role="alert" className="phase-banner usage-warning">{t("Usage accounting was not persisted")}: {ledgerError}</div>}
         <PersistenceBanner
           saveError={saveError}
           retryingSave={retryingSave}
@@ -1029,11 +1100,11 @@ export function App() {
           <div className="persistence-banners">
             <div className="p-banner p-banner-err" role="alert">
               <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 2 }} />
-              <div style={{ flex: 1 }}>{linkOpenError}</div>
+              <div style={{ flex: 1 }}>{owned(linkOpenError)}</div>
               <button
                 type="button"
                 className="icon-btn"
-                title="Đóng thông báo"
+                title={t("Đóng thông báo")}
                 onClick={() => setLinkOpenError(null)}
               >
                 <X size={14} />
@@ -1049,7 +1120,7 @@ export function App() {
         >
           {hubError && (
             <div className="msg-wrap">
-              <div className="msg-assistant msg-error">{hubError}</div>
+              <div className="msg-assistant msg-error">{owned(hubError)}</div>
             </div>
           )}
 
@@ -1059,30 +1130,16 @@ export function App() {
             !showPendingHere && (
               <div className="empty-state">
                 <h2>Central Hub Desktop (v2.2)</h2>
-                <p>
-                  Đọc động bộ quy tắc từ ổ đĩa, định tuyến gọn theo từng lượt và giữ hành vi trung
-                  tính trên các nhà cung cấp OpenAI-compatible API và CLI gói thuê bao (Codex /
-                  Claude).
-                </p>
+                <p>{" "}{t("Đọc động bộ quy tắc từ ổ đĩa, định tuyến gọn theo từng lượt và giữ hành vi trung tính trên các nhà cung cấp OpenAI-compatible API và CLI gói thuê bao (Codex / Claude).")}{" "}</p>
                 <div className="hint-grid">
                   <div className="hint-card">
-                    <strong>Chat thường & chuyên miền</strong>
-                    Hỏi tự nhiên — Router tự chọn Technical, Shopping, Food, Media hoặc Baseline.
-                  </div>
+                    <strong>{t("Chat thường & chuyên miền")}</strong>{" "}{t("Hỏi tự nhiên — Router tự chọn Technical, Shopping, Food, Media hoặc Baseline.")}{" "}</div>
                   <div className="hint-card">
-                    <strong>Authoring (/AT)</strong>
-                    Đặt <code>/AT</code>, <code>/AT P1</code> hoặc <code>/AT P2</code> ở dòng đầu để
-                    viết prompt bàn giao (0 token định tuyến).
-                  </div>
+                    <strong>Authoring (/AT)</strong>{" "}{t("Đặt")}{" "}<code>/AT</code>, <code>/AT P1</code>{" "}{t("hoặc")}{" "}<code>/AT P2</code>{" "}{t("ở dòng đầu để viết prompt bàn giao (0 token định tuyến).")}{" "}</div>
                   <div className="hint-card">
-                    <strong>Tìm kiếm (/SEARCH & AIS 2.0)</strong>
-                    Ưu tiên gói thuê bao CLI (0đ phí Brave), hỗ trợ Local AIS (Pipeline / Tool Loop)
-                    và tự động fallback sang API khi CLI hết hạn mức 5h.
-                  </div>
+                    <strong>{t("Tìm kiếm (/SEARCH & AIS 2.0)")}</strong>{" "}{t("Ưu tiên gói thuê bao CLI (0đ phí Brave), hỗ trợ Local AIS (Pipeline / Tool Loop) và tự động fallback sang API khi CLI hết hạn mức 5h.")}{" "}</div>
                   <div className="hint-card">
-                    <strong>An toàn Monorepo</strong>
-                    API key lưu trong Windows Credential Manager; lịch sử lưu ngoài thư mục Git.
-                  </div>
+                    <strong>{t("An toàn Monorepo")}</strong>{" "}{t("API key lưu trong Windows Credential Manager; lịch sử lưu ngoài thư mục Git.")}{" "}</div>
                 </div>
               </div>
             )}
@@ -1098,10 +1155,9 @@ export function App() {
                       className="msg-action-btn"
                       disabled={busy}
                       onClick={() => handleReusePrompt(m.content)}
-                      title="Đưa nội dung yêu cầu này lại vào ô nhập (không tự gửi)"
+                      title={t("Đưa nội dung yêu cầu này lại vào ô nhập (không tự gửi)")}
                     >
-                      <CornerUpLeft size={12} /> Đưa lại vào ô nhập
-                    </button>
+                      <CornerUpLeft size={12} />{" "}{t("Đưa lại vào ô nhập")}{" "}</button>
                   </div>
                 </div>
               );
@@ -1117,7 +1173,7 @@ export function App() {
                   <MarkdownContent
                     content={m.content}
                     onOpenExternalLink={(href) => void handleOpenExternalLink(href)}
-                    onCopyError={(err) => setLinkOpenError(`Không thể sao chép mã: ${err}`)}
+                    onCopyError={(err) => setLinkOpenError(t("Không thể sao chép mã: {0}", err))}
                   />
                   {m.trace && <TracePanel trace={m.trace} />}
 
@@ -1127,16 +1183,14 @@ export function App() {
                         type="button"
                         className="msg-action-btn"
                         onClick={() => void handleCopyAssistantMessage(m)}
-                        title="Sao chép toàn bộ nội dung gốc của câu trả lời"
+                        title={t("Sao chép toàn bộ nội dung gốc của câu trả lời")}
                       >
                         {copiedMessageId === m.id ? (
                           <>
-                            <Check size={12} style={{ color: "var(--ok)" }} /> Đã sao chép
-                          </>
+                            <Check size={12} style={{ color: "var(--ok)" }} />{" "}{t("Đã sao chép")}{" "}</>
                         ) : (
                           <>
-                            <Copy size={12} /> Sao chép
-                          </>
+                            <Copy size={12} />{" "}{t("Sao chép")}{" "}</>
                         )}
                       </button>
                     </div>
@@ -1149,19 +1203,17 @@ export function App() {
                             className="msg-action-btn"
                             disabled={busy}
                             onClick={() => void handleSend(retryPrompt)}
-                            title="Thực hiện một lượt chạy mới với yêu cầu này (không ghi đè bản ghi lỗi cũ)"
+                            title={t("Thực hiện một lượt chạy mới với yêu cầu này (không ghi đè bản ghi lỗi cũ)")}
                           >
-                            <RotateCcw size={12} /> Thử lại
-                          </button>
+                            <RotateCcw size={12} />{" "}{t("Thử lại")}{" "}</button>
                           <button
                             type="button"
                             className="msg-action-btn"
                             disabled={busy}
                             onClick={() => handleReusePrompt(retryPrompt)}
-                            title="Đưa yêu cầu gây lỗi lại vào ô nhập để chỉnh sửa"
+                            title={t("Đưa yêu cầu gây lỗi lại vào ô nhập để chỉnh sửa")}
                           >
-                            <CornerUpLeft size={12} /> Đưa lại vào ô nhập
-                          </button>
+                            <CornerUpLeft size={12} />{" "}{t("Đưa lại vào ô nhập")}{" "}</button>
                         </>
                       )}
                       <button
@@ -1169,10 +1221,9 @@ export function App() {
                         className="msg-action-btn msg-action-btn-danger"
                         disabled={busy}
                         onClick={() => handleDismissErrorMessage(m.id)}
-                        title="Xóa thông báo lỗi này khỏi cuộc trò chuyện"
+                        title={t("Xóa thông báo lỗi này khỏi cuộc trò chuyện")}
                       >
-                        <X size={12} /> Xóa thông báo
-                      </button>
+                        <X size={12} />{" "}{t("Xóa thông báo")}{" "}</button>
                     </div>
                   )}
                 </div>
@@ -1186,7 +1237,7 @@ export function App() {
             </div>
           )}
 
-          {busy && phaseText && <div className="phase-banner">{phaseText}</div>}
+          {busy && phaseText && <div className="phase-banner">{owned(phaseText)} <AisTimer startedAt={aisActiveAt} /></div>}
 
           {busy && streamingText && (
             <div className="msg-wrap msg-wrap-assistant">
@@ -1194,7 +1245,7 @@ export function App() {
                 <MarkdownContent
                   content={streamingText}
                   onOpenExternalLink={(href) => void handleOpenExternalLink(href)}
-                  onCopyError={(err) => setLinkOpenError(`Không thể sao chép mã: ${err}`)}
+                  onCopyError={(err) => setLinkOpenError(t("Không thể sao chép mã: {0}", err))}
                 />
               </div>
             </div>
@@ -1230,7 +1281,7 @@ export function App() {
                   void handleSend();
                 }
               }}
-              placeholder="Nhập yêu cầu của bạn… (Enter để gửi, Shift+Enter xuống dòng)"
+              placeholder={t("Nhập yêu cầu của bạn… (Enter để gửi, Shift+Enter xuống dòng)")}
               rows={2}
             />
             {busy ? (
@@ -1240,9 +1291,9 @@ export function App() {
                 disabled={stopping}
                 onClick={handleStop}
                 style={{ height: 46 }}
-                title="Dừng lượt đang chạy hiện tại"
+                title={t("Dừng lượt đang chạy hiện tại")}
               >
-                <Square size={14} /> {stopping ? "Đang dừng…" : "Dừng"}
+                <Square size={14} /> {stopping ? t("Đang dừng…") : t("Dừng")}
               </button>
             ) : (
               <button
@@ -1252,8 +1303,7 @@ export function App() {
                 onClick={() => void handleSend()}
                 style={{ height: 46 }}
               >
-                <Send size={15} /> Gửi
-              </button>
+                <Send size={15} />{" "}{t("Gửi")}{" "}</button>
             )}
           </div>
         </footer>
@@ -1263,11 +1313,13 @@ export function App() {
         <SettingsModal
           settings={settings}
           hubSnapshot={hubSnapshot}
-          hubError={hubError}
+          hubError={owned(hubError)}
           onSave={handleSaveSettings}
+          onLanguageChange={handleLanguageChange}
           onClose={closeSettingsModal}
         />
       )}
     </div>
+    </UiLanguageContext.Provider>
   );
 }

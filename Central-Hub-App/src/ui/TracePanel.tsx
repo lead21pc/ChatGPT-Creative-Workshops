@@ -1,3 +1,4 @@
+import { useUiText } from "./i18n";
 import { useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import type { TokenUsage } from "../adapters/types";
@@ -56,6 +57,7 @@ function readLevelLabel(level: AisReadLevel): string {
 }
 
 export function TracePanel({ trace }: Props) {
+  const { t, owned } = useUiText();
   const [open, setOpen] = useState(false);
   const summary = buildTraceSummary(trace);
   const detail = buildTraceDetailModel(trace);
@@ -71,26 +73,26 @@ export function TracePanel({ trace }: Props) {
         {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
         <div className="trace-summary-bar">
           <span className={`chip ${toneClass(summary.executionStateTone)}`}>
-            {summary.executionStateLabel}
+            {owned(summary.executionStateLabel)}
           </span>
           {summary.isCancelled && summary.cancellationLabel && (
-            <span className="chip chip-warn">{summary.cancellationLabel}</span>
+            <span className="chip chip-warn">{owned(summary.cancellationLabel)}</span>
           )}
           <span className="trace-summary-text">
             <strong>{summary.mainExecutorLabel}</strong>
             {" · "}
             {summary.packageLabel}
-            {summary.usageLabel ? ` · ${summary.usageLabel}` : ""}
+            {summary.usageLabel ? ` · ${summary.usageLabel} (${t(trace.usageCompleteness?.total ?? "unknown")})` : ""}
             {` · ${summary.elapsedLabel}`}
           </span>
           {summary.hasFallback && summary.fallbackLabel && (
-            <span className="chip chip-warn">{summary.fallbackLabel}</span>
+            <span className="chip chip-warn">{owned(summary.fallbackLabel)}</span>
           )}
           {summary.aisRelevant && summary.aisStatusLabel && (
-            <span className={`chip ${toneClass(summary.aisTone)}`}>{summary.aisStatusLabel}</span>
+            <span className={`chip ${toneClass(summary.aisTone)}`}>{owned(summary.aisStatusLabel)}</span>
           )}
           {summary.warningCount > 0 && (
-            <span className="chip chip-warn">{summary.warningCount} cảnh báo</span>
+            <span className="chip chip-warn">{summary.warningCount}{" "}{t("cảnh báo")}</span>
           )}
           {summary.blockerCount > 0 && (
             <span className="chip chip-err">{summary.blockerCount} blocker</span>
@@ -99,16 +101,16 @@ export function TracePanel({ trace }: Props) {
       </button>
 
       {summary.cancellationNote && (
-        <div className="trace-cancel-note">{summary.cancellationNote}</div>
+        <div className="trace-cancel-note">{owned(summary.cancellationNote)}</div>
       )}
 
       {open && (
         <div className="trace-details">
           <details className="trace-section" open>
-            <summary>Chi tiết thực thi</summary>
+            <summary>{t("Chi tiết thực thi")}</summary>
             <div className="trace-section-body">
               <div>
-                <strong>Trạng thái thực thi:</strong>{" "}
+                <strong>{t("Trạng thái thực thi:")}</strong>{" "}
                 <span className={`chip ${toneClass(summary.executionStateTone)}`}>
                   {summary.executionState}
                 </span>
@@ -117,28 +119,30 @@ export function TracePanel({ trace }: Props) {
                 )}
               </div>
               <div>
-                <strong>Router:</strong> {trace.routerProfileName} ({trace.routerModel})
-                {trace.routerUsage ? ` — ${formatUsage(trace.routerUsage)}` : ""}
+                <strong>Router:</strong> {trace.authoringForm ? t("Deterministic parser (0 tokens)") : trace.routerProfileName} ({trace.routerModel})
+                {trace.routerUsage ? ` — ${owned(formatUsage(trace.routerUsage))}` : ""}
               </div>
               {trace.ais.status !== "NOT_NEEDED" && (
                 <div>
                   <strong>AIS:</strong> {trace.ais.executor} ({trace.ais.status})
-                  {trace.aisUsage ? ` — ${formatUsage(trace.aisUsage)}` : ""}
+                  {trace.aisUsage ? ` — ${owned(formatUsage(trace.aisUsage))}` : ""}
                 </div>
               )}
               <div>
                 <strong>Main:</strong> {trace.mainProfileName} ({trace.mainModel})
-                {trace.mainUsage ? ` — ${formatUsage(trace.mainUsage)}` : ""}
+                {trace.mainUsage ? ` — ${owned(formatUsage(trace.mainUsage))}` : ""}
               </div>
               {trace.totalUsage && (
                 <div>
-                  <strong>Tổng token lượt này:</strong> {formatUsage(trace.totalUsage)}
+                  <strong>{t("Tổng token lượt này:")}</strong> {owned(formatUsage(trace.totalUsage))}
                 </div>
               )}
 
+              <div>{t("Coverage")}: Router {t(trace.usageCompleteness?.router ?? "unknown")} · AIS {t(trace.usageCompleteness?.ais ?? "unknown")} · Main {t(trace.usageCompleteness?.main ?? "unknown")} · {t(trace.usageCompleteness?.total ?? "unknown")}</div>
+              {trace.aisElapsedMs !== undefined && <div>{t("AIS elapsed")}: {(trace.aisElapsedMs / 1000).toFixed(1)}s</div>}
               {trace.executionSteps && trace.executionSteps.length > 0 && (
                 <div>
-                  <strong>Các bước thực thi ({trace.executionSteps.length}):</strong>
+                  <strong>{t("Các bước thực thi (")}{trace.executionSteps.length}):</strong>
                   {trace.executionSteps.map((st) => (
                     <div key={`${st.seq}-${st.phase}-${st.executorId}`}>
                       <span
@@ -164,7 +168,7 @@ export function TracePanel({ trace }: Props) {
 
               {trace.fallbacks && trace.fallbacks.length > 0 && (
                 <div style={{ color: "#fde68a" }}>
-                  <strong>Chuyển dự phòng / Fallback ({trace.fallbacks.length}):</strong>
+                  <strong>{t("Chuyển dự phòng / Fallback (")}{trace.fallbacks.length}):</strong>
                   {trace.fallbacks.map((fb, i) => (
                     <div key={i}>
                       <span className="chip chip-warn">
@@ -172,7 +176,7 @@ export function TracePanel({ trace }: Props) {
                       </span>
                       {fb.fromProfile} → {fb.toProfile}
                       {fb.primaryExecutionState ? ` [primary=${fb.primaryExecutionState}]` : ""} (
-                      {fb.reason})
+                      {owned(fb.reason)})
                     </div>
                   ))}
                 </div>
@@ -180,36 +184,34 @@ export function TracePanel({ trace }: Props) {
 
               {trace.warnings.length > 0 && (
                 <div style={{ color: "#fde68a" }}>
-                  <strong>Cảnh báo:</strong> {trace.warnings.join(" | ")}
+                  <strong>{t("Cảnh báo:")}</strong> {trace.warnings.map(owned).join(" | ")}
                 </div>
               )}
               {trace.blockers.length > 0 && (
                 <div style={{ color: "#fca5a5" }}>
-                  <strong>Chặn (Blocker):</strong> {trace.blockers.join(" | ")}
+                  <strong>{t("Chặn (Blocker):")}</strong> {trace.blockers.map(owned).join(" | ")}
                 </div>
               )}
             </div>
           </details>
 
           <details className="trace-section">
-            <summary>
-              Nguồn &amp; định tuyến ({trace.loadedFiles.length} tệp
-              {trace.portions ? ` · ${trace.portions.length} portion` : ""})
+            <summary>{" "}{t("Nguồn &amp; định tuyến (")}{trace.loadedFiles.length}{" "}{t("tệp")}{" "}{trace.portions ? ` · ${trace.portions.length} portion` : ""})
             </summary>
             <div className="trace-section-body">
               {trace.authoringForm && (
                 <div>
-                  <strong>Authoring directive:</strong>{" "}
+                  <strong>{t("Authoring directive:")}</strong>{" "}
                   <span className="chip">{trace.authoringForm}</span>
                 </div>
               )}
               {trace.routeReason && (
                 <div>
-                  <strong>Lý do chọn gói:</strong> {trace.routeReason}
+                  <strong>{t("Lý do chọn gói:")}</strong> {trace.routeReason}
                 </div>
               )}
               <div>
-                <strong>Gói đã chọn (selectedPackages):</strong>{" "}
+                <strong>{t("Gói đã chọn (selectedPackages):")}</strong>{" "}
                 {detail.selectedPackages.length > 0 ? (
                   detail.selectedPackages.map((pkg) => (
                     <span key={pkg} className="chip">
@@ -217,11 +219,11 @@ export function TracePanel({ trace }: Props) {
                     </span>
                   ))
                 ) : (
-                  <span>Baseline (không có gói bổ sung)</span>
+                  <span>{t("Baseline (không có gói bổ sung)")}</span>
                 )}
               </div>
               <div>
-                <strong>Lá đã chọn (selectedLeaves):</strong>{" "}
+                <strong>{t("Lá đã chọn (selectedLeaves):")}</strong>{" "}
                 {detail.selectedLeaves.length > 0 ? (
                   detail.selectedLeaves.map((leaf) => (
                     <span key={leaf} className="chip">
@@ -229,7 +231,7 @@ export function TracePanel({ trace }: Props) {
                     </span>
                   ))
                 ) : (
-                  <span>Không có</span>
+                  <span>{t("Không có")}</span>
                 )}
               </div>
               {trace.portions && trace.portions.length > 0 && (
@@ -248,7 +250,7 @@ export function TracePanel({ trace }: Props) {
                 </div>
               )}
               <div>
-                <strong>Tệp quy tắc đã nạp ({trace.loadedFiles.length}):</strong>{" "}
+                <strong>{t("Tệp quy tắc đã nạp (")}{trace.loadedFiles.length}):</strong>{" "}
                 {trace.loadedFiles.map((f) => (
                   <span key={f} className="chip">
                     {f}
@@ -257,7 +259,7 @@ export function TracePanel({ trace }: Props) {
               </div>
               {trace.readEvidence && trace.readEvidence.length > 0 && (
                 <div>
-                  <strong>Bằng chứng đọc tệp lõi ({trace.readEvidence.length}):</strong>
+                  <strong>{t("Bằng chứng đọc tệp lõi (")}{trace.readEvidence.length}):</strong>
                   {trace.readEvidence.map((ev) => (
                     <div key={`${ev.moduleId}-${ev.relPath}`}>
                       <span className="chip">{ev.moduleId}</span>
@@ -272,9 +274,8 @@ export function TracePanel({ trace }: Props) {
 
           {trace.ais.status !== "NOT_NEEDED" && (
             <details className="trace-section">
-              <summary>
-                AIS evidence &amp; hành động ({trace.ais.status}
-                {trace.ais.actionsPerformed ? ` · ${trace.ais.actionsPerformed.length} hành động` : ""})
+              <summary>{" "}{t("AIS evidence &amp; hành động (")}{trace.ais.status}
+                {trace.ais.actionsPerformed ? t(" · {0} hành động", trace.ais.actionsPerformed.length) : ""})
               </summary>
               <div className="trace-section-body">
                 <div>
@@ -293,12 +294,12 @@ export function TracePanel({ trace }: Props) {
                 </div>
                 {detail.ais.semanticScope && (
                   <div>
-                    <strong>Phạm vi ngữ nghĩa (semanticScope):</strong> {detail.ais.semanticScope}
+                    <strong>{t("Phạm vi ngữ nghĩa (semanticScope):")}</strong> {detail.ais.semanticScope}
                   </div>
                 )}
                 {detail.ais.requestedSpans.length > 0 && (
                   <div>
-                    <strong>Mục tiêu yêu cầu (requestedSpans):</strong>{" "}
+                    <strong>{t("Mục tiêu yêu cầu (requestedSpans):")}</strong>{" "}
                     {detail.ais.requestedSpans.map((sp, idx) => (
                       <span key={`${sp}-${idx}`} className="chip">
                         {sp}
@@ -308,28 +309,28 @@ export function TracePanel({ trace }: Props) {
                 )}
                 {detail.ais.applicability && (
                   <div>
-                    <strong>Khả năng áp dụng (applicability):</strong> {detail.ais.applicability}
+                    <strong>{t("Khả năng áp dụng (applicability):")}</strong> {detail.ais.applicability}
                   </div>
                 )}
                 {detail.ais.qualityTarget && (
                   <div>
-                    <strong>Mục tiêu chất lượng (qualityTarget):</strong> {detail.ais.qualityTarget}
+                    <strong>{t("Mục tiêu chất lượng (qualityTarget):")}</strong> {detail.ais.qualityTarget}
                   </div>
                 )}
                 {trace.ais.achievedCoverage && (
                   <div>
-                    <strong>Bao phủ đạt được:</strong> {trace.ais.achievedCoverage}
+                    <strong>{t("Bao phủ đạt được:")}</strong> {trace.ais.achievedCoverage}
                   </div>
                 )}
                 {trace.ais.queries.length > 0 && (
                   <div>
-                    <strong>Truy vấn:</strong> {trace.ais.queries.join(" | ")}
+                    <strong>{t("Truy vấn:")}</strong> {trace.ais.queries.join(" | ")}
                     {` (bypass_cache=${trace.ais.bypassCache ? "true" : "false"}, cache_hits=${trace.ais.cacheHits})`}
                   </div>
                 )}
                 {trace.ais.actionsPerformed && trace.ais.actionsPerformed.length > 0 && (
                   <div>
-                    <strong>Hành động quan sát được ({trace.ais.actionsPerformed.length}):</strong>
+                    <strong>{t("Hành động quan sát được (")}{trace.ais.actionsPerformed.length}):</strong>
                     {trace.ais.actionsPerformed.map((a, idx) => (
                       <div key={`${a.action}-${idx}`}>
                         <span
@@ -344,7 +345,7 @@ export function TracePanel({ trace }: Props) {
                 )}
                 {trace.ais.supportedFindings.length > 0 && (
                   <div>
-                    <strong>Phát hiện có nguồn đọc ({trace.ais.supportedFindings.length}):</strong>
+                    <strong>{t("Phát hiện có nguồn đọc (")}{trace.ais.supportedFindings.length}):</strong>
                     {trace.ais.supportedFindings.map((f, idx) => (
                       <div key={idx}>• {f}</div>
                     ))}
@@ -352,7 +353,7 @@ export function TracePanel({ trace }: Props) {
                 )}
                 {trace.ais.materialInferences && trace.ais.materialInferences.length > 0 && (
                   <div>
-                    <strong>Suy luận tách biệt ({trace.ais.materialInferences.length}):</strong>
+                    <strong>{t("Suy luận tách biệt (")}{trace.ais.materialInferences.length}):</strong>
                     {trace.ais.materialInferences.map((inf, idx) => (
                       <div key={idx}>• {inf}</div>
                     ))}
@@ -360,21 +361,21 @@ export function TracePanel({ trace }: Props) {
                 )}
                 {trace.ais.conflicts.length > 0 && (
                   <div style={{ color: "#fde68a" }}>
-                    <strong>Mâu thuẫn nguồn:</strong> {trace.ais.conflicts.join(" | ")}
+                    <strong>{t("Mâu thuẫn nguồn:")}</strong> {trace.ais.conflicts.join(" | ")}
                   </div>
                 )}
                 {trace.ais.toolAccessLimits && trace.ais.toolAccessLimits.length > 0 && (
                   <div style={{ color: "#fde68a" }}>
-                    <strong>Giới hạn công cụ/truy cập:</strong>{" "}
+                    <strong>{t("Giới hạn công cụ/truy cập:")}</strong>{" "}
                     {trace.ais.toolAccessLimits.join(" | ")}
                   </div>
                 )}
                 {detail.ais.observedSources.length > 0 && (
                   <div>
-                    <strong>Nguồn quan sát được ({detail.ais.observedSources.length}):</strong>
+                    <strong>{t("Nguồn quan sát được (")}{detail.ais.observedSources.length}):</strong>
                     {detail.ais.observedSources.map((s) => (
                       <div key={`obs-${s.index}-${s.url}`}>
-                        [S{s.index}] <span className="chip">{readLevelLabel(s.readLevel)}</span>{" "}
+                        [S{s.index}] <span className="chip">{owned(readLevelLabel(s.readLevel))}</span>{" "}
                         {s.title} — <code>{s.url}</code>
                       </div>
                     ))}
@@ -382,15 +383,13 @@ export function TracePanel({ trace }: Props) {
                 )}
                 {detail.ais.actualReads !== null && (
                   <div>
-                    <strong>Nguồn thực sự đọc ({detail.ais.actualReads.length}):</strong>
+                    <strong>{t("Nguồn thực sự đọc (")}{detail.ais.actualReads.length}):</strong>
                     {detail.ais.actualReads.length === 0 ? (
-                      <div className="label-tiny">
-                        Chưa có nguồn nào được xác nhận đã đọc nội dung.
-                      </div>
+                      <div className="label-tiny">{" "}{t("Chưa có nguồn nào được xác nhận đã đọc nội dung.")}{" "}</div>
                     ) : (
                       detail.ais.actualReads.map((s) => (
                         <div key={`read-${s.index}-${s.url}`}>
-                          [S{s.index}] <span className="chip chip-ok">{readLevelLabel(s.readLevel)}</span>{" "}
+                          [S{s.index}] <span className="chip chip-ok">{owned(readLevelLabel(s.readLevel))}</span>{" "}
                           {s.title} — <code>{s.url}</code>
                         </div>
                       ))
@@ -399,7 +398,7 @@ export function TracePanel({ trace }: Props) {
                 )}
                 {trace.ais.decisiveGaps.length > 0 && (
                   <div style={{ color: "#fde68a" }}>
-                    <strong>Khoảng trống bằng chứng:</strong> {trace.ais.decisiveGaps.join(" | ")}
+                    <strong>{t("Khoảng trống bằng chứng:")}</strong> {trace.ais.decisiveGaps.join(" | ")}
                   </div>
                 )}
               </div>

@@ -1,3 +1,4 @@
+import { useUiText } from "./i18n";
 import { AlertTriangle, CheckCircle2, RefreshCw, X } from "lucide-react";
 
 export interface IoStatusNotice {
@@ -24,6 +25,7 @@ export function PersistenceBanner({
   onDismissRecovery,
   onDismissIoStatus,
 }: Props) {
+  const { t, owned } = useUiText();
   if (!saveError && recoveryNotices.length === 0 && !ioStatus) {
     return null;
   }
@@ -34,8 +36,7 @@ export function PersistenceBanner({
         <div className="p-banner p-banner-err" role="alert">
           <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 2 }} />
           <div style={{ flex: 1 }}>
-            <strong>Không lưu được dữ liệu xuống ổ đĩa:</strong> Thay đổi hiện chỉ nằm tạm trong bộ
-            nhớ và chưa được xác nhận lưu bền vững ({saveError}).
+            <strong>{t("Không lưu được dữ liệu xuống ổ đĩa:")}</strong>{" "}{t("Thay đổi hiện chỉ nằm tạm trong bộ nhớ và chưa được xác nhận lưu bền vững (")}{owned(saveError)}).
           </div>
           <button
             type="button"
@@ -43,7 +44,7 @@ export function PersistenceBanner({
             disabled={retryingSave}
             onClick={onRetrySave}
           >
-            <RefreshCw size={13} /> {retryingSave ? "Đang lưu lại…" : "Thử lưu lại"}
+            <RefreshCw size={13} /> {retryingSave ? t("Đang lưu lại…") : t("Thử lưu lại")}
           </button>
         </div>
       )}
@@ -53,13 +54,13 @@ export function PersistenceBanner({
           <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 2 }} />
           <div style={{ flex: 1 }}>
             {recoveryNotices.map((notice, idx) => (
-              <div key={idx}>{notice}</div>
+              <div key={idx}>{owned(notice)}</div>
             ))}
           </div>
           <button
             type="button"
             className="icon-btn"
-            title="Đóng thông báo khôi phục"
+            title={t("Đóng thông báo khôi phục")}
             onClick={onDismissRecovery}
           >
             <X size={14} />
@@ -77,11 +78,11 @@ export function PersistenceBanner({
           ) : (
             <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 2 }} />
           )}
-          <div style={{ flex: 1 }}>{ioStatus.message}</div>
+          <div style={{ flex: 1 }}>{owned(ioStatus.message)}</div>
           <button
             type="button"
             className="icon-btn"
-            title="Đóng thông báo"
+            title={t("Đóng thông báo")}
             onClick={onDismissIoStatus}
           >
             <X size={14} />
