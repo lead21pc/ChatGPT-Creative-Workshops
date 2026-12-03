@@ -83,6 +83,7 @@ import { PersistenceBanner, type IoStatusNotice } from "./ui/PersistenceBanner";
 import { SessionSidebar } from "./ui/SessionSidebar";
 import { SettingsModal } from "./ui/SettingsModal";
 import { TracePanel } from "./ui/TracePanel";
+import { resolveGlobalShortcut } from "./ui/keyboardShortcuts";
 
 function toSafeFilenameSlug(raw: string): string {
   const cleaned = raw
@@ -128,6 +129,8 @@ export function App() {
 
   const messagesContainerRef = useRef<HTMLElement | null>(null);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
+  const filterInputRef = useRef<HTMLInputElement | null>(null);
+  const lastFocusBeforeModalRef = useRef<HTMLElement | null>(null);
   const autoFollowRef = useRef<boolean>(true);
   const isComposingRef = useRef<boolean>(false);
   const prevBusyRef = useRef<boolean>(false);
@@ -182,6 +185,33 @@ export function App() {
       }
     }
     composerRef.current.focus();
+  };
+
+  const openSettingsModal = () => {
+    if (busy || showSettings) return;
+    if (typeof document !== "undefined" && document.activeElement instanceof HTMLElement) {
+      lastFocusBeforeModalRef.current = document.activeElement;
+    } else {
+      lastFocusBeforeModalRef.current = null;
+    }
+    setShowSettings(true);
+  };
+
+  const closeSettingsModal = () => {
+    setShowSettings(false);
+    requestAnimationFrame(() => {
+      const prev = lastFocusBeforeModalRef.current;
+      lastFocusBeforeModalRef.current = null;
+      if (
+        prev &&
+        prev.isConnected &&
+        !(prev as HTMLButtonElement).disabled
+      ) {
+        prev.focus();
+        return;
+      }
+      focusComposerIfSafe(false);
+    });
   };
 
   const commitSessionsState = async (nextSorted: ChatSession[]) => {
@@ -304,6 +334,68 @@ export function App() {
     }
     prevBusyRef.current = busy;
   }, [busy]);
+
+  // Global desktop keyboard shortcuts & deterministic Escape precedence (M4.3)
+  useEffect(() => {
+    const onWindowKeyDown = (e: KeyboardEvent) => {
+      const targetEl = e.target as HTMLElement | null;
+      const action = resolveGlobalShortcut(
+        {
+          key: e.key,
+          ctrlKey: e.ctrlKey,
+          metaKey: e.metaKey,
+          altKey: e.altKey,
+          shiftKey: e.shiftKey,
+          defaultPrevented: e.defaultPrevented,
+          isComposing: e.isComposing || isComposingRef.current,
+          targetTagName: targetEl?.tagName ?? null,
+          targetIsContentEditable: Boolean(targetEl?.isContentEditable),
+        },
+        {
+          busy,
+          showSettings,
+          renamingSessionId,
+          deleteConfirmId,
+        }
+      );
+
+      if (action === "noop") return;
+
+      e.preventDefault();
+      switch (action) {
+        case "close_settings":
+          closeSettingsModal();
+          break;
+        case "cancel_rename":
+          handleCancelRename();
+          break;
+        case "cancel_delete_confirm":
+          setDeleteConfirmId(null);
+          break;
+        case "open_settings":
+          openSettingsModal();
+          break;
+        case "new_chat":
+          handleNewChat();
+          break;
+        case "focus_filter":
+          if (sidebarCollapsed) {
+            setSidebarCollapsed(false);
+            requestAnimationFrame(() => {
+              filterInputRef.current?.focus();
+              filterInputRef.current?.select();
+            });
+          } else {
+            filterInputRef.current?.focus();
+            filterInputRef.current?.select();
+          }
+          break;
+      }
+    };
+
+    window.addEventListener("keydown", onWindowKeyDown);
+    return () => window.removeEventListener("keydown", onWindowKeyDown);
+  });
 
   const handleMessagesScroll = () => {
     const el = messagesContainerRef.current;
@@ -579,7 +671,7 @@ export function App() {
     const trimmed = rawPrompt.trim();
     if (!trimmed) return;
     if (!settings.hubDir.trim()) {
-      setShowSettings(true);
+      openSettingsModal();
       return;
     }
 
@@ -592,7 +684,7 @@ export function App() {
         : null) ?? mainProfile;
 
     if (!mainProfile) {
-      setShowSettings(true);
+      openSettingsModal();
       return;
     }
 
@@ -777,6 +869,7 @@ export function App() {
           activeSessionId={activeSessionId}
           busy={busy}
           filter={sidebarFilter}
+          filterInputRef={filterInputRef}
           renamingSessionId={renamingSessionId}
           renameDraft={renameDraft}
           renameError={renameError}
@@ -826,7 +919,13 @@ export function App() {
               className="btn btn-sm"
               onClick={() => void refreshHub(settings.hubDir)}
               disabled={loadingHub || busy}
-              title="Đọc lại toàn bộ tệp quy tắc Central Hub từ ổ đĩa"
+              title={
+                busy
+                  ? "Đang chạy lượt hiện tại — bấm Dừng hoặc đợi hoàn tất trước khi nạp lại Hub"
+                  : loadingHub
+                    ? "Đang đọc bộ quy tắc Hub…"
+                    : "Đọc lại toàn bộ tệp quy tắc Central Hub từ ổ đĩa"
+              }
             >
               <RefreshCw size={13} /> Nạp lại Hub
             </button>
@@ -840,12 +939,16 @@ export function App() {
                 value={settings.activeMainProfileId}
                 disabled={busy}
                 title={
-                  (() => {
-                    const p = settings.profiles.find((x) => x.id === settings.activeMainProfileId);
-                    return p
-                      ? `[${providerKindBadge(p.kind)}] ${p.name} (${p.model || "mặc định"})`
-                      : "";
-                  })()
+                  busy
+                    ? "Không thể đổi Main profile trong khi lượt hiện tại đang chạy"
+                    : (() => {
+                        const p = settings.profiles.find(
+                          (x) => x.id === settings.activeMainProfileId
+                        );
+                        return p
+                          ? `[${providerKindBadge(p.kind)}] ${p.name} (${p.model || "mặc định"})`
+                          : "";
+                      })()
                 }
                 onChange={(e) =>
                   void handleQuickProfileChange("activeMainProfileId", e.target.value)
@@ -866,13 +969,17 @@ export function App() {
                 value={settings.activeRouterProfileId ?? ""}
                 disabled={busy}
                 title={
-                  (() => {
-                    if (!settings.activeRouterProfileId) return "Dùng chung Main";
-                    const p = settings.profiles.find((x) => x.id === settings.activeRouterProfileId);
-                    return p
-                      ? `[${providerKindBadge(p.kind)}] ${p.name} (${p.model || "mặc định"})`
-                      : "Dùng chung Main";
-                  })()
+                  busy
+                    ? "Không thể đổi Router profile trong khi lượt hiện tại đang chạy"
+                    : (() => {
+                        if (!settings.activeRouterProfileId) return "Dùng chung Main";
+                        const p = settings.profiles.find(
+                          (x) => x.id === settings.activeRouterProfileId
+                        );
+                        return p
+                          ? `[${providerKindBadge(p.kind)}] ${p.name} (${p.model || "mặc định"})`
+                          : "Dùng chung Main";
+                      })()
                 }
                 onChange={(e) =>
                   void handleQuickProfileChange("activeRouterProfileId", e.target.value)
@@ -891,8 +998,13 @@ export function App() {
               type="button"
               className="btn btn-sm"
               style={{ flexShrink: 0 }}
-              onClick={() => setShowSettings(true)}
+              onClick={openSettingsModal}
               disabled={busy}
+              title={
+                busy
+                  ? "Cài đặt tạm khóa trong khi lượt hiện tại đang chạy (bấm Dừng để hủy)"
+                  : "Mở Cài đặt (Ctrl+,)"
+              }
             >
               <Settings size={14} /> Cài đặt
             </button>
@@ -1149,7 +1261,7 @@ export function App() {
           hubSnapshot={hubSnapshot}
           hubError={hubError}
           onSave={handleSaveSettings}
-          onClose={() => setShowSettings(false)}
+          onClose={closeSettingsModal}
         />
       )}
     </div>

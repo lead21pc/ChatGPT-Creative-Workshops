@@ -1,3 +1,4 @@
+import type { RefObject } from "react";
 import {
   Check,
   Download,
@@ -18,6 +19,7 @@ interface Props {
   activeSessionId: string;
   busy: boolean;
   filter: string;
+  filterInputRef?: RefObject<HTMLInputElement | null>;
   renamingSessionId: string | null;
   renameDraft: string;
   renameError: string | null;
@@ -44,6 +46,7 @@ export function SessionSidebar({
   activeSessionId,
   busy,
   filter,
+  filterInputRef,
   renamingSessionId,
   renameDraft,
   renameError,
@@ -82,17 +85,28 @@ export function SessionSidebar({
         </button>
       </div>
 
-      <button type="button" className="btn btn-primary" onClick={onNewChat} disabled={busy}>
+      <button
+        type="button"
+        className="btn btn-primary"
+        onClick={onNewChat}
+        disabled={busy}
+        title={
+          busy
+            ? "Đang chạy lượt hiện tại — bấm Dừng hoặc đợi hoàn tất trước khi tạo phiên mới"
+            : "Tạo cuộc trò chuyện mới (Ctrl+N)"
+        }
+      >
         <Plus size={15} /> Cuộc trò chuyện mới
       </button>
 
       <div className="sidebar-filter">
         <Search size={13} className="sidebar-filter-icon" />
         <input
+          ref={filterInputRef}
           type="text"
           value={filter}
           onChange={(e) => onFilterChange(e.target.value)}
-          placeholder="Lọc theo tiêu đề…"
+          placeholder="Lọc theo tiêu đề… (Ctrl+K)"
           aria-label="Lọc cuộc trò chuyện theo tiêu đề"
         />
         {filter && (
@@ -137,6 +151,7 @@ export function SessionSidebar({
                           onConfirmRename();
                         } else if (e.key === "Escape") {
                           e.preventDefault();
+                          e.stopPropagation();
                           onCancelRename();
                         }
                       }}
@@ -211,7 +226,11 @@ export function SessionSidebar({
                 <button
                   type="button"
                   className="icon-btn"
-                  title="Đổi tên cuộc trò chuyện"
+                  title={
+                    busy
+                      ? "Đang chạy lượt hiện tại — không thể đổi tên lúc này"
+                      : "Đổi tên cuộc trò chuyện"
+                  }
                   disabled={busy}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -223,7 +242,9 @@ export function SessionSidebar({
                 <button
                   type="button"
                   className="icon-btn"
-                  title="Xóa cuộc trò chuyện"
+                  title={
+                    busy ? "Đang chạy lượt hiện tại — không thể xóa lúc này" : "Xóa cuộc trò chuyện"
+                  }
                   disabled={busy}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -246,7 +267,11 @@ export function SessionSidebar({
             className="btn btn-sm"
             disabled={busy || !activeSessionId}
             onClick={onExportActiveMarkdown}
-            title="Xuất cuộc trò chuyện hiện tại ra tệp Markdown (.md)"
+            title={
+              busy
+                ? "Đang chạy lượt hiện tại — đợi hoàn tất để xuất tệp"
+                : "Xuất cuộc trò chuyện hiện tại ra tệp Markdown (.md)"
+            }
           >
             <FileText size={13} /> Xuất .md
           </button>
@@ -255,7 +280,11 @@ export function SessionSidebar({
             className="btn btn-sm"
             disabled={busy || !activeSessionId}
             onClick={onExportActiveJson}
-            title="Xuất cuộc trò chuyện hiện tại ra tệp sao lưu JSON (.json)"
+            title={
+              busy
+                ? "Đang chạy lượt hiện tại — đợi hoàn tất để xuất tệp"
+                : "Xuất cuộc trò chuyện hiện tại ra tệp sao lưu JSON (.json)"
+            }
           >
             <FileJson size={13} /> Xuất .json
           </button>
@@ -268,7 +297,11 @@ export function SessionSidebar({
             className="btn btn-sm"
             disabled={busy}
             onClick={onExportAllJson}
-            title="Sao lưu toàn bộ cuộc trò chuyện ra tệp JSON (.json)"
+            title={
+              busy
+                ? "Đang chạy lượt hiện tại — đợi hoàn tất để sao lưu"
+                : "Sao lưu toàn bộ cuộc trò chuyện ra tệp JSON (.json)"
+            }
           >
             <Download size={13} /> Sao lưu JSON
           </button>
@@ -277,7 +310,11 @@ export function SessionSidebar({
             className="btn btn-sm"
             disabled={busy}
             onClick={onImportJson}
-            title="Nhập / khôi phục lịch sử hội thoại từ tệp JSON (hợp nhất an toàn)"
+            title={
+              busy
+                ? "Đang chạy lượt hiện tại — đợi hoàn tất để nhập lịch sử"
+                : "Nhập / khôi phục lịch sử hội thoại từ tệp JSON (hợp nhất an toàn)"
+            }
           >
             <Upload size={13} /> Nhập JSON
           </button>

@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  AlertTriangle,
   Check,
   Copy,
   FolderOpen,
@@ -10,6 +11,7 @@ import {
   ShieldCheck,
   Terminal,
   Trash2,
+  Undo2,
   Wifi,
   X,
 } from "lucide-react";
@@ -18,6 +20,7 @@ import {
   isCliProfileKind,
   providerKindBadge,
 } from "../adapters/factory";
+import { getExecutorCapabilities } from "../adapters/types";
 import type { AisMode, LocalAisMode } from "../ais/types";
 import {
   checkCliTool,
@@ -33,11 +36,15 @@ import {
   setSecret,
 } from "../bridge/tauriBridge";
 import { DEFAULT_AIS_SETTINGS, DEFAULT_FALLBACK_SETTINGS } from "../hub/orchestrator";
-import {
-  commitSettingsSaveWithDeferredSecrets,
-  stageProfileRemovalInDraft,
-} from "../hub/persistence";
+import { stageProfileRemovalInDraft } from "../hub/persistence";
 import type { AppSettings, HubSnapshot, ProviderProfile } from "../hub/types";
+import {
+  commitSettingsWithStagedSecrets,
+  computeCredentialDisplayState,
+  validateSettingsDraft,
+  type SettingsSectionId,
+  type StagedSecretChange,
+} from "./settingsValidation";
 
 interface Props {
   settings: AppSettings;
@@ -118,45 +125,84 @@ const PRESETS: Record<string, PresetDef> = {
   },
 };
 
+const SECTION_META: Array<{ id: SettingsSectionId; label: string }> = [
+  { id: "hub", label: "1. Hub" },
+  { id: "models", label: "2. Models" },
+  { id: "ais", label: "3. AIS" },
+  { id: "fallback", label: "4. Fallback" },
+  { id: "credentials", label: "5. Credentials" },
+];
+
 export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose }: Props) {
   const [draft, setDraft] = useState<AppSettings>(() => ({
     ...structuredClone(settings),
     ais: { ...DEFAULT_AIS_SETTINGS, ...(settings.ais ?? {}) },
     fallback: { ...DEFAULT_FALLBACK_SETTINGS, ...(settings.fallback ?? {}) },
   }));
+  const [activeSection, setActiveSection] = useState<SettingsSectionId>("models");
   const [selectedProfileId, setSelectedProfileId] = useState<string>(
-    settings.profiles[0]?.id ?? ""
+    settings.activeMainProfileId || settings.profiles[0]?.id || ""
   );
   const [appDataDir, setAppDataDir] = useState<string>("");
   const [secretStatus, setSecretStatus] = useState<Record<string, boolean>>({});
-  const [hasBraveKey, setHasBraveKey] = useState(false);
-  const [newBraveKey, setNewBraveKey] = useState("");
-  const [braveMessage, setBraveMessage] = useState("");
-  const [newApiKey, setNewApiKey] = useState<string>("");
-  const [keyMessage, setKeyMessage] = useState<string>("");
+  const [stagedSecrets, setStagedSecrets] = useState<Record<string, StagedSecretChange>>({});
+  const [keyDraftInputs, setKeyDraftInputs] = useState<Record<string, string>>({});
+  const [aisStatusMessage, setAisStatusMessage] = useState("");
   const [testResult, setTestResult] = useState<{ ok: boolean; detail: string } | null>(null);
   const [testing, setTesting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [pendingDeletedSecretRefs, setPendingDeletedSecretRefs] = useState<string[]>([]);
+  const [showValidationErrors, setShowValidationErrors] = useState(false);
   const [saveModalError, setSaveModalError] = useState<string | null>(null);
+
+  const modalRef = useRef<HTMLDivElement | null>(null);
+  const sectionRefs = useRef<Record<SettingsSectionId, HTMLDivElement | null>>({
+    hub: null,
+    models: null,
+    ais: null,
+    fallback: null,
+    credentials: null,
+  });
+  const fieldRefs = useRef<Record<string, HTMLElement | null>>({});
+  const pendingFocusFieldRef = useRef<string | null>(null);
 
   const selectedProfile = draft.profiles.find((p) => p.id === selectedProfileId) ?? null;
   const selectedIsCli = selectedProfile ? isCliProfileKind(selectedProfile.kind) : false;
+  const selectedCaps = selectedProfile ? getExecutorCapabilities(selectedProfile) : null;
   const apiProfiles = draft.profiles.filter((p) => p.kind === "openai-compatible");
   const cliProfiles = draft.profiles.filter((p) => isCliProfileKind(p.kind));
   const aisCfg = draft.ais ?? DEFAULT_AIS_SETTINGS;
   const fallbackCfg = draft.fallback ?? DEFAULT_FALLBACK_SETTINGS;
 
+  const validation = useMemo(() => validateSettingsDraft(draft), [draft]);
+
+  const errorsBySection = useMemo(() => {
+    const counts: Record<SettingsSectionId, number> = {
+      hub: 0,
+      models: 0,
+      ais: 0,
+      fallback: 0,
+      credentials: 0,
+    };
+    for (const err of validation.errors) {
+      counts[err.section] += 1;
+    }
+    return counts;
+  }, [validation.errors]);
+
   useEffect(() => {
+    modalRef.current?.focus();
     getAppDataDir().then(setAppDataDir).catch(() => {});
-    hasSecret(aisCfg.braveSecretRef).then(setHasBraveKey).catch(() => {});
-  }, [aisCfg.braveSecretRef]);
+  }, []);
 
   useEffect(() => {
     let active = true;
-    Promise.all(
-      draft.profiles.map(async (p) => [p.id, await hasSecret(p.secretRef)] as const)
-    )
+    const refs = new Set<string>();
+    refs.add(aisCfg.braveSecretRef.trim() || DEFAULT_AIS_SETTINGS.braveSecretRef);
+    for (const p of draft.profiles) {
+      if (p.secretRef.trim()) refs.add(p.secretRef.trim());
+    }
+    Promise.all(Array.from(refs).map(async (ref) => [ref, await hasSecret(ref)] as const))
       .then((entries) => {
         if (active) setSecretStatus(Object.fromEntries(entries));
       })
@@ -164,7 +210,31 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
     return () => {
       active = false;
     };
-  }, [draft.profiles]);
+  }, [draft.profiles, aisCfg.braveSecretRef]);
+
+  useEffect(() => {
+    if (!pendingFocusFieldRef.current) return;
+    const key = pendingFocusFieldRef.current;
+    pendingFocusFieldRef.current = null;
+    requestAnimationFrame(() => {
+      const target = fieldRefs.current[key];
+      if (target) {
+        target.scrollIntoView({ behavior: "auto", block: "center" });
+        target.focus();
+      }
+    });
+  }, [activeSection, selectedProfileId, showValidationErrors]);
+
+  const jumpToSection = (section: SettingsSectionId) => {
+    setActiveSection(section);
+    requestAnimationFrame(() => {
+      sectionRefs.current[section]?.scrollIntoView({ behavior: "auto", block: "start" });
+    });
+  };
+
+  const registerFieldRef = (key: string) => (el: HTMLElement | null) => {
+    fieldRefs.current[key] = el;
+  };
 
   const updateSelectedProfile = (patch: Partial<ProviderProfile>) => {
     if (!selectedProfile) return;
@@ -191,8 +261,6 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
     const existing = findExistingPreset(presetKey);
     if (existing) {
       setSelectedProfileId(existing.id);
-      setNewApiKey("");
-      setKeyMessage("");
       setTestResult(null);
       return;
     }
@@ -210,8 +278,6 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
       profiles: [...prev.profiles, nextProfile],
     }));
     setSelectedProfileId(id);
-    setNewApiKey("");
-    setKeyMessage("");
     setTestResult(null);
   };
 
@@ -230,10 +296,6 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
       profiles: [...prev.profiles, copy],
     }));
     setSelectedProfileId(id);
-    setNewApiKey("");
-    setKeyMessage(
-      needsKey ? "Đã tạo bản sao profile. Hãy nhập API key riêng nếu cần." : "Đã tạo bản sao profile."
-    );
     setTestResult(null);
   };
 
@@ -246,60 +308,57 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
     setDraft(staged.draft);
     setSelectedProfileId(staged.selectedProfileId);
     setPendingDeletedSecretRefs(staged.pendingDeletedSecretRefs);
+    if (profile.secretRef.trim()) {
+      setStagedSecrets((prev) => {
+        const next = { ...prev };
+        delete next[profile.secretRef.trim()];
+        return next;
+      });
+    }
     setTestResult(null);
   };
 
-  const handleSaveKey = async () => {
-    if (!selectedProfile) return;
-    const ref = selectedProfile.secretRef || `profile:${selectedProfile.id}`;
-    if (!selectedProfile.secretRef) {
-      updateSelectedProfile({ secretRef: ref });
-    }
-    try {
-      await setSecret(ref, newApiKey);
-      const exists = await hasSecret(ref);
-      setSecretStatus((prev) => ({ ...prev, [selectedProfile.id]: exists }));
-      setNewApiKey("");
-      setKeyMessage(
-        exists
-          ? "Đã lưu API key an toàn vào Windows Credential Manager."
-          : "Đã xóa API key khỏi Windows Credential Manager."
-      );
-    } catch (err) {
-      setKeyMessage(`Lỗi lưu key: ${err instanceof Error ? err.message : String(err)}`);
-    }
-  };
-
-  const handleDeleteKey = async () => {
-    if (!selectedProfile?.secretRef) return;
-    try {
-      await deleteSecret(selectedProfile.secretRef);
-      setSecretStatus((prev) => ({ ...prev, [selectedProfile.id]: false }));
-      setKeyMessage("Đã xóa API key khỏi Windows Credential Manager.");
-    } catch (err) {
-      setKeyMessage(`Lỗi xóa key: ${err instanceof Error ? err.message : String(err)}`);
-    }
-  };
-
-  const handleTestConnection = async () => {
-    if (!selectedProfile) return;
-    if (selectedProfile.kind === "openai-compatible" && selectedProfile.secretRef) {
-      const saved = settings.profiles.find((p) => p.id === selectedProfile.id);
-      const savedBase = saved?.baseUrl.trim().replace(/\/+$/, "").toLowerCase() ?? "";
-      const draftBase = selectedProfile.baseUrl.trim().replace(/\/+$/, "").toLowerCase();
-      if (!saved || saved.secretRef !== selectedProfile.secretRef || savedBase !== draftBase) {
-        setTestResult({
-          ok: false,
-          detail:
-            "Hãy bấm 'Lưu cài đặt' trước khi kiểm tra kết nối với endpoint/secretRef vừa chỉnh sửa (ràng buộc bảo mật credential ở tầng native).",
-        });
-        return;
+  const stageSecretValue = (secretRef: string, val: string) => {
+    const ref = secretRef.trim();
+    if (!ref) return;
+    setKeyDraftInputs((prev) => ({ ...prev, [ref]: val }));
+    setStagedSecrets((prev) => {
+      const next = { ...prev };
+      if (val.trim()) {
+        next[ref] = { action: "set", value: val.trim() };
+      } else if (next[ref]?.action === "set") {
+        delete next[ref];
       }
-    }
+      return next;
+    });
+  };
+
+  const stageSecretDeletion = (secretRef: string) => {
+    const ref = secretRef.trim();
+    if (!ref) return;
+    setKeyDraftInputs((prev) => ({ ...prev, [ref]: "" }));
+    setStagedSecrets((prev) => ({
+      ...prev,
+      [ref]: { action: "delete" },
+    }));
+  };
+
+  const revertStagedSecret = (secretRef: string) => {
+    const ref = secretRef.trim();
+    if (!ref) return;
+    setKeyDraftInputs((prev) => ({ ...prev, [ref]: "" }));
+    setStagedSecrets((prev) => {
+      const next = { ...prev };
+      delete next[ref];
+      return next;
+    });
+  };
+
+  const runProfileConnectionTest = async (profile: ProviderProfile) => {
     setTesting(true);
     setTestResult(null);
     try {
-      const adapter = createModelAdapter(selectedProfile, {
+      const adapter = createModelAdapter(profile, {
         http: { json: httpJsonRequest, stream: httpStreamRequest },
         cli: { checkTool: checkCliTool, runProcess: cliRunProcess, codexTurn: cliCodexTurn },
       });
@@ -312,6 +371,107 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
     }
   };
 
+  const handleTestConnection = async () => {
+    if (!selectedProfile) return;
+    if (selectedProfile.kind === "openai-compatible" && selectedProfile.secretRef) {
+      const saved = settings.profiles.find((p) => p.id === selectedProfile.id);
+      const savedBase = saved?.baseUrl.trim().replace(/\/+$/, "").toLowerCase() ?? "";
+      const draftBase = selectedProfile.baseUrl.trim().replace(/\/+$/, "").toLowerCase();
+      const stagedChange = stagedSecrets[selectedProfile.secretRef.trim()];
+      if (
+        !saved ||
+        saved.secretRef !== selectedProfile.secretRef ||
+        savedBase !== draftBase ||
+        stagedChange
+      ) {
+        setTestResult({
+          ok: false,
+          detail:
+            "Kiểm tra (Test) dùng cấu hình đã lưu trên hệ thống. Hãy bấm 'Lưu & Kiểm tra' hoặc 'Lưu cài đặt' trước khi kiểm tra endpoint/khóa vừa chỉnh sửa.",
+        });
+        return;
+      }
+    }
+    await runProfileConnectionTest(selectedProfile);
+  };
+
+  const persistAllSettings = async (closeAfterSuccess: boolean): Promise<AppSettings | null> => {
+    setShowValidationErrors(true);
+    setSaveModalError(null);
+
+    if (!validation.valid) {
+      const first = validation.errors[0];
+      if (first) {
+        if (first.profileId) {
+          setSelectedProfileId(first.profileId);
+        }
+        pendingFocusFieldRef.current = first.fieldKey;
+        setActiveSection(first.section);
+        requestAnimationFrame(() => {
+          sectionRefs.current[first.section]?.scrollIntoView({ behavior: "auto", block: "start" });
+          const target = fieldRefs.current[first.fieldKey];
+          if (target) {
+            target.scrollIntoView({ behavior: "auto", block: "center" });
+            target.focus();
+          }
+        });
+      }
+      return null;
+    }
+
+    setSaving(true);
+    try {
+      const { savedDraft, secretErrors } = await commitSettingsWithStagedSecrets({
+        draft,
+        pendingDeletedSecretRefs,
+        stagedSecrets,
+        onSave,
+        setSecretFn: setSecret,
+        deleteSecretFn: deleteSecret,
+      });
+
+      // Clear plaintext draft secrets from memory immediately after save succeeds
+      setKeyDraftInputs({});
+      setStagedSecrets({});
+      setPendingDeletedSecretRefs([]);
+
+      const refreshedRefs = Object.keys(stagedSecrets);
+      if (refreshedRefs.length > 0) {
+        const refreshedEntries = await Promise.all(
+          refreshedRefs.map(async (ref) => [ref, await hasSecret(ref)] as const)
+        );
+        setSecretStatus((prev) => ({ ...prev, ...Object.fromEntries(refreshedEntries) }));
+      }
+
+      if (secretErrors.length > 0) {
+        setSaveModalError(
+          `Đã lưu cài đặt chung, nhưng gặp lỗi với Windows Credential Manager: ${secretErrors.join(" | ")}`
+        );
+        return null;
+      }
+
+      if (closeAfterSuccess) {
+        onClose();
+      }
+      return savedDraft;
+    } catch (err) {
+      setSaveModalError(err instanceof Error ? err.message : String(err));
+      return null;
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSaveAndTest = async () => {
+    const saved = await persistAllSettings(false);
+    if (!saved) return;
+    const target =
+      saved.profiles.find((p) => p.id === selectedProfileId) ?? saved.profiles[0] ?? null;
+    if (target) {
+      await runProfileConnectionTest(target);
+    }
+  };
+
   const handleBrowseHub = async () => {
     const picked = await pickHubDirectory();
     if (picked) {
@@ -319,74 +479,103 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
     }
   };
 
-  const handleSaveBraveKey = async () => {
-    try {
-      await setSecret(aisCfg.braveSecretRef, newBraveKey);
-      const exists = await hasSecret(aisCfg.braveSecretRef);
-      setHasBraveKey(exists);
-      setNewBraveKey("");
-      setBraveMessage(
-        exists
-          ? "Đã lưu Brave Search API key vào Windows Credential Manager."
-          : "Đã xóa Brave Search API key."
-      );
-    } catch (err) {
-      setBraveMessage(`Lỗi lưu Brave key: ${err instanceof Error ? err.message : String(err)}`);
-    }
-  };
-
-  const handleDeleteBraveKey = async () => {
-    try {
-      await deleteSecret(aisCfg.braveSecretRef);
-      setHasBraveKey(false);
-      setBraveMessage("Đã xóa Brave Search API key khỏi Windows Credential Manager.");
-    } catch (err) {
-      setBraveMessage(`Lỗi xóa Brave key: ${err instanceof Error ? err.message : String(err)}`);
-    }
-  };
-
   const handleClearAisCache = async () => {
     try {
       await clearAisCache();
-      setBraveMessage("Đã xóa toàn bộ cache tìm kiếm & trang web của AIS.");
+      setAisStatusMessage("Đã xóa toàn bộ cache tìm kiếm & trang web của AIS.");
     } catch (err) {
-      setBraveMessage(`Lỗi xóa cache AIS: ${err instanceof Error ? err.message : String(err)}`);
+      setAisStatusMessage(`Lỗi xóa cache AIS: ${err instanceof Error ? err.message : String(err)}`);
     }
   };
 
-  const handleSaveAll = async () => {
-    setSaving(true);
-    setSaveModalError(null);
-    try {
-      await commitSettingsSaveWithDeferredSecrets({
-        draft,
-        pendingDeletedSecretRefs,
-        onSave,
-        deleteSecretFn: deleteSecret,
-      });
-      onClose();
-    } catch (err) {
-      setSaveModalError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setSaving(false);
-    }
+  const renderFieldError = (fieldKey: string) => {
+    const msg = showValidationErrors ? validation.fieldErrors[fieldKey] : undefined;
+    if (!msg) return null;
+    return (
+      <div className="field-error" role="alert">
+        {msg}
+      </div>
+    );
   };
+
+  const renderCredBadge = (hasStored: boolean, staged?: StagedSecretChange) => {
+    const info = computeCredentialDisplayState(hasStored, staged);
+    const cls =
+      info.state === "stored"
+        ? "cred-badge-stored"
+        : info.state === "deleting_on_save"
+          ? "cred-badge-delete"
+          : info.state === "replacing" || info.state === "saving_new"
+            ? "cred-badge-replacing"
+            : "cred-badge-missing";
+    return <span className={`chip ${cls}`}>{info.label}</span>;
+  };
+
+  const braveRef = aisCfg.braveSecretRef.trim() || DEFAULT_AIS_SETTINGS.braveSecretRef;
+  const stagedCount = Object.keys(stagedSecrets).length + pendingDeletedSecretRefs.length;
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+      <div
+        ref={modalRef}
+        className="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="settings-modal-title"
+        tabIndex={-1}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="modal-header">
-          <h2>Cài đặt Central Hub & Provider</h2>
-          <button type="button" className="icon-btn" onClick={onClose}>
+          <h2 id="settings-modal-title">Cài đặt Central Hub & Provider</h2>
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={onClose}
+            title="Đóng Cài đặt (Esc)"
+            aria-label="Đóng Cài đặt"
+          >
             <X size={18} />
           </button>
         </div>
 
+        <nav className="settings-nav" aria-label="Nhóm cài đặt">
+          {SECTION_META.map((sec) => {
+            const errCount = showValidationErrors ? errorsBySection[sec.id] : 0;
+            return (
+              <button
+                key={sec.id}
+                type="button"
+                className={`settings-nav-btn ${activeSection === sec.id ? "active" : ""}`}
+                onClick={() => jumpToSection(sec.id)}
+              >
+                <span>{sec.label}</span>
+                {sec.id === "credentials" && stagedCount > 0 && (
+                  <span className="settings-staged-pill" title="Có thay đổi khóa chờ Lưu">
+                    {stagedCount}
+                  </span>
+                )}
+                {errCount > 0 && (
+                  <span className="settings-err-pill" title={`${errCount} lỗi cần sửa`}>
+                    {errCount}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
         <div className="modal-body">
-          <div className="section-card">
+          {/* 1. Hub */}
+          <div
+            className="section-card"
+            ref={(el) => {
+              sectionRefs.current.hub = el;
+            }}
+          >
             <h3>1. Thư mục quy tắc Central Hub v2.2 (đọc động, ngoài app)</h3>
             <div className="field-row">
               <input
+                ref={registerFieldRef("hubDir")}
                 style={{
                   flex: 1,
                   background: "var(--panel)",
@@ -418,12 +607,26 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
                 {hubError}
               </div>
             )}
+            <div className="label-tiny">
+              Thư mục lưu cục bộ (ngoài Git):{" "}
+              <code>{appDataDir || "%APPDATA%\\com.centralhub.app"}</code>
+            </div>
           </div>
 
-          <div className="section-card">
-            <h3>2. Cấu hình Provider (API & CLI Subscription)</h3>
+          {/* 2. Models */}
+          <div
+            className="section-card"
+            ref={(el) => {
+              sectionRefs.current.models = el;
+            }}
+          >
+            <h3>2. Models & Provider Profiles (API / CLI Subscription)</h3>
+            {renderFieldError("profiles")}
+            {renderFieldError("activeMainProfileId")}
+            {renderFieldError("activeRouterProfileId")}
+
             <div className="field-row" style={{ flexWrap: "wrap" }}>
-              <span className="label-tiny">API:</span>
+              <span className="label-tiny">API preset:</span>
               {(["openai", "openrouter", "deepseek", "ollama"] as const).map((key) => {
                 const exists = Boolean(findExistingPreset(key));
                 const label =
@@ -447,9 +650,9 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
                   </button>
                 );
               })}
-            </div>
-            <div className="field-row" style={{ flexWrap: "wrap" }}>
-              <span className="label-tiny">CLI gói thuê bao:</span>
+              <span className="label-tiny" style={{ marginLeft: 4 }}>
+                CLI:
+              </span>
               {(["codex", "claude"] as const).map((key) => {
                 const exists = Boolean(findExistingPreset(key));
                 const label = key === "codex" ? "Codex CLI" : "Claude CLI";
@@ -472,39 +675,86 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
               })}
             </div>
 
-            <div className="field-row" style={{ flexWrap: "wrap", paddingTop: 4 }}>
-              {draft.profiles.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  className={`btn btn-sm ${p.id === selectedProfileId ? "btn-primary" : ""}`}
-                  onClick={() => {
-                    setSelectedProfileId(p.id);
-                    setNewApiKey("");
-                    setKeyMessage("");
-                    setTestResult(null);
-                  }}
-                >
-                  [{providerKindBadge(p.kind)}] {p.name}
-                </button>
-              ))}
+            <div className="field-row" style={{ flexWrap: "wrap", paddingTop: 2 }}>
+              {draft.profiles.map((p) => {
+                const hasProfileErr =
+                  showValidationErrors && validation.errors.some((e) => e.profileId === p.id);
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className={`btn btn-sm ${p.id === selectedProfileId ? "btn-primary" : ""}`}
+                    onClick={() => {
+                      setSelectedProfileId(p.id);
+                      setTestResult(null);
+                    }}
+                  >
+                    [{providerKindBadge(p.kind)}] {p.name || p.id}
+                    {hasProfileErr && <span className="settings-err-dot" title="Profile có lỗi" />}
+                  </button>
+                );
+              })}
             </div>
 
-            {selectedProfile && (
+            {selectedProfile && selectedCaps && (
               <>
+                <div className="field-row" style={{ flexWrap: "wrap", gap: 6 }}>
+                  <span className="chip">{selectedCaps.networkBoundary}</span>
+                  <span className="chip">
+                    Streaming: {selectedCaps.supportsStreaming ? "Bật" : "Tắt"}
+                  </span>
+                  <span className="chip">
+                    JSON Schema: {selectedCaps.supportsJsonSchema ? "Strict" : selectedCaps.supportsJsonMode ? "JSON Object" : "Prompt"}
+                  </span>
+                  <span className="chip">
+                    Native Web Search: {selectedCaps.supportsNativeWebSearch ? "Có" : "Không"}
+                  </span>
+                  {!selectedIsCli && selectedProfile.secretRef.trim() && (
+                    <>
+                      {renderCredBadge(
+                        Boolean(secretStatus[selectedProfile.secretRef.trim()]),
+                        stagedSecrets[selectedProfile.secretRef.trim()]
+                      )}
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => jumpToSection("credentials")}
+                        title="Quản lý khóa tại mục 5. Credentials"
+                      >
+                        <KeyRound size={12} /> Chỉnh khóa ở Credentials
+                      </button>
+                    </>
+                  )}
+                </div>
+
                 <div className="field-grid">
                   <div className="field">
                     <label>Tên hiển thị</label>
                     <input
+                      ref={registerFieldRef(`profile:${selectedProfile.id}:name`)}
+                      className={
+                        showValidationErrors &&
+                        validation.fieldErrors[`profile:${selectedProfile.id}:name`]
+                          ? "field-invalid"
+                          : ""
+                      }
                       value={selectedProfile.name}
                       onChange={(e) => updateSelectedProfile({ name: e.target.value })}
                     />
+                    {renderFieldError(`profile:${selectedProfile.id}:name`)}
                   </div>
                   <div className="field">
                     <label>
-                      {selectedIsCli ? "Model ID (để trống = mặc định của CLI)" : "Model ID"}
+                      {selectedIsCli ? "Model ID (để trống = mặc định của CLI)" : "Model ID *"}
                     </label>
                     <input
+                      ref={registerFieldRef(`profile:${selectedProfile.id}:model`)}
+                      className={
+                        showValidationErrors &&
+                        validation.fieldErrors[`profile:${selectedProfile.id}:model`]
+                          ? "field-invalid"
+                          : ""
+                      }
                       value={selectedProfile.model}
                       onChange={(e) => updateSelectedProfile({ model: e.target.value })}
                       placeholder={
@@ -515,17 +765,26 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
                             : "gpt-4.1-mini / deepseek-chat / qwen2.5:14b"
                       }
                     />
+                    {renderFieldError(`profile:${selectedProfile.id}:model`)}
                   </div>
 
                   {!selectedIsCli && (
                     <>
                       <div className="field">
-                        <label>Base URL (OpenAI-compatible)</label>
+                        <label>Base URL (OpenAI-compatible) *</label>
                         <input
+                          ref={registerFieldRef(`profile:${selectedProfile.id}:baseUrl`)}
+                          className={
+                            showValidationErrors &&
+                            validation.fieldErrors[`profile:${selectedProfile.id}:baseUrl`]
+                              ? "field-invalid"
+                              : ""
+                          }
                           value={selectedProfile.baseUrl}
                           onChange={(e) => updateSelectedProfile({ baseUrl: e.target.value })}
                           placeholder="https://api.openai.com/v1"
                         />
+                        {renderFieldError(`profile:${selectedProfile.id}:baseUrl`)}
                       </div>
                       <div className="field">
                         <label>Chuẩn gọi API</label>
@@ -551,9 +810,8 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
                   <>
                     <div className="note-box">
                       <strong>Chế độ gói thuê bao CLI ({providerKindBadge(selectedProfile.kind)}):</strong>{" "}
-                      Không cần API key. Ứng dụng tự gỡ các biến môi trường API key, chạy CLI trong
-                      thư mục tạm rỗng cô lập và khóa công cụ cục bộ để giữ đúng hành vi trung tính
-                      của Central Hub.
+                      Không cần Base URL hay API key. Ứng dụng tự gỡ biến môi trường API key, chạy
+                      CLI trong thư mục tạm rỗng cô lập và giữ nguyên biên bảo mật trung tính.
                     </div>
                     <div className="checkbox-row">
                       <label>
@@ -577,88 +835,64 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
                     </div>
                   </>
                 ) : (
-                  <>
-                    <div className="checkbox-row">
-                      <label>
-                        <input
-                          type="checkbox"
-                          checked={selectedProfile.streaming}
-                          onChange={(e) => updateSelectedProfile({ streaming: e.target.checked })}
-                        />
-                        Streaming chữ trực tiếp
-                      </label>
-                      <label>
-                        <input
-                          type="checkbox"
-                          checked={selectedProfile.supportsTemperature}
-                          onChange={(e) =>
-                            updateSelectedProfile({ supportsTemperature: e.target.checked })
-                          }
-                        />
-                        Hỗ trợ temperature
-                      </label>
-                      <label>
-                        <input
-                          type="checkbox"
-                          checked={selectedProfile.supportsJsonMode}
-                          onChange={(e) =>
-                            updateSelectedProfile({ supportsJsonMode: e.target.checked })
-                          }
-                        />
-                        Hỗ trợ JSON mode
-                      </label>
-                    </div>
-
-                    <div className="field">
-                      <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                        <KeyRound size={13} />
-                        API Key (lưu trong Windows Credential Manager — không lưu vào tệp cấu hình)
-                      </label>
-                      <div className="field-row">
-                        <input
-                          type="password"
-                          style={{ flex: 1 }}
-                          value={newApiKey}
-                          onChange={(e) => setNewApiKey(e.target.value)}
-                          placeholder={
-                            secretStatus[selectedProfile.id]
-                              ? "Đã lưu key trong Credential Manager (nhập mới để thay thế)"
-                              : "Nhập API key (để trống nếu dùng Ollama cục bộ)"
-                          }
-                        />
-                        <button
-                          type="button"
-                          className="btn"
-                          disabled={!newApiKey.trim()}
-                          onClick={handleSaveKey}
-                        >
-                          Lưu key
-                        </button>
-                        {secretStatus[selectedProfile.id] && (
-                          <button type="button" className="btn btn-danger" onClick={handleDeleteKey}>
-                            Xóa key
-                          </button>
-                        )}
-                      </div>
-                      {keyMessage && <div className="label-tiny">{keyMessage}</div>}
-                    </div>
-                  </>
+                  <div className="checkbox-row">
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={selectedProfile.streaming}
+                        onChange={(e) => updateSelectedProfile({ streaming: e.target.checked })}
+                      />
+                      Streaming chữ trực tiếp
+                    </label>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={selectedProfile.supportsTemperature}
+                        onChange={(e) =>
+                          updateSelectedProfile({ supportsTemperature: e.target.checked })
+                        }
+                      />
+                      Hỗ trợ temperature
+                    </label>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={selectedProfile.supportsJsonMode}
+                        onChange={(e) =>
+                          updateSelectedProfile({ supportsJsonMode: e.target.checked })
+                        }
+                      />
+                      Hỗ trợ JSON mode
+                    </label>
+                  </div>
                 )}
 
-                <div className="field-row" style={{ justifyContent: "space-between" }}>
-                  <button
-                    type="button"
-                    className="btn"
-                    disabled={testing}
-                    onClick={handleTestConnection}
-                  >
-                    {selectedIsCli ? <Terminal size={14} /> : <Wifi size={14} />}{" "}
-                    {testing
-                      ? "Đang kiểm tra…"
-                      : selectedIsCli
-                        ? "Kiểm tra CLI trên máy (0 token)"
-                        : "Kiểm tra kết nối"}
-                  </button>
+                <div className="field-row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
+                  <div className="field-row" style={{ flexWrap: "wrap" }}>
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={testing || saving}
+                      onClick={handleTestConnection}
+                      title="Kiểm tra kết nối trên cấu hình đã lưu (Test không tự Save)"
+                    >
+                      {selectedIsCli ? <Terminal size={14} /> : <Wifi size={14} />}{" "}
+                      {testing
+                        ? "Đang kiểm tra…"
+                        : selectedIsCli
+                          ? "Kiểm tra CLI (0 token)"
+                          : "Kiểm tra kết nối (Test)"}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={testing || saving}
+                      onClick={() => void handleSaveAndTest()}
+                      title="Lưu toàn bộ bản nháp hợp lệ rồi kiểm tra kết nối profile này"
+                    >
+                      Lưu & Kiểm tra
+                    </button>
+                  </div>
                   <div className="field-row">
                     <button
                       type="button"
@@ -672,9 +906,14 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
                       type="button"
                       className="btn btn-danger btn-sm"
                       disabled={draft.profiles.length <= 1}
+                      title={
+                        draft.profiles.length <= 1
+                          ? "Phải giữ lại ít nhất 1 profile"
+                          : "Xóa profile này khỏi bản nháp (xác nhận khi Lưu)"
+                      }
                       onClick={() => removeProfile(selectedProfile)}
                     >
-                      <Trash2 size={13} /> Xóa profile này
+                      <Trash2 size={13} /> Xóa profile
                     </button>
                   </div>
                 </div>
@@ -691,14 +930,20 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
             )}
           </div>
 
-          <div className="section-card">
+          {/* 3. AIS */}
+          <div
+            className="section-card"
+            ref={(el) => {
+              sectionRefs.current.ais = el;
+            }}
+          >
             <h3 style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <Globe size={15} /> 3. AIS 2.0 Core Service & Tự động Fallback CLI → API (phiên 5h)
+              <Globe size={15} /> 3. AIS 2.0 Core Service (Tìm kiếm & Đọc nguồn ngoài)
             </h3>
 
             <div className="field-grid">
               <div className="field">
-                <label>Chế độ tìm kiếm AIS mặc định</label>
+                <label>Chế độ AIS mặc định (giá trị nội bộ giữ nguyên)</label>
                 <select
                   value={aisCfg.preferredMode}
                   onChange={(e) =>
@@ -709,13 +954,13 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
                   }
                 >
                   <option value="cli_native">
-                    CLI Native Search (Ưu tiên gói thuê bao — 0đ phí Brave)
+                    CLI Native Search (cli_native · 0đ phí Brave)
                   </option>
                   <option value="local_pipeline">
-                    Local AIS — Pipeline cố định (Brave + Rust Fetcher)
+                    Local Pipeline (local_pipeline · Brave + Rust Fetcher)
                   </option>
                   <option value="local_tool_loop">
-                    Local AIS — Runtime Tool Loop (ais_search + ais_read_url)
+                    Local Tool Loop (local_tool_loop · ais_search + ais_read_url)
                   </option>
                 </select>
               </div>
@@ -723,6 +968,12 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
               <div className="field">
                 <label>Profile CLI cho AIS Native Search</label>
                 <select
+                  ref={registerFieldRef("ais.preferredCliProfileId")}
+                  className={
+                    showValidationErrors && validation.fieldErrors["ais.preferredCliProfileId"]
+                      ? "field-invalid"
+                      : ""
+                  }
                   value={aisCfg.preferredCliProfileId ?? ""}
                   onChange={(e) =>
                     setDraft((prev) => ({
@@ -738,8 +989,65 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
                     </option>
                   ))}
                 </select>
+                {renderFieldError("ais.preferredCliProfileId")}
               </div>
             </div>
+
+            <div className="field-grid">
+              <div className="field">
+                <label>Chế độ Local AIS dự phòng (nếu có Brave key)</label>
+                <select
+                  value={aisCfg.fallbackLocalMode}
+                  onChange={(e) =>
+                    setDraft((prev) => ({
+                      ...prev,
+                      ais: { ...aisCfg, fallbackLocalMode: e.target.value as LocalAisMode },
+                    }))
+                  }
+                >
+                  <option value="local_pipeline">
+                    Local Pipeline (local_pipeline — ít lượt gọi)
+                  </option>
+                  <option value="local_tool_loop">
+                    Local Tool Loop (local_tool_loop — đa bước)
+                  </option>
+                </select>
+              </div>
+
+              <div className="field">
+                <label>Khóa Brave Search (quản lý ở Credentials)</label>
+                <div className="field-row" style={{ flexWrap: "wrap" }}>
+                  {renderCredBadge(Boolean(secretStatus[braveRef]), stagedSecrets[braveRef])}
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => jumpToSection("credentials")}
+                  >
+                    <KeyRound size={12} /> Chỉnh ở Credentials
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={handleClearAisCache}
+                    title="Xóa cache tìm kiếm và trang web cục bộ của AIS"
+                  >
+                    <RefreshCcw size={13} /> Xóa cache AIS
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {aisStatusMessage && <div className="label-tiny">{aisStatusMessage}</div>}
+          </div>
+
+          {/* 4. Fallback */}
+          <div
+            className="section-card"
+            ref={(el) => {
+              sectionRefs.current.fallback = el;
+            }}
+          >
+            <h3>4. Chính sách Fallback CLI → API</h3>
 
             <div className="checkbox-row">
               <label>
@@ -753,122 +1061,268 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onClose
                     }))
                   }
                 />
-                Tự động chuyển sang API dự phòng khi CLI hết hạn mức phiên 5 giờ (luôn ghi rõ trong Trace)
+                Bật tự động chuyển sang API dự phòng khi CLI gặp lỗi hạn mức/rate-limit hợp lệ
               </label>
-            </div>
-
-            <div className="field-grid">
-              <div className="field">
-                <label>Profile API dự phòng (khi CLI hết hạn mức)</label>
-                <select
-                  value={fallbackCfg.apiProfileId ?? ""}
-                  onChange={(e) =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      fallback: { ...fallbackCfg, apiProfileId: e.target.value || null },
-                    }))
-                  }
-                >
-                  <option value="">Tự động chọn API profile đầu tiên</option>
-                  {apiProfiles.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} ({p.model})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="field">
-                <label>Chế độ Local AIS dự phòng (nếu có Brave key)</label>
-                <select
-                  value={aisCfg.fallbackLocalMode}
-                  onChange={(e) =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      ais: { ...aisCfg, fallbackLocalMode: e.target.value as LocalAisMode },
-                    }))
-                  }
-                >
-                  <option value="local_pipeline">Local AIS — Pipeline cố định (ít lượt gọi)</option>
-                  <option value="local_tool_loop">
-                    Local AIS — Runtime Tool Loop (sát ChatGPT Project)
-                  </option>
-                </select>
-              </div>
             </div>
 
             <div className="field">
-              <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                <KeyRound size={13} />
-                Brave Search API Key (tùy chọn — dùng cho Local AIS hoặc làm dự phòng khi CLI hết hạn mức)
-              </label>
-              <div className="field-row">
-                <input
-                  type="password"
-                  style={{ flex: 1 }}
-                  value={newBraveKey}
-                  onChange={(e) => setNewBraveKey(e.target.value)}
-                  placeholder={
-                    hasBraveKey
-                      ? "Đã lưu Brave API key trong Credential Manager (nhập mới để thay thế)"
-                      : "Bỏ trống nếu chỉ dùng CLI Native Search"
-                  }
-                />
-                <button
-                  type="button"
-                  className="btn"
-                  disabled={!newBraveKey.trim()}
-                  onClick={handleSaveBraveKey}
-                >
-                  Lưu key
-                </button>
-                {hasBraveKey && (
-                  <button type="button" className="btn btn-danger" onClick={handleDeleteBraveKey}>
-                    Xóa key
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={handleClearAisCache}
-                  title="Xóa cache tìm kiếm và trang web cục bộ của AIS"
-                >
-                  <RefreshCcw size={13} /> Xóa cache AIS
-                </button>
-              </div>
-              {braveMessage && <div className="label-tiny">{braveMessage}</div>}
+              <label>Profile API dự phòng (fallback.apiProfileId)</label>
+              <select
+                ref={registerFieldRef("fallback.apiProfileId")}
+                disabled={!fallbackCfg.enabled}
+                className={
+                  showValidationErrors && validation.fieldErrors["fallback.apiProfileId"]
+                    ? "field-invalid"
+                    : ""
+                }
+                value={fallbackCfg.apiProfileId ?? ""}
+                onChange={(e) =>
+                  setDraft((prev) => ({
+                    ...prev,
+                    fallback: { ...fallbackCfg, apiProfileId: e.target.value || null },
+                  }))
+                }
+              >
+                <option value="">Tự động chọn API profile đầu tiên</option>
+                {apiProfiles.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} ({p.model || "chưa đặt model"})
+                  </option>
+                ))}
+              </select>
+              {renderFieldError("fallback.apiProfileId")}
+            </div>
+
+            <div className="note-box">
+              <strong>Phạm vi fallback giữ nguyên:</strong> Chỉ tự động chuyển từ CLI sang API khi
+              gặp lỗi hạn mức/rate-limit (ví dụ HTTP 429 hoặc hết hạn mức phiên 5h). Không kích hoạt
+              fallback cho lỗi schema, lỗi vi phạm ranh giới bảo mật, thiếu thực thi trước dispatch,
+              hay khi người dùng bấm <strong>Dừng</strong>. Mọi lần fallback đều được ghi trung thực
+              trong Trace.
             </div>
           </div>
 
-          <div className="note-box" style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
-            <ShieldCheck size={16} style={{ flexShrink: 0, marginTop: 2, color: "var(--ok)" }} />
-            <div>
-              <strong>Bảo vệ chống lọt bí mật monorepo:</strong> Cài đặt và lịch sử chat được lưu
-              tại <code>{appDataDir || "%APPDATA%\\com.centralhub.app"}</code> (nằm ngoài thư mục
-              Git). API key lưu trực tiếp trong <strong>Windows Credential Manager</strong> và chỉ
-              được nạp bên trong Rust khi gửi yêu cầu HTTP.
+          {/* 5. Credentials */}
+          <div
+            className="section-card"
+            ref={(el) => {
+              sectionRefs.current.credentials = el;
+            }}
+          >
+            <h3 style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <KeyRound size={15} /> 5. Credentials (Windows Credential Manager)
+            </h3>
+            <div className="note-box">
+              Khóa API được nhập dạng ẩn (masked), không bao giờ hiển thị lại dạng chữ rõ từ
+              Credential Manager. Mọi thao tác nhập khóa mới hoặc đánh dấu xóa khóa chỉ có hiệu lực
+              sau khi bạn bấm <strong>Lưu cài đặt</strong>; bấm <strong>Hủy</strong> sẽ bỏ toàn bộ
+              thay đổi chưa lưu.
+            </div>
+
+            {apiProfiles.length === 0 ? (
+              <div className="note-box">Chưa có profile OpenAI-compatible API nào.</div>
+            ) : (
+              apiProfiles.map((p) => {
+                const ref = p.secretRef.trim();
+                const refErrKey = `profile:${p.id}:secretRef`;
+                const hasStored = ref ? Boolean(secretStatus[ref]) : false;
+                const staged = ref ? stagedSecrets[ref] : undefined;
+                const inputVal = ref ? (keyDraftInputs[ref] ?? "") : "";
+                return (
+                  <div key={p.id} className="cred-card">
+                    <div className="field-row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
+                      <div>
+                        <strong>{p.name || p.id}</strong>{" "}
+                        <span className="label-tiny">({p.baseUrl || "chưa có URL"})</span>
+                      </div>
+                      {ref ? (
+                        renderCredBadge(hasStored, staged)
+                      ) : (
+                        <span className="chip chip-muted">Không dùng secretRef (cục bộ)</span>
+                      )}
+                    </div>
+
+                    <div className="field-grid">
+                      <div className="field">
+                        <label>Mã tham chiếu (secretRef)</label>
+                        <input
+                          ref={registerFieldRef(refErrKey)}
+                          className={
+                            showValidationErrors && validation.fieldErrors[refErrKey]
+                              ? "field-invalid"
+                              : ""
+                          }
+                          value={p.secretRef}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setDraft((prev) => ({
+                              ...prev,
+                              profiles: prev.profiles.map((item) =>
+                                item.id === p.id ? { ...item, secretRef: val } : item
+                              ),
+                            }));
+                          }}
+                          placeholder={`Ví dụ: profile:${p.id} (để trống nếu không cần auth)`}
+                        />
+                        {renderFieldError(refErrKey)}
+                      </div>
+
+                      <div className="field">
+                        <label>Nhập khóa mới (chỉ lưu khi bấm Lưu cài đặt)</label>
+                        <div className="field-row">
+                          <input
+                            type="password"
+                            autoComplete="new-password"
+                            disabled={!ref}
+                            value={inputVal}
+                            onChange={(e) => stageSecretValue(ref, e.target.value)}
+                            placeholder={
+                              !ref
+                                ? "Đặt secretRef để gắn khóa"
+                                : hasStored
+                                  ? "Nhập khóa mới để thay thế…"
+                                  : "Nhập API key mới…"
+                            }
+                          />
+                          {hasStored && ref && staged?.action !== "delete" && (
+                            <button
+                              type="button"
+                              className="btn btn-danger btn-sm"
+                              onClick={() => stageSecretDeletion(ref)}
+                              title="Đánh dấu xóa khóa khi bấm Lưu cài đặt"
+                            >
+                              Xóa khóa
+                            </button>
+                          )}
+                          {staged && ref && (
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              onClick={() => revertStagedSecret(ref)}
+                              title="Hoàn tác thay đổi khóa chưa lưu"
+                            >
+                              <Undo2 size={12} /> Hoàn tác
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+
+            {/* Brave Search Credential */}
+            <div className="cred-card">
+              <div className="field-row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
+                <div>
+                  <strong>Brave Search API Key</strong>{" "}
+                  <span className="label-tiny">(Local AIS & dự phòng CLI hết hạn mức)</span>
+                </div>
+                {renderCredBadge(Boolean(secretStatus[braveRef]), stagedSecrets[braveRef])}
+              </div>
+              <div className="field-grid">
+                <div className="field">
+                  <label>Mã tham chiếu Brave (ais.braveSecretRef)</label>
+                  <input
+                    ref={registerFieldRef("ais.braveSecretRef")}
+                    className={
+                      showValidationErrors && validation.fieldErrors["ais.braveSecretRef"]
+                        ? "field-invalid"
+                        : ""
+                    }
+                    value={aisCfg.braveSecretRef}
+                    onChange={(e) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        ais: { ...aisCfg, braveSecretRef: e.target.value },
+                      }))
+                    }
+                    placeholder="ais:brave"
+                  />
+                  {renderFieldError("ais.braveSecretRef")}
+                </div>
+                <div className="field">
+                  <label>Nhập Brave API key mới (chỉ lưu khi bấm Lưu cài đặt)</label>
+                  <div className="field-row">
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      value={keyDraftInputs[braveRef] ?? ""}
+                      onChange={(e) => stageSecretValue(braveRef, e.target.value)}
+                      placeholder={
+                        secretStatus[braveRef]
+                          ? "Nhập khóa mới để thay thế…"
+                          : "Bỏ trống nếu chỉ dùng CLI Native Search"
+                      }
+                    />
+                    {secretStatus[braveRef] && stagedSecrets[braveRef]?.action !== "delete" && (
+                      <button
+                        type="button"
+                        className="btn btn-danger btn-sm"
+                        onClick={() => stageSecretDeletion(braveRef)}
+                      >
+                        Xóa khóa
+                      </button>
+                    )}
+                    {stagedSecrets[braveRef] && (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => revertStagedSecret(braveRef)}
+                      >
+                        <Undo2 size={12} /> Hoàn tác
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {pendingDeletedSecretRefs.length > 0 && (
+              <div className="note-box" style={{ color: "#fde68a" }}>
+                Khóa của profile đã xóa sẽ chỉ bị xóa khỏi Credential Manager khi bạn bấm{" "}
+                <strong>Lưu cài đặt</strong>: <code>{pendingDeletedSecretRefs.join(", ")}</code>
+              </div>
+            )}
+
+            <div className="note-box" style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
+              <ShieldCheck size={16} style={{ flexShrink: 0, marginTop: 2, color: "var(--ok)" }} />
+              <div>
+                <strong>Ràng buộc bảo mật native:</strong> Kiểm tra URL ở giao diện chỉ mang tính
+                tiện ích; tầng Rust vẫn giữ quyền kiểm soát cuối cùng đối với ràng buộc{" "}
+                <code>profileId + secretRef + endpoint</code> và bảo vệ chống rò rỉ bí mật.
+              </div>
             </div>
           </div>
         </div>
 
+        {showValidationErrors && !validation.valid && (
+          <div className="modal-error-banner" role="alert">
+            <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
+            <span>
+              Có {validation.errors.length} lỗi cấu hình cần sửa trước khi lưu:{" "}
+              <strong>{validation.errors[0]?.message}</strong>
+            </span>
+          </div>
+        )}
+
         {saveModalError && (
-          <div
-            className="note-box"
-            style={{ margin: "0 18px 10px", color: "#fecaca", borderColor: "rgba(239,68,68,0.5)" }}
-          >
-            Không thể lưu cài đặt: {saveModalError}
+          <div className="modal-error-banner" role="alert">
+            <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
+            <span>Không thể lưu cài đặt: {saveModalError}</span>
           </div>
         )}
 
         <div className="modal-footer">
-          <button type="button" className="btn" onClick={onClose}>
+          <button type="button" className="btn" disabled={saving} onClick={onClose}>
             Hủy
           </button>
           <button
             type="button"
             className="btn btn-primary"
             disabled={saving}
-            onClick={handleSaveAll}
+            onClick={() => void persistAllSettings(true)}
           >
             {saving ? "Đang lưu…" : "Lưu cài đặt"}
           </button>
