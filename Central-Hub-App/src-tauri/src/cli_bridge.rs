@@ -288,6 +288,18 @@ fn build_tokio_command(exe: &Path, args: &[String]) -> Command {
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
 
+    cmd.env_clear();
+    // PATH launches npm shims; SystemRoot is required by the Windows runtime.
+    // Windows account/profile discovery preserves subscription login without home env overrides.
+    #[cfg(target_os = "windows")]
+    let allowed_env = ["PATH", "SystemRoot"];
+    #[cfg(not(target_os = "windows"))]
+    let allowed_env = ["PATH", "HOME"];
+    for name in allowed_env {
+        if let Some(value) = std::env::var_os(name).filter(|value| !value.is_empty()) {
+            cmd.env(name, value);
+        }
+    }
     cmd.kill_on_drop(true);
     cmd
 }
@@ -635,6 +647,15 @@ pub async fn cli_codex_turn(
     stream_id: String,
     req: CodexTurnRequest,
 ) -> Result<CodexTurnResult, String> {
+    run_codex_turn(Some(app), active_requests.inner(), stream_id, req).await
+}
+
+async fn run_codex_turn(
+    app: Option<AppHandle>,
+    active_requests: &ActiveRequests,
+    stream_id: String,
+    req: CodexTurnRequest,
+) -> Result<CodexTurnResult, String> {
     let req_guard = active_requests.register(stream_id.clone());
     let mut cancel_rx = req_guard.receiver();
 
@@ -843,13 +864,15 @@ pub async fn cli_codex_turn(
                     {
                         streamed_text.push_str(delta);
                         if !*cancel_check.borrow() {
-                            let _ = app.emit(
-                                "cli-stream-delta",
-                                CliStreamDeltaEvent {
-                                    stream_id: stream_id.clone(),
-                                    delta: delta.to_string(),
-                                },
-                            );
+                            if let Some(app) = &app {
+                                let _ = app.emit(
+                                    "cli-stream-delta",
+                                    CliStreamDeltaEvent {
+                                        stream_id: stream_id.clone(),
+                                        delta: delta.to_string(),
+                                    },
+                                );
+                            }
                         }
                     }
                 }
@@ -970,6 +993,86 @@ pub async fn cli_codex_turn(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "windows")]
+    #[tokio::test]
+    async fn isolated_builder_blocks_parent_sentinel_and_has_no_console() {
+        let sentinel = "CENTRAL_HUB_TEST_SECRET_SENTINEL";
+        let previous = std::env::var_os(sentinel);
+        std::env::set_var(sentinel, "fixture-must-not-reach-child");
+        let script = r#"
+if (Test-Path Env:CENTRAL_HUB_TEST_SECRET_SENTINEL) { exit 11 }
+foreach ($name in @('PATH', 'SystemRoot')) {
+  if (-not [Environment]::GetEnvironmentVariable($name)) { exit 12 }
+}
+Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public class ConsoleProbe { [DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow(); }'
+if ([ConsoleProbe]::GetConsoleWindow() -ne [IntPtr]::Zero) { exit 13 }
+Write-Output 'isolated-no-console'
+"#;
+        let args = vec!["-NoProfile".into(), "-NonInteractive".into(), "-Command".into(), script.into()];
+        let mut command = build_tokio_command(Path::new("powershell.exe"), &args);
+        // Keep the parent sentinel present through spawn; restoring it earlier would
+        // let a builder with full inheritance pass this test accidentally.
+        let output = command.output().await;
+        if let Some(value) = previous { std::env::set_var(sentinel, value); }
+        else { std::env::remove_var(sentinel); }
+        let output = output.unwrap();
+        assert!(output.status.success(), "isolated environment/console fixture failed: {:?}", output.status.code());
+        assert!(String::from_utf8_lossy(&output.stdout).contains("isolated-no-console"));
+    }
+
+    #[cfg(target_os = "windows")]
+    #[tokio::test]
+    async fn isolated_builder_preserves_placeholder_cmd_invocation() {
+        let temp = TempDirGuard::create("placeholder-env").unwrap();
+        let shim = temp.path().join("claude.cmd");
+        fs::write(&shim, "@echo off\r\necho placeholder-ready\r\n").unwrap();
+        let output = build_tokio_command(&shim, &["--version".into()]).output().await.unwrap();
+        assert!(output.status.success());
+        assert!(String::from_utf8_lossy(&output.stdout).contains("placeholder-ready"));
+    }
+
+    #[cfg(target_os = "windows")]
+    #[tokio::test]
+    #[ignore = "Live subscription smoke; explicitly authorized only"]
+    async fn live_isolated_codex_subscription_turn() {
+        let version = check_cli_tool("codex".into()).await.unwrap();
+        assert!(version.available, "Codex version check failed");
+        let result = run_codex_turn(None, &ActiveRequests::new(), "m61b-smoke:codex:live".into(), CodexTurnRequest {
+            model: None, instructions: "Reply with exactly M61B_OK. Do not call tools.".into(),
+            user_text: "Connection smoke test. Reply M61B_OK.".into(), output_schema: None,
+            enable_web_search: Some(false), timeout_secs: Some(120),
+        }).await.expect("isolated subscription turn failed");
+        assert_eq!(result.text.trim(), "M61B_OK");
+        println!("ISOLATED_CODEX version=PASS subscription_turn=PASS usage_observed={}", result.usage.is_some());
+    }
+
+    #[cfg(target_os = "windows")]
+    #[tokio::test]
+    #[ignore = "Environment minimization probe; account type only, no inference or credentials logged"]
+    async fn live_minimum_environment_account_probe() {
+        let exe = resolve_executable("codex").unwrap();
+        let temp = TempDirGuard::create("minimum-env-account").unwrap();
+        let mut command = build_tokio_command(&exe, &["app-server".into(), "--stdio".into()]);
+        command.env_remove("USERPROFILE").current_dir(temp.path())
+            .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+        let mut child = command.spawn().unwrap();
+        let mut tree = ProcessTreeGuard::attach(&child);
+        let mut stdin = child.stdin.take().unwrap();
+        let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+        let probe = async {
+            write_jsonrpc(&mut stdin, &json!({"id":1,"method":"initialize","params":{"clientInfo":{"name":"m61b-env-probe","version":"1"}}})).await?;
+            wait_jsonrpc_response(&mut lines, 1).await?;
+            write_jsonrpc(&mut stdin, &json!({"method":"initialized","params":{}})).await?;
+            write_jsonrpc(&mut stdin, &json!({"id":2,"method":"account/read","params":{"refreshToken":false}})).await?;
+            wait_jsonrpc_response(&mut lines, 2).await
+        };
+        let result = tokio::time::timeout(Duration::from_secs(20), probe).await;
+        assert!(tree.terminate_tree(&mut child).await.is_none());
+        let response = result.expect("minimum env probe timeout").expect("minimum env probe failed");
+        assert_eq!(response.pointer("/account/type").and_then(Value::as_str), Some("chatgpt"));
+        println!("MINIMUM_ENV PATH+SystemRoot subscription_account=PASS");
+    }
 
     #[test]
     fn enforces_cli_tool_allowlist() {
