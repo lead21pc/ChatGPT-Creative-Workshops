@@ -68,6 +68,7 @@ public enum CredentialLastCallStatus
 /// </summary>
 public sealed class AppConfig
 {
+    public bool DataWasSanitized { get; set; }
     public string ProviderId { get; set; } = "openai";
     public string ConfiguredModelId { get; set; } = "gpt-6.1-sol";
     public string CredentialTargetName { get; set; } = "RevampNext:openai";
@@ -138,6 +139,7 @@ public sealed class ClaimRecord
 
 public sealed class SemanticWorkProduct
 {
+    public bool DataWasSanitized { get; set; }
     public string CurrentUnderstanding { get; set; } = string.Empty;
     public List<ClaimRecord> MaterialClaims { get; set; } = [];
     public List<string> Unknowns { get; set; } = [];
@@ -156,6 +158,7 @@ public sealed record ProviderUsage(
 
 public sealed class ReasonerResult
 {
+    public bool DataWasSanitized { get; set; }
     public string ResultId { get; set; } = string.Empty;
     public string IssueId { get; set; } = string.Empty;
     public string CallId { get; set; } = string.Empty;
@@ -174,6 +177,7 @@ public sealed class ReasonerResult
 
 public sealed class EffectiveInputSnapshot
 {
+    public bool DataWasSanitized { get; set; }
     public string IssueId { get; set; } = string.Empty;
     public string InputRevisionId { get; set; } = string.Empty;
     public SentPackageProvenance PackageProvenance { get; set; } = null!;
@@ -188,6 +192,7 @@ public sealed class EffectiveInputSnapshot
 
 public sealed class ReasonerCallRecord
 {
+    public bool DataWasSanitized { get; set; }
     public string CallId { get; set; } = string.Empty;
     public string IssueId { get; set; } = string.Empty;
     public string InputRevisionId { get; set; } = string.Empty;
@@ -241,6 +246,7 @@ public sealed class ReasonerResultSummary
 
 public sealed class Issue
 {
+    public bool DataWasSanitized { get; set; }
     public string IssueId { get; set; } = string.Empty;
     public string Title { get; set; } = string.Empty;
     public IssueStatus Status { get; set; } = IssueStatus.Open;

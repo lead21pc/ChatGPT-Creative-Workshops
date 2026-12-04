@@ -9,6 +9,12 @@ namespace RevampNext.Core;
 public sealed partial class IssueStore
 {
     public string DataRoot { get; }
+    internal Action<string>? BeforeWrite { get; set; }
+    private T Write<T>(string path, T value)
+    {
+        BeforeWrite?.Invoke(path);
+        return AtomicFileStore.WriteJsonAtomic(path, value);
+    }
 
     private string ConfigPath => Path.Combine(DataRoot, "config.json");
     private string IssuesRoot => Path.Combine(DataRoot, "issues");
@@ -38,7 +44,7 @@ public sealed partial class IssueStore
     public void SaveConfig(AppConfig config)
     {
         ArgumentNullException.ThrowIfNull(config);
-        AtomicFileStore.WriteJsonAtomic(ConfigPath, config);
+        Write(ConfigPath, config);
     }
 
     public List<IssueSummary> ListIssues()
@@ -90,7 +96,7 @@ public sealed partial class IssueStore
         return AtomicFileStore.ReadJson<Issue>(path);
     }
 
-    public void SaveIssue(Issue issue)
+    public Issue SaveIssue(Issue issue)
     {
         ArgumentNullException.ThrowIfNull(issue);
         ValidateSafeId(issue.IssueId, nameof(issue.IssueId));
@@ -101,7 +107,7 @@ public sealed partial class IssueStore
                 $"Không thể trỏ CurrentResultId tới '{issue.CurrentResultId}' khi artifact chưa được lưu trên đĩa.");
         }
 
-        AtomicFileStore.WriteJsonAtomic(GetIssueFilePath(issue.IssueId), issue);
+        return Write(GetIssueFilePath(issue.IssueId), issue);
     }
 
     public void SaveCall(string issueId, ReasonerCallRecord call)
@@ -109,7 +115,7 @@ public sealed partial class IssueStore
         ArgumentNullException.ThrowIfNull(call);
         ValidateSafeId(issueId, nameof(issueId));
         ValidateSafeId(call.CallId, nameof(call.CallId));
-        AtomicFileStore.WriteJsonAtomic(GetCallFilePath(issueId, call.CallId), call);
+        Write(GetCallFilePath(issueId, call.CallId), call);
     }
 
     public ReasonerCallRecord? TryLoadCall(string issueId, string callId)
@@ -125,7 +131,7 @@ public sealed partial class IssueStore
         ArgumentNullException.ThrowIfNull(result);
         ValidateSafeId(issueId, nameof(issueId));
         ValidateSafeId(result.ResultId, nameof(result.ResultId));
-        AtomicFileStore.WriteJsonAtomic(GetResultFilePath(issueId, result.ResultId), result);
+        Write(GetResultFilePath(issueId, result.ResultId), result);
     }
 
     public ReasonerResult? TryLoadResult(string issueId, string resultId)

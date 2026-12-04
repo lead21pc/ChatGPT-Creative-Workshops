@@ -365,6 +365,27 @@ public sealed class CoordinatorAndAdapterLoopbackTests : IDisposable
         Assert.Null(reopened.Issue.CurrentResultId);
     }
 
+    [Fact]
+    public async Task StructuredSuccessAndUserInputs_AreProtectedWithTransformationProvenance()
+    {
+        _handler = (ctx, _) => WriteResponseAsync(ctx, 200,
+            BuildResponsesEnvelope(understanding: "Đã thấy " + SentinelSecret));
+        var store = new IssueStore(_dataRoot);
+        var cred = new InMemoryCredStore(SentinelSecret);
+        using var adapter = OpenAiResponsesAdapter.CreateForLoopbackTest(cred, _loopbackUri);
+        using var coord = new IssueCoordinator(store, new SemanticPackageLoader(), cred, adapter);
+        var issue = await coord.CreateIssueAsync("Secret input", SentinelSecret, "Bearer " + SentinelSecret);
+        Assert.True(issue.DataWasSanitized);
+        Assert.DoesNotContain(SentinelSecret, issue.ProblemStatement);
+        await coord.AddCorrectionAsync(issue.IssueId, "Correction " + SentinelSecret);
+        await coord.RecordDecisionAsync(issue.IssueId, UserDecisionKind.ContinueInvestigation, SentinelSecret);
+        var report = await coord.SubmitReasonerCallAsync(issue.IssueId, new AppConfig());
+        Assert.True(report.WasPromotedToCurrent);
+        Assert.True(report.Result!.WorkProduct.DataWasSanitized);
+        Assert.DoesNotContain(SentinelSecret, report.Result.WorkProduct.CurrentUnderstanding);
+        AssertNoSecretOnDisk(_dataRoot, SentinelSecret);
+    }
+
     private static void AssertNoSecretOnDisk(string root, string secret)
     {
         foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))

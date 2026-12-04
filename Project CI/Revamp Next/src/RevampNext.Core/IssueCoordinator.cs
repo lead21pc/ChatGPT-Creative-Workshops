@@ -27,7 +27,15 @@ public sealed class IssueCoordinator : IDisposable
     private readonly ICredentialStore _credentialStore;
     private readonly IReasonerAdapter _adapter;
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _issueLocks = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, (string CallId, CancellationTokenSource Cts)> _activeCalls = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, ActiveCall> _activeCalls = new(StringComparer.Ordinal);
+
+    private sealed class ActiveCall(string callId, CancellationTokenSource cts)
+    {
+        public string CallId { get; } = callId;
+        public CancellationTokenSource Cts { get; } = cts;
+        public object Sync { get; } = new();
+        public bool TerminalCommitted { get; set; }
+    }
 
     private CredentialLastCallStatus _lastCredentialCallStatus = CredentialLastCallStatus.NotTested;
     private string? _lastCredentialCallDetail;
@@ -68,6 +76,7 @@ public sealed class IssueCoordinator : IDisposable
     public List<IssueSummary> ListIssues() => _store.ListIssues();
 
     public bool HasActiveCall(string issueId) => _activeCalls.ContainsKey(issueId);
+    public string? GetActiveCallId(string issueId) => _activeCalls.TryGetValue(issueId, out var call) ? call.CallId : null;
 
     public async Task<Issue> CreateIssueAsync(
         string title,
@@ -112,7 +121,7 @@ public sealed class IssueCoordinator : IDisposable
                 Revisions = [rev1]
             };
 
-            _store.SaveIssue(issue);
+            issue = _store.SaveIssue(issue);
             return issue;
         }
         finally
@@ -168,7 +177,7 @@ public sealed class IssueCoordinator : IDisposable
             issue.LastModifiedAtUtc = now;
 
             issue.Revisions.Add(BuildRevisionSnapshot(issue, nextNumber, nextRevId, now, "ProblemOrContextUpdated"));
-            _store.SaveIssue(issue);
+            issue = _store.SaveIssue(issue);
             return HydrateIssue(issue);
         }
         finally
@@ -209,7 +218,7 @@ public sealed class IssueCoordinator : IDisposable
             issue.LastModifiedAtUtc = now;
 
             issue.Revisions.Add(BuildRevisionSnapshot(issue, nextNumber, nextRevId, now, "CorrectionAdded"));
-            _store.SaveIssue(issue);
+            issue = _store.SaveIssue(issue);
             return HydrateIssue(issue);
         }
         finally
@@ -255,7 +264,7 @@ public sealed class IssueCoordinator : IDisposable
             issue.LastModifiedAtUtc = now;
 
             issue.Revisions.Add(BuildRevisionSnapshot(issue, nextNumber, nextRevId, now, "DecisionRecorded"));
-            _store.SaveIssue(issue);
+            issue = _store.SaveIssue(issue);
             return HydrateIssue(issue);
         }
         finally
@@ -273,7 +282,7 @@ public sealed class IssueCoordinator : IDisposable
             var issue = _store.LoadIssue(issueId);
             issue.Status = status;
             issue.LastModifiedAtUtc = DateTimeOffset.UtcNow;
-            _store.SaveIssue(issue);
+            issue = _store.SaveIssue(issue);
             return HydrateIssue(issue);
         }
         finally
@@ -282,12 +291,16 @@ public sealed class IssueCoordinator : IDisposable
         }
     }
 
-    public bool CancelActiveCall(string issueId)
+    public bool CancelActiveCall(string issueId, string? expectedCallId = null)
     {
         if (_activeCalls.TryGetValue(issueId, out var entry))
         {
-            entry.Cts.Cancel();
-            return true;
+            lock (entry.Sync)
+            {
+                if (entry.TerminalCommitted || (expectedCallId is not null && entry.CallId != expectedCallId)) return false;
+                entry.Cts.Cancel();
+                return true;
+            }
         }
 
         return false;
@@ -305,6 +318,7 @@ public sealed class IssueCoordinator : IDisposable
         ReasonerCallRecord callRecord;
         AssembledContext assembled;
         CancellationTokenSource callCts;
+        ActiveCall active;
 
         await gate.WaitAsync(externalCancellationToken).ConfigureAwait(false);
         try
@@ -346,10 +360,11 @@ public sealed class IssueCoordinator : IDisposable
             _store.SaveCall(issue.IssueId, callRecord);
             issue.Calls.Add(ToSummary(callRecord));
             issue.LastModifiedAtUtc = now;
-            _store.SaveIssue(issue);
+            issue = _store.SaveIssue(issue);
 
             callCts = CancellationTokenSource.CreateLinkedTokenSource(externalCancellationToken);
-            if (!_activeCalls.TryAdd(issueId, (callId, callCts)))
+            active = new ActiveCall(callId, callCts);
+            if (!_activeCalls.TryAdd(issueId, active))
             {
                 callCts.Dispose();
                 throw new ActiveCallExistsException(issueId);
@@ -374,10 +389,10 @@ public sealed class IssueCoordinator : IDisposable
 
             outcome = await _adapter.InvokeAsync(invocation, callCts.Token).ConfigureAwait(false);
         }
-        finally
+        catch (Exception ex)
         {
-            _activeCalls.TryRemove(issueId, out _);
-            callCts.Dispose();
+            outcome = new AdapterCallOutcome(AdapterOutcomeKind.TransportError, null, null, null,
+                "ADAPTER_ERROR", SecretSanitizer.Sanitize(ex.Message).SanitizedText, "", "");
         }
 
         UpdateCredentialStatusFromOutcome(outcome);
@@ -385,6 +400,11 @@ public sealed class IssueCoordinator : IDisposable
         await gate.WaitAsync().ConfigureAwait(false);
         try
         {
+            lock (active.Sync)
+            {
+            if (callCts.IsCancellationRequested)
+                outcome = outcome with { Kind = AdapterOutcomeKind.Cancelled, WorkProduct = null,
+                    ErrorCode = "CALL_CANCELLED", SanitizedErrorMessage = "Yêu cầu đã bị hủy trước terminal commit." };
             var issue = _store.LoadIssue(issueId);
             var persistedCall = _store.TryLoadCall(issueId, callId) ?? callRecord;
             var endedAt = DateTimeOffset.UtcNow;
@@ -400,7 +420,8 @@ public sealed class IssueCoordinator : IDisposable
             {
                 _store.SaveCall(issueId, persistedCall);
                 SyncCallSummary(issue, persistedCall);
-                _store.SaveIssue(issue);
+                issue = _store.SaveIssue(issue);
+                active.TerminalCommitted = true;
                 return new CallExecutionReport(persistedCall, null, WasPromotedToCurrent: false, WasStale: true);
             }
 
@@ -418,8 +439,9 @@ public sealed class IssueCoordinator : IDisposable
                 _store.SaveCall(issueId, persistedCall);
                 SyncCallSummary(issue, persistedCall);
                 issue.LastModifiedAtUtc = endedAt;
-                _store.SaveIssue(issue);
+                issue = _store.SaveIssue(issue);
 
+                active.TerminalCommitted = true;
                 return new CallExecutionReport(persistedCall, null, WasPromotedToCurrent: false, WasStale: false);
             }
 
@@ -490,16 +512,23 @@ public sealed class IssueCoordinator : IDisposable
 
             SyncCallSummary(issue, persistedCall);
             issue.LastModifiedAtUtc = endedAt;
-            _store.SaveIssue(issue);
+            issue = _store.SaveIssue(issue);
 
+            active.TerminalCommitted = true;
             return new CallExecutionReport(
                 persistedCall,
                 result,
                 WasPromotedToCurrent: canPromoteToCurrent,
                 WasStale: !canPromoteToCurrent);
+            }
         }
         finally
         {
+            if (active.TerminalCommitted)
+            {
+                _activeCalls.TryRemove(issueId, out _);
+                callCts.Dispose();
+            }
             gate.Release();
         }
     }

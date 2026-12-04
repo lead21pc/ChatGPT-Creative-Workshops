@@ -1,9 +1,48 @@
 using System.Text.RegularExpressions;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace RevampNext.Core;
 
 public static partial class SecretSanitizer
 {
+    // Visit decoded values rather than serialized JSON: escaping must not hide a secret.
+    public static T Protect<T>(T value, IEnumerable<string?>? knownSecrets = null)
+    {
+        var node = JsonSerializer.SerializeToNode(value, JsonDefaults.Options)!;
+        var changed = false;
+        void Visit(JsonNode? current)
+        {
+            if (current is JsonObject obj)
+            {
+                foreach (var key in obj.Select(p => p.Key).ToArray())
+                {
+                    if (obj[key] is JsonValue v && v.TryGetValue<string>(out var s))
+                    {
+                        var (clean, modified) = Sanitize(s, knownSecrets);
+                        if (modified) { obj[key] = clean; changed = true; }
+                    }
+                    else Visit(obj[key]);
+                }
+            }
+            else if (current is JsonArray array)
+            {
+                for (var i = 0; i < array.Count; i++)
+                {
+                    if (array[i] is JsonValue v && v.TryGetValue<string>(out var s))
+                    {
+                        var (clean, modified) = Sanitize(s, knownSecrets);
+                        if (modified) { array[i] = clean; changed = true; }
+                    }
+                    else Visit(array[i]);
+                }
+            }
+        }
+        Visit(node);
+        if (changed && node is JsonObject root) root["dataWasSanitized"] = true;
+        return node.Deserialize<T>(JsonDefaults.Options)!;
+    }
+
     [GeneratedRegex(@"Bearer\s+[A-Za-z0-9._\-+/=]+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex BearerRegex();
 

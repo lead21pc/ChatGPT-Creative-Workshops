@@ -5,8 +5,9 @@ namespace RevampNext.Core;
 
 public static class AtomicFileStore
 {
-    public static void WriteJsonAtomic<T>(string path, T value)
+    public static T WriteJsonAtomic<T>(string path, T value)
     {
+        value = SecretSanitizer.Protect(value);
         var fullPath = Path.GetFullPath(path);
         var dir = Path.GetDirectoryName(fullPath)
             ?? throw new InvalidOperationException($"Đường dẫn không hợp lệ: '{path}'.");
@@ -24,6 +25,7 @@ public static class AtomicFileStore
             }
 
             File.Move(tempPath, fullPath, overwrite: true);
+            return value;
         }
         catch
         {

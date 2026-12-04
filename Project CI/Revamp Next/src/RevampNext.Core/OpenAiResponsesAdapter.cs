@@ -211,7 +211,8 @@ public sealed class OpenAiResponsesAdapter : IReasonerAdapter, IDisposable
 
             var responseBytes = await ReadBoundedBytesAsync(httpResponse.Content, linkedCts.Token).ConfigureAwait(false);
             var rawBody = Encoding.UTF8.GetString(responseBytes);
-            var (sanitizedBody, _) = SecretSanitizer.Sanitize(TruncateForSummary(rawBody), [secret]);
+            var (safeBody, _) = SecretSanitizer.Sanitize(rawBody, [secret]);
+            var sanitizedBody = TruncateForSummary(safeBody);
 
             if (!httpResponse.IsSuccessStatusCode)
             {
@@ -245,8 +246,8 @@ public sealed class OpenAiResponsesAdapter : IReasonerAdapter, IDisposable
                 var parsed = WorkProductValidator.ParseResponsesApiEnvelope(rawBody, ProviderId, request.ConfiguredModelId);
                 return new AdapterCallOutcome(
                     AdapterOutcomeKind.Success,
-                    parsed.WorkProduct,
-                    parsed.ProviderReportedModelId,
+                    SecretSanitizer.Protect(parsed.WorkProduct, [secret]),
+                    SecretSanitizer.Sanitize(parsed.ProviderReportedModelId, [secret]).SanitizedText,
                     parsed.Usage,
                     null,
                     null,
