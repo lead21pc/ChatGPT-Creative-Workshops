@@ -107,20 +107,34 @@ export interface ParsedDirectives {
   searchWarnings: string[];
 }
 
+export interface HubEvidenceRequirement {
+  id: string;
+  scope: string;
+}
+
+export interface HubEvidenceDecision {
+  needed: boolean;
+  requirements: HubEvidenceRequirement[];
+}
+
 export interface PortionRoute {
   id: string;
   scope: string;
   selectedPackages: string[];
+  evidenceRequirementIds: string[];
   needsAis: boolean;
   aisScope: string;
+  evidenceBlockers?: string[];
   reason: string;
 }
 
 export interface RouteDecision {
+  hubEvidence: HubEvidenceDecision;
   portions: PortionRoute[];
   selectedPackages: string[];
   needsAis: boolean;
   aisScope: string;
+  evidenceBlockers?: string[];
   reason: string;
 }
 
@@ -137,6 +151,7 @@ export interface PortionResolution {
   resolvedPackages: string[];
   directDependencyEdges: DependencyEdge[];
   selectedLeaves: Record<string, string[]>;
+  evidenceRequirementIds?: string[];
   needsAis: boolean;
   aisScope: string;
   status: "ready" | "partial_blocked" | "blocked";
@@ -195,6 +210,7 @@ export interface TurnTrace {
   executionState?: ExecutionState;
   executionSteps?: ExecutionStepRecord[];
   mainCapabilities?: ExecutorCapabilities;
+  hubEvidence?: HubEvidenceDecision;
   ais: EvidencePacket;
   routeReason: string;
   routerUsage?: TokenUsage;

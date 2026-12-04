@@ -364,13 +364,13 @@ describe("M4.2B Safe Stop / Cancellation", () => {
         }
         return {
           text: JSON.stringify({
+            hub: { evidence: { needed: true, requirements: [{ id: "E1", scope: "check price" }] } },
             portions: [
               {
                 id: "P1",
                 scope: "check price",
                 selected_packages: [],
-                needs_ais: true,
-                ais_scope: "check price",
+                evidence_requirement_ids: ["E1"],
                 reason: "needs web",
               },
             ],
@@ -475,13 +475,13 @@ describe("M4.2B Safe Stop / Cancellation", () => {
         }
         return {
           text: JSON.stringify({
+            hub: { evidence: { needed: true, requirements: [{ id: "E1", scope: "check docs" }] } },
             portions: [
               {
                 id: "P1",
                 scope: "check docs",
                 selected_packages: [],
-                needs_ais: true,
-                ais_scope: "check docs",
+                evidence_requirement_ids: ["E1"],
                 reason: "needs web",
               },
             ],

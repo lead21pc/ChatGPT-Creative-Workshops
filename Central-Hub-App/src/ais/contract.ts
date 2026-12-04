@@ -301,6 +301,7 @@ export async function buildAisSearchContract(params: {
   requestedSpans: string[];
   semanticScope: string;
   portionScopes?: string[];
+  hubEvidenceRequirements?: Array<{ portionId: string; requirementId: string; scope: string }>;
   signal?: AbortSignal;
 }): Promise<{ contract: AisSearchContract; usage?: TokenUsage }> {
   if (params.signal?.aborted) {
@@ -326,7 +327,13 @@ export async function buildAisSearchContract(params: {
     params.requestedSpans.length > 0
       ? `Explicit /SEARCH spans:\n${params.requestedSpans.map((s) => `- ${s}`).join("\n")}`
       : "Explicit /SEARCH spans: (none)",
-    params.semanticScope ? `Hub Router semantic ais_scope: ${params.semanticScope}` : "",
+    params.hubEvidenceRequirements && params.hubEvidenceRequirements.length > 0
+      ? `Hub CI bounded evidence requirements (dispatched by Router):\n${params.hubEvidenceRequirements
+          .map((r) => `- [${r.portionId}/${r.requirementId}] ${r.scope}`)
+          .join("\n")}`
+      : params.semanticScope
+        ? `Hub CI bounded evidence requirement: ${params.semanticScope}`
+        : "",
     params.portionScopes && params.portionScopes.length > 0
       ? `Active portion scopes: ${params.portionScopes.join(" | ")}`
       : "",

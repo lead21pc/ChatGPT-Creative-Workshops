@@ -195,7 +195,7 @@ describe("Dual-Slot orchestration across different adapters (Codex Router + Clau
       },
       async codexTurn() {
         return {
-          text: '{"portions":[{"id":"P1","scope":"CPU throttling","selected_packages":["HUB-PKG-TECHNICAL"],"needs_ais":false,"ais_scope":"","reason":"tech"}]}',
+          text: '{"hub":{"evidence":{"needed":false,"requirements":[]}},"portions":[{"id":"P1","scope":"CPU throttling","selected_packages":["HUB-PKG-TECHNICAL"],"evidence_requirement_ids":[],"reason":"tech"}]}',
           usage: { inputTokens: 550, outputTokens: 50, totalTokens: 600 },
         };
       },

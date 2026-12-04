@@ -11,7 +11,7 @@ import { assertLocalBudget, DEFAULT_LOCAL_BUDGET, EMPTY_LEDGER, upsertUsage } fr
 import { createV22FixtureFiles, readerFromMap } from "./fixtures";
 
 const p = { ...DEFAULT_APP_SETTINGS.profiles[0], id: "test:m63", secretRef: "" };
-const route = JSON.stringify({ portions: [{ id: "P1", scope: "fixture", selected_packages: [], needs_ais: false, ais_scope: "", reason: "fixture" }] });
+const route = JSON.stringify({ hub: { evidence: { needed: false, requirements: [] } }, portions: [{ id: "P1", scope: "fixture", selected_packages: [], evidence_requirement_ids: [], reason: "fixture" }] });
 const response = (text: string): ModelResponse => ({ text, model: "fixture", usage: { inputTokens: 10, outputTokens: 2, totalTokens: 12, cachedTokens: 3 } });
 const adapter = (fn: (req: ModelRequest) => ModelResponse | Promise<ModelResponse>, profile = p): ModelAdapter => ({
   profile, complete: async (req) => fn(req), stream: async (req, delta) => { const result = await fn(req); delta(result.text); return result; },
@@ -112,7 +112,10 @@ describe("M6.3B3 production execution regressions", () => {
     const full = await run(s, {}, kind), boundary = await run(bounded, {}, kind), restored = await run(useFullHistory(bounded), {}, kind);
     expect(full.answer).toBe(expected); expect(restored.answer).toBe(expected); expect(boundary.answer).toBe("MISSING_CONTEXT");
     expect(boundary.calls[0].instructions).toBe(full.calls[0].instructions); expect(restored.calls[0].messages).toEqual(full.calls[0].messages);
-    expect(boundary.router[0]).toMatchObject({ instructions: full.router[0].instructions, messages: full.router[0].messages });
+    expect(boundary.router[0].instructions).toBe(full.router[0].instructions);
+    expect(full.router[0].messages).toEqual(full.calls[0].messages);
+    expect(boundary.router[0].messages).toEqual(boundary.calls[0].messages);
+    expect(restored.router[0].messages).toEqual(restored.calls[0].messages);
     expect(full.trace).toMatchObject({ historyContextMode: "full", historyMessageCount: 60, historyPayloadBytes: 42540 });
     expect(boundary.trace).toMatchObject({ historyContextMode: "boundary", historyMessageCount: 20, historyPayloadBytes: 14180 });
     expect(boundary.calls[0].messages).toEqual([...eligibleHistory(s.messages).slice(40), { role: "user", content: "Current question" }]);

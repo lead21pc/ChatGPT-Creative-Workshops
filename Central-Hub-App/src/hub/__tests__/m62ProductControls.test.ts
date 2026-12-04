@@ -11,7 +11,7 @@ import { PRESETS } from "../../ui/providerPresets";
 
 const p = { ...DEFAULT_APP_SETTINGS.profiles[0], id: "test:m62:profile", secretRef: "" };
 const readFile = readerFromMap(createV22FixtureFiles());
-const route = JSON.stringify({ portions: [{ id: "P1", scope: "fixture", selected_packages: [], needs_ais: false, ais_scope: "", reason: "fixture" }] });
+const route = JSON.stringify({ hub: { evidence: { needed: false, requirements: [] } }, portions: [{ id: "P1", scope: "fixture", selected_packages: [], evidence_requirement_ids: [], reason: "fixture" }] });
 const answer = (text = "answer", n = 10): ModelResponse => ({ text, model: "fixture", usage: { inputTokens: n, outputTokens: 0, totalTokens: n } });
 const adapter = (fn: (r: ModelRequest) => ModelResponse | Promise<ModelResponse>, profile = p): ModelAdapter => ({
   profile, complete: async (r) => fn(r), stream: async (r) => fn(r), testConnection: async () => ({ ok: true, detail: "fixture" }),

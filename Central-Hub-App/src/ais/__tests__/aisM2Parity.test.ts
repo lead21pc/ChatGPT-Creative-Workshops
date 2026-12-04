@@ -518,7 +518,7 @@ describe("M2 Acceptance D — CLI Native observability (host trace != model self
   it("marks SEARCH=NOT_EXECUTED when CLI executable/tool is unavailable before submission", async () => {
     const adapter = makeAdapter(API_PROFILE, (req) => {
       if (req.instructions.includes("Root Semantic Router")) {
-        return '{"portions":[{"id":"P1","scope":"Current GPU price","selected_packages":[],"needs_ais":true,"ais_scope":"GPU price","reason":"check"}]}';
+        return '{"hub":{"evidence":{"needed":true,"requirements":[{"id":"E1","scope":"GPU price"}]}},"portions":[{"id":"P1","scope":"Current GPU price","selected_packages":[],"evidence_requirement_ids":["E1"],"reason":"check"}]}';
       }
       if (req.instructions.includes("Search Contract Classifier")) {
         return makeRichContractJson({ mode: "RESEARCH", depth: "NORMAL" });
@@ -878,7 +878,7 @@ describe("M2 Acceptance E, F, G — Natural refresh, stopping/coverage, scope lo
 
     const apiAdapter = makeAdapter(API_PROFILE, (req) => {
       if (req.instructions.includes("Root Semantic Router")) {
-        return '{"portions":[{"id":"P1","scope":"Python 3.13 features and release date","selected_packages":[],"needs_ais":true,"ais_scope":"Python 3.13 release","reason":"verify"}]}';
+        return '{"hub":{"evidence":{"needed":true,"requirements":[{"id":"E1","scope":"Python 3.13 release"}]}},"portions":[{"id":"P1","scope":"Python 3.13 features and release date","selected_packages":[],"evidence_requirement_ids":["E1"],"reason":"verify"}]}';
       }
       if (req.instructions.includes("Search Contract Classifier")) {
         return makeRichContractJson();

@@ -1,20 +1,56 @@
-import type { HubPackageSpec, HubSnapshot, PortionRoute, RouteDecision } from "./types";
+import type {
+  HubEvidenceDecision,
+  HubEvidenceRequirement,
+  HubPackageSpec,
+  HubSnapshot,
+  PortionRoute,
+  RouteDecision,
+} from "./types";
 
 /**
- * Root Router schema: splits independent portions and admits ONLY top-level packages.
+ * Combined Hub/Router schema for ONE physical semantic model call with explicit ownership split:
+ * - hub.evidence: owned by Hub CI (decides material external evidence need & bounded requirements)
+ * - portions: owned by Root Router (splits portions, admits top-level packages, dispatches Hub-owned requirement IDs)
  * Root Router owns NO global leaf inventory and NEVER selects package leaves.
  */
 export const ROUTE_JSON_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["portions"],
+  required: ["hub", "portions"],
   properties: {
+    hub: {
+      type: "object",
+      additionalProperties: false,
+      required: ["evidence"],
+      properties: {
+        evidence: {
+          type: "object",
+          additionalProperties: false,
+          required: ["needed", "requirements"],
+          properties: {
+            needed: { type: "boolean" },
+            requirements: {
+              type: "array",
+              items: {
+                type: "object",
+                additionalProperties: false,
+                required: ["id", "scope"],
+                properties: {
+                  id: { type: "string" },
+                  scope: { type: "string" },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
     portions: {
       type: "array",
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["id", "scope", "selected_packages", "needs_ais", "ais_scope", "reason"],
+        required: ["id", "scope", "selected_packages", "evidence_requirement_ids", "reason"],
         properties: {
           id: { type: "string" },
           scope: { type: "string" },
@@ -22,8 +58,10 @@ export const ROUTE_JSON_SCHEMA = {
             type: "array",
             items: { type: "string" },
           },
-          needs_ais: { type: "boolean" },
-          ais_scope: { type: "string" },
+          evidence_requirement_ids: {
+            type: "array",
+            items: { type: "string" },
+          },
           reason: { type: "string" },
         },
       },
@@ -49,7 +87,7 @@ export const PACKAGE_LEAF_JSON_SCHEMA = {
 } as const;
 
 /**
- * Build a compact Root Router prompt derived solely from HUB_PACKAGE_CATALOG_v2.2.yaml.
+ * Build a compact combined Hub/Router prompt derived solely from HUB_PACKAGE_CATALOG_v2.2.yaml.
  * Applies NO global leaf inventory — packages own their own leaf selection.
  */
 export function buildCompactRouterPrompt(snapshot: HubSnapshot): string {
@@ -59,23 +97,27 @@ export function buildCompactRouterPrompt(snapshot: HubSnapshot): string {
     .join("\n");
 
   return [
-    "You are the Central Hub v2.2 Root Semantic Router.",
-    "Split the user request into one or more independent task portions (P1, P2, ...).",
-    "For EACH portion, select ONLY the registered top-level packages materially needed for that portion.",
-    "Ordinary chat, simple explanations, translation, writing or lightweight questions need NO package (selected_packages: []).",
-    "Prior turn selections do not carry over automatically. Reassess every turn.",
-    "Never select HUB-PKG-AUTHORING here (handled deterministically by /AT parser).",
-    "Do NOT select leaf modules; each selected package selects its own optional leaves.",
+    "This single structured pass performs TWO strictly separated responsibilities:",
+    "",
+    "ROLE 1 — Hub CI Semantic Evidence Decision (hub.evidence):",
+    "- Hub CI owns whether external evidence is materially required.",
+    "- Set hub.evidence.needed=true ONLY for material factual dependencies, changing/recent facts, product price/stock/specs verification, source-dependent claims, or explicit natural-language web lookup requests.",
+    "- When needed=true, define bounded items in hub.evidence.requirements as [{\"id\":\"E1\",\"scope\":\"...\"}] (keep independent evidence questions separate; do NOT construct AIS search_contract strategy, queries, or modes).",
+    "- When needed=false, return hub.evidence.requirements: []. (Note: explicit /SEARCH ... # directives are deterministically admitted by the host and cannot be vetoed.)",
+    "",
+    "ROLE 2 — Central Hub v2.2 Root Semantic Router (portions):",
+    "- Split the current request into independent task portions (P1, P2, ...).",
+    "- For EACH portion, select ONLY the registered top-level packages materially needed for that portion.",
+    "- Ordinary chat, simple explanations, translation, writing or lightweight questions need NO package (selected_packages: []).",
+    "- Reassess package selection fresh every turn. Prior conversation context helps resolve references and topic continuity, NEVER carries over old package activation automatically.",
+    "- Never select HUB-PKG-AUTHORING here (handled deterministically by /AT parser). Do NOT select leaf modules.",
+    "- Router ONLY dispatches Hub-owned requirement IDs via evidence_requirement_ids (e.g. [\"E1\"]); NEVER originate new evidence needs or invent IDs. If hub.evidence.needed=false, evidence_requirement_ids MUST be [].",
     "",
     "Registered active packages (entrypoints only):",
     packageLines,
     "",
-    "AIS external evidence dispatch (needs_ais) per portion:",
-    "- Set needs_ais=true ONLY when that portion has material external-evidence needs, recency/changing facts, product prices/stock/specs verification, or an explicit web lookup request.",
-    "- If needs_ais=true, put a concise scope description in ais_scope; otherwise empty string.",
-    "",
     "Return ONLY valid JSON with this exact shape:",
-    '{"portions":[{"id":"P1","scope":"...","selected_packages":[],"needs_ais":false,"ais_scope":"","reason":""}]}',
+    '{"hub":{"evidence":{"needed":false,"requirements":[]}},"portions":[{"id":"P1","scope":"...","selected_packages":[],"evidence_requirement_ids":[],"reason":""}]}',
   ].join("\n");
 }
 
@@ -123,14 +165,72 @@ function extractJsonText(raw: string): string {
   return trimmed;
 }
 
+function validateHubEvidence(rawHub: unknown): HubEvidenceDecision {
+  if (!rawHub || typeof rawHub !== "object" || Array.isArray(rawHub)) {
+    throw new Error("Kết quả thiếu trường 'hub' hợp lệ do Hub CI sở hữu.");
+  }
+  const hubObj = rawHub as Record<string, unknown>;
+  const rawEvidence = hubObj.evidence;
+  if (!rawEvidence || typeof rawEvidence !== "object" || Array.isArray(rawEvidence)) {
+    throw new Error("Kết quả thiếu trường 'hub.evidence' hợp lệ.");
+  }
+  const evObj = rawEvidence as Record<string, unknown>;
+  if (typeof evObj.needed !== "boolean") {
+    throw new Error("Trường 'hub.evidence.needed' phải là boolean.");
+  }
+  if (!Array.isArray(evObj.requirements)) {
+    throw new Error("Trường 'hub.evidence.requirements' phải là mảng.");
+  }
+
+  const seenReqIds = new Set<string>();
+  const requirements: HubEvidenceRequirement[] = evObj.requirements.map((item, idx) => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) {
+      throw new Error(`Phần tử 'hub.evidence.requirements[${idx}]' phải là JSON object.`);
+    }
+    const reqObj = item as Record<string, unknown>;
+    if (typeof reqObj.id !== "string" || typeof reqObj.scope !== "string") {
+      throw new Error(
+        `Phần tử 'hub.evidence.requirements[${idx}]' phải có 'id' và 'scope' dạng chuỗi.`
+      );
+    }
+    const id = reqObj.id.trim();
+    const scope = reqObj.scope.trim();
+    if (!id) {
+      throw new Error(`Phần tử 'hub.evidence.requirements[${idx}].id' không được rỗng.`);
+    }
+    if (seenReqIds.has(id)) {
+      throw new Error(`Trùng lặp ID nhu cầu bằng chứng '${id}' trong 'hub.evidence.requirements'.`);
+    }
+    seenReqIds.add(id);
+    return { id, scope };
+  });
+
+  return {
+    needed: evObj.needed,
+    requirements,
+  };
+}
+
 function validatePortionEntry(
   raw: Record<string, unknown>,
   fallbackId: string,
   validPackages: Map<string, HubPackageSpec>
-): PortionRoute {
+): {
+  id: string;
+  scope: string;
+  selectedPackages: string[];
+  rawEvidenceRequirementIds: string[];
+  reason: string;
+} {
+  if ("needs_ais" in raw || "ais_scope" in raw) {
+    throw new Error(
+      `Root Router không được phép tự quyết định 'needs_ais'/'ais_scope' trong portion '${
+        typeof raw.id === "string" && raw.id.trim() ? raw.id.trim() : fallbackId
+      }' (chỉ được điều phối 'evidence_requirement_ids' thuộc hub.evidence).`
+    );
+  }
   const rawPkgs = raw.selected_packages;
-  const needsAis = raw.needs_ais;
-  const aisScope = raw.ais_scope;
+  const rawReqIds = raw.evidence_requirement_ids;
   const reason = raw.reason;
   const scope = typeof raw.scope === "string" && raw.scope.trim() ? raw.scope.trim() : "general";
   const id = typeof raw.id === "string" && raw.id.trim() ? raw.id.trim() : fallbackId;
@@ -138,11 +238,11 @@ function validatePortionEntry(
   if (!Array.isArray(rawPkgs) || !rawPkgs.every((v) => typeof v === "string")) {
     throw new Error(`Router field '${id}.selected_packages' phải là mảng chuỗi.`);
   }
-  if (typeof needsAis !== "boolean") {
-    throw new Error(`Router field '${id}.needs_ais' phải là boolean.`);
+  if (!Array.isArray(rawReqIds) || !rawReqIds.every((v) => typeof v === "string")) {
+    throw new Error(`Router field '${id}.evidence_requirement_ids' phải là mảng chuỗi.`);
   }
-  if (typeof aisScope !== "string" || typeof reason !== "string") {
-    throw new Error(`Router field '${id}.ais_scope' và 'reason' phải là chuỗi.`);
+  if (typeof reason !== "string") {
+    throw new Error(`Router field '${id}.reason' phải là chuỗi.`);
   }
 
   const selectedPackages: string[] = [];
@@ -159,12 +259,19 @@ function validatePortionEntry(
     }
   }
 
+  const rawEvidenceRequirementIds: string[] = [];
+  for (const reqId of rawReqIds as string[]) {
+    const trimmed = reqId.trim();
+    if (!rawEvidenceRequirementIds.includes(trimmed)) {
+      rawEvidenceRequirementIds.push(trimmed);
+    }
+  }
+
   return {
     id,
     scope,
     selectedPackages,
-    needsAis,
-    aisScope: aisScope.trim(),
+    rawEvidenceRequirementIds,
     reason: reason.trim(),
   };
 }
@@ -190,48 +297,128 @@ export function parseAndValidateRoute(rawText: string, snapshot: HubSnapshot): R
       "Root Router không được phép trả 'selected_leaves' (quyền chọn leaf thuộc về từng package)."
     );
   }
+  if ("needs_ais" in obj || "ais_scope" in obj) {
+    throw new Error(
+      "Root Router không được phép trả trường cũ 'needs_ais'/'ais_scope' (quyền quyết định bằng chứng thuộc về hub.evidence)."
+    );
+  }
+
+  const hubEvidence = validateHubEvidence(obj.hub);
+  const hubReqMap = new Map(hubEvidence.requirements.map((r) => [r.id, r]));
 
   const validPackages = new Map(snapshot.packages.map((p) => [p.packageId, p]));
   const rawPortions = obj.portions;
-  let portions: PortionRoute[];
-
-  if (Array.isArray(rawPortions)) {
-    if (rawPortions.length === 0) {
-      portions = [
-        {
-          id: "P1",
-          scope: "general",
-          selectedPackages: [],
-          needsAis: false,
-          aisScope: "",
-          reason: "Baseline (NONE)",
-        },
-      ];
-    } else {
-      const seenIds = new Set<string>();
-      portions = rawPortions.map((item, idx) => {
-        if (!item || typeof item !== "object" || Array.isArray(item)) {
-          throw new Error(`Phần tử portions[${idx}] phải là JSON object.`);
-        }
-        const entry = item as Record<string, unknown>;
-        if ("selected_leaves" in entry) {
-          throw new Error(
-            "Root Router không được phép trả 'selected_leaves' trong portion (quyền chọn leaf thuộc về từng package)."
-          );
-        }
-        const p = validatePortionEntry(entry, `P${idx + 1}`, validPackages);
-        if (seenIds.has(p.id)) {
-          throw new Error(`Trùng lặp portion id '${p.id}' trong kết quả Router.`);
-        }
-        seenIds.add(p.id);
-        return p;
-      });
-    }
-  } else if ("selected_packages" in obj) {
-    // Graceful compatibility if a model returns a single flat portion object without leaves
-    portions = [validatePortionEntry(obj, "P1", validPackages)];
-  } else {
+  if (!Array.isArray(rawPortions)) {
     throw new Error("Router output thiếu mảng 'portions' hợp lệ.");
+  }
+
+  const topEvidenceBlockers: string[] = [];
+  if (!hubEvidence.needed && hubEvidence.requirements.length > 0) {
+    topEvidenceBlockers.push(
+      "Kết quả không nhất quán: hub.evidence.needed=false nhưng vẫn khai báo requirements; nhánh bằng chứng bị chặn fail-closed."
+    );
+  }
+
+  let parsedPortions: Array<{
+    id: string;
+    scope: string;
+    selectedPackages: string[];
+    rawEvidenceRequirementIds: string[];
+    reason: string;
+  }>;
+
+  if (rawPortions.length === 0) {
+    parsedPortions = [
+      {
+        id: "P1",
+        scope: "general",
+        selectedPackages: [],
+        rawEvidenceRequirementIds: [],
+        reason: "Baseline (NONE)",
+      },
+    ];
+  } else {
+    const seenIds = new Set<string>();
+    parsedPortions = rawPortions.map((item, idx) => {
+      if (!item || typeof item !== "object" || Array.isArray(item)) {
+        throw new Error(`Phần tử portions[${idx}] phải là JSON object.`);
+      }
+      const entry = item as Record<string, unknown>;
+      if ("selected_leaves" in entry) {
+        throw new Error(
+          "Root Router không được phép trả 'selected_leaves' trong portion (quyền chọn leaf thuộc về từng package)."
+        );
+      }
+      const p = validatePortionEntry(entry, `P${idx + 1}`, validPackages);
+      if (seenIds.has(p.id)) {
+        throw new Error(`Trùng lặp portion id '${p.id}' trong kết quả Router.`);
+      }
+      seenIds.add(p.id);
+      return p;
+    });
+  }
+
+  let anyPortionDispatched = false;
+  const portions: PortionRoute[] = parsedPortions.map((p) => {
+    const pEvidenceBlockers: string[] = [];
+    let validIds: string[] = [];
+    let aisScope = "";
+    let needsAis = false;
+
+    if (p.rawEvidenceRequirementIds.length > 0) {
+      if (!hubEvidence.needed) {
+        const msg = `Router yêu cầu evidence_requirement_ids [${p.rawEvidenceRequirementIds.join(
+          ", "
+        )}] khi hub.evidence.needed=false; chặn nhánh AIS của portion ${p.id} (fail-closed).`;
+        pEvidenceBlockers.push(msg);
+      } else {
+        const invalidIds: string[] = [];
+        const resolvedScopes: string[] = [];
+        for (const reqId of p.rawEvidenceRequirementIds) {
+          const req = reqId ? hubReqMap.get(reqId) : undefined;
+          if (!req || !req.scope) {
+            invalidIds.push(reqId || "(empty)");
+          } else {
+            validIds.push(reqId);
+            resolvedScopes.push(req.scope);
+          }
+        }
+        if (invalidIds.length > 0) {
+          validIds = [];
+          const msg = `Router tham chiếu evidence_requirement_ids không hợp lệ [${invalidIds.join(
+            ", "
+          )}]; chặn nhánh AIS của portion ${p.id} (fail-closed).`;
+          pEvidenceBlockers.push(msg);
+        } else {
+          needsAis = true;
+          aisScope = resolvedScopes.join(" ; ");
+          anyPortionDispatched = true;
+        }
+      }
+    }
+
+    return {
+      id: p.id,
+      scope: p.scope,
+      selectedPackages: p.selectedPackages,
+      evidenceRequirementIds: validIds,
+      needsAis,
+      aisScope,
+      ...(pEvidenceBlockers.length > 0 ? { evidenceBlockers: pEvidenceBlockers } : {}),
+      reason: p.reason,
+    };
+  });
+
+  if (hubEvidence.needed) {
+    if (hubEvidence.requirements.length === 0) {
+      topEvidenceBlockers.push(
+        "Kết quả không nhất quán: hub.evidence.needed=true nhưng hub.evidence.requirements rỗng; nhánh AIS bị chặn fail-closed."
+      );
+    } else if (!anyPortionDispatched && portions.every((p) => !(p.evidenceBlockers?.length))) {
+      topEvidenceBlockers.push(
+        "Kết quả không nhất quán: hub.evidence.needed=true nhưng không có portion nào điều phối evidence_requirement_ids hợp lệ; nhánh AIS bị chặn fail-closed."
+      );
+    }
   }
 
   const selectedPackages: string[] = [];
@@ -255,10 +442,12 @@ export function parseAndValidateRoute(rawText: string, snapshot: HubSnapshot): R
   }
 
   return {
+    hubEvidence,
     portions,
     selectedPackages,
     needsAis,
     aisScope: aisScopes.join(" ; "),
+    ...(topEvidenceBlockers.length > 0 ? { evidenceBlockers: topEvidenceBlockers } : {}),
     reason: reasons.join(" | "),
   };
 }

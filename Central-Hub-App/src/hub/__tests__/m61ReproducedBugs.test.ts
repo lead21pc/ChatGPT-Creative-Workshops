@@ -26,9 +26,9 @@ const usage = (n: number): TokenUsage => ({ inputTokens: n, outputTokens: 0, tot
 const response = (text: string, n?: number): ModelResponse => ({
   text, model: "fixture", ...(n === undefined ? {} : { usage: usage(n) }),
 });
-const route = JSON.stringify({ portions: [{
+const route = JSON.stringify({ hub: { evidence: { needed: false, requirements: [] } }, portions: [{
   id: "P1", scope: "fixture", selected_packages: ["HUB-PKG-TECHNICAL"],
-  needs_ais: false, ais_scope: "", reason: "fixture",
+  evidence_requirement_ids: [], reason: "fixture",
 }] });
 const url = "https://example.org/fixture";
 const readFile = readerFromMap(createV22FixtureFiles());

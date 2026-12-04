@@ -240,7 +240,7 @@ describe("M3 Acceptance D — Cross-executor continuation (API <-> CLI) without 
     const files = createV22FixtureFiles();
     const apiTurn1 = makeStubAdapter(API_RESPONSES_PROFILE, (req) => {
       if (req.instructions.includes("Root Semantic Router")) {
-        return '{"portions":[{"id":"P1","scope":"turn1","selected_packages":[],"needs_ais":false,"ais_scope":"","reason":"base"}]}';
+        return '{"hub":{"evidence":{"needed":false,"requirements":[]}},"portions":[{"id":"P1","scope":"turn1","selected_packages":[],"evidence_requirement_ids":[],"reason":"base"}]}';
       }
       return "Câu trả lời từ API ở lượt 1.";
     });
@@ -264,7 +264,7 @@ describe("M3 Acceptance D — Cross-executor continuation (API <-> CLI) without 
       async codexTurn(req) {
         codexSeen.push(req);
         if (req.instructions.includes("Root Semantic Router")) {
-          return { text: '{"portions":[{"id":"P1","scope":"turn2","selected_packages":[],"needs_ais":false,"ais_scope":"","reason":"base"}]}' };
+          return { text: '{"hub":{"evidence":{"needed":false,"requirements":[]}},"portions":[{"id":"P1","scope":"turn2","selected_packages":[],"evidence_requirement_ids":[],"reason":"base"}]}' };
         }
         return { text: "Câu trả lời nối tiếp từ Codex CLI ở lượt 2." };
       },
@@ -293,7 +293,7 @@ describe("M3 Acceptance D — Cross-executor continuation (API <-> CLI) without 
     // Reverse direction: Turn 3 switches from Codex CLI back to OpenAI API
     const apiTurn3 = makeStubAdapter(API_CHAT_PROFILE, (req) => {
       if (req.instructions.includes("Root Semantic Router")) {
-        return '{"portions":[{"id":"P1","scope":"turn3","selected_packages":[],"needs_ais":false,"ais_scope":"","reason":"base"}]}';
+        return '{"hub":{"evidence":{"needed":false,"requirements":[]}},"portions":[{"id":"P1","scope":"turn3","selected_packages":[],"evidence_requirement_ids":[],"reason":"base"}]}';
       }
       return "Câu trả lời nối tiếp từ API ở lượt 3.";
     });
@@ -324,7 +324,7 @@ describe("M3 Acceptance E & F — Same-turn fallback provenance & narrow non-fal
     });
     const apiFallback = makeStubAdapter(API_CHAT_PROFILE, (req) => {
       if (req.instructions.includes("Root Semantic Router")) {
-        return '{"portions":[{"id":"P1","scope":"fallback test","selected_packages":["HUB-PKG-TECHNICAL"],"needs_ais":false,"ais_scope":"","reason":"tech"}]}';
+        return '{"hub":{"evidence":{"needed":false,"requirements":[]}},"portions":[{"id":"P1","scope":"fallback test","selected_packages":["HUB-PKG-TECHNICAL"],"evidence_requirement_ids":[],"reason":"tech"}]}';
       }
       return "Câu trả lời duy nhất từ API fallback.";
     });
@@ -425,7 +425,7 @@ describe("M3 Acceptance G, H & I — AIS fallback to Local Tool Loop, capability
     let loopStep = 0;
     const apiFallback = makeStubAdapter(API_CHAT_PROFILE, (req) => {
       if (req.instructions.includes("Root Semantic Router")) {
-        return '{"portions":[{"id":"P1","scope":"spec check","selected_packages":[],"needs_ais":true,"ais_scope":"spec v2","reason":"verify"}]}';
+        return '{"hub":{"evidence":{"needed":true,"requirements":[{"id":"E1","scope":"spec v2"}]}},"portions":[{"id":"P1","scope":"spec check","selected_packages":[],"evidence_requirement_ids":["E1"],"reason":"verify"}]}';
       }
       if (req.instructions.includes("Search Contract Classifier")) {
         return JSON.stringify({
@@ -524,7 +524,7 @@ describe("M3 Acceptance G, H & I — AIS fallback to Local Tool Loop, capability
               {
                 message: {
                   content:
-                    '{"portions":[{"id":"P1","scope":"chat","selected_packages":[],"needs_ais":false,"ais_scope":"","reason":"ok"}]}',
+                    '{"hub":{"evidence":{"needed":false,"requirements":[]}},"portions":[{"id":"P1","scope":"chat","selected_packages":[],"evidence_requirement_ids":[],"reason":"ok"}]}',
                 },
               },
             ],

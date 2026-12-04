@@ -70,41 +70,54 @@ describe("Root Router ownership & independent portion validation", () => {
     const snap = await loadHubSnapshot(readerFromMap(createV22FixtureFiles()));
     const multi = parseAndValidateRoute(
       JSON.stringify({
+        hub: {
+          evidence: {
+            needed: false,
+            requirements: [],
+          },
+        },
         portions: [
           {
             id: "P1",
             scope: "CPU throttling diagnosis",
             selected_packages: ["HUB-PKG-TECHNICAL"],
-            needs_ais: false,
-            ais_scope: "",
+            evidence_requirement_ids: [],
             reason: "technical diagnosis",
           },
           {
             id: "P2",
             scope: "Film comparison",
             selected_packages: ["HUB-PKG-MEDIA"],
-            needs_ais: false,
-            ais_scope: "",
+            evidence_requirement_ids: [],
             reason: "film analysis",
           },
         ],
       }),
       snap
     );
+    expect(multi.hubEvidence).toEqual({ needed: false, requirements: [] });
     expect(multi.portions.length).toBe(2);
     expect(multi.selectedPackages).toEqual(["HUB-PKG-TECHNICAL", "HUB-PKG-MEDIA"]);
 
     // Reject Root Router returning selected_leaves (ownership violation)
     expect(() =>
       parseAndValidateRoute(
-        '{"selected_packages":["HUB-PKG-MEDIA"],"selected_leaves":[{"package_id":"HUB-PKG-MEDIA","leaf_ids":["HUB-MEDIA-MOVIE"]}],"needs_ais":false,"ais_scope":"","reason":"film"}',
+        '{"hub":{"evidence":{"needed":false,"requirements":[]}},"portions":[{"id":"P1","scope":"film","selected_packages":["HUB-PKG-MEDIA"],"evidence_requirement_ids":[],"reason":"film"}],"selected_leaves":[{"package_id":"HUB-PKG-MEDIA","leaf_ids":["HUB-MEDIA-MOVIE"]}]}',
         snap
       )
     ).toThrow(/quyền chọn leaf thuộc về từng package/);
 
+    // Reject obsolete Router-owned needs_ais / ais_scope
     expect(() =>
       parseAndValidateRoute(
-        '{"portions":[{"id":"P1","scope":"x","selected_packages":["HUB-PKG-FAKE"],"needs_ais":false,"ais_scope":"","reason":""}]}',
+        '{"hub":{"evidence":{"needed":false,"requirements":[]}},"portions":[{"id":"P1","scope":"x","selected_packages":[],"needs_ais":false,"ais_scope":"","reason":""}]}',
+        snap
+      )
+    ).toThrow(/needs_ais/);
+
+    expect(() =>
+      parseAndValidateRoute(
+        '{"hub":{"evidence":{"needed":false,"requirements":[]}},"portions":[{"id":"P1","scope":"x","selected_packages":["HUB-PKG-FAKE"],"evidence_requirement_ids":[],"reason":""}]}',
         snap
       )
     ).toThrow(/không tồn tại/);
@@ -162,15 +175,20 @@ describe("runCentralHubTurn orchestrator (M1 integrity)", () => {
 
     const routerMock = makeMockAdapter((req, callIdx) => {
       if (callIdx === 0) {
-        // Root Router: admits HUB-PKG-SHOPPING only, NO leaves
+        // Root Router: admits HUB-PKG-SHOPPING only and dispatches Hub-owned E1, NO leaves
         return JSON.stringify({
+          hub: {
+            evidence: {
+              needed: true,
+              requirements: [{ id: "E1", scope: "current laptop prices" }],
+            },
+          },
           portions: [
             {
               id: "P1",
               scope: "compare current laptop prices",
               selected_packages: ["HUB-PKG-SHOPPING"],
-              needs_ais: true,
-              ais_scope: "current laptop prices",
+              evidence_requirement_ids: ["E1"],
               reason: "shopping price lookup",
             },
           ],
@@ -213,21 +231,20 @@ describe("runCentralHubTurn orchestrator (M1 integrity)", () => {
 
     const routerMock = makeMockAdapter(() =>
       JSON.stringify({
+        hub: { evidence: { needed: false, requirements: [] } },
         portions: [
           {
             id: "P1",
             scope: "cooking question",
             selected_packages: ["HUB-PKG-FOOD"],
-            needs_ais: false,
-            ais_scope: "",
+            evidence_requirement_ids: [],
             reason: "food",
           },
           {
             id: "P2",
             scope: "thermal throttling",
             selected_packages: ["HUB-PKG-TECHNICAL"],
-            needs_ais: false,
-            ais_scope: "",
+            evidence_requirement_ids: [],
             reason: "technical",
           },
         ],

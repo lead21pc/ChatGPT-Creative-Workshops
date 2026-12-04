@@ -22,9 +22,16 @@ function hasCompleteIdentifiedTurns(history: readonly HistoryMessage[]): boolean
   });
 }
 
-export function resolveMainHistory(history: HistoryMessage[], policy?: HistoryContextPolicy): {
-  history: HistoryMessage[]; mode: HistoryContextMode; warning?: typeof INVALID_HISTORY_BOUNDARY_WARNING;
-} {
+export interface ResolvedHistoryContext {
+  history: HistoryMessage[];
+  mode: HistoryContextMode;
+  warning?: typeof INVALID_HISTORY_BOUNDARY_WARNING;
+}
+
+export function resolveActiveHistory(
+  history: HistoryMessage[],
+  policy?: HistoryContextPolicy
+): ResolvedHistoryContext {
   if (policy?.historyContextMode === "full" ||
     (policy?.historyContextMode === undefined && policy?.contextBoundaryAfterMessageId === undefined)) {
     return { history, mode: "full" };
@@ -37,6 +44,8 @@ export function resolveMainHistory(history: HistoryMessage[], policy?: HistoryCo
   }
   return { history: history.slice(index + 1), mode: "boundary" };
 }
+
+export const resolveMainHistory = resolveActiveHistory;
 
 export function canStartNewHistoryContext(messages: readonly ChatMessage[]): boolean {
   const history = eligibleHistory(messages);

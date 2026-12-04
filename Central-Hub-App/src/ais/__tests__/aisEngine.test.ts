@@ -266,7 +266,7 @@ describe("AIS Core Service modes (Local Pipeline, Local Tool Loop, CLI Native + 
     });
     const apiFallback = makeAdapter(API_PROFILE, (req) => {
       if (req.instructions.includes("Root Semantic Router")) {
-        return '{"portions":[{"id":"P1","scope":"latest price","selected_packages":[],"needs_ais":true,"ais_scope":"latest price","reason":"price"}]}';
+        return '{"hub":{"evidence":{"needed":true,"requirements":[{"id":"E1","scope":"latest price"}]}},"portions":[{"id":"P1","scope":"latest price","selected_packages":[],"evidence_requirement_ids":["E1"],"reason":"price"}]}';
       }
       if (req.instructions.includes("rewritten_query")) {
         return '{"rewritten_query":"laptop price"}';
@@ -333,7 +333,7 @@ describe("AIS Core Service modes (Local Pipeline, Local Tool Loop, CLI Native + 
   it("Reports honest AIS NOT_EXECUTED when CLI Native AIS hits 5h limit and no Brave key is configured", async () => {
     const apiFallback = makeAdapter(API_PROFILE, (req) => {
       if (req.instructions.includes("Root Semantic Router")) {
-        return '{"portions":[{"id":"P1","scope":"check","selected_packages":[],"needs_ais":true,"ais_scope":"check","reason":"check"}]}';
+        return '{"hub":{"evidence":{"needed":true,"requirements":[{"id":"E1","scope":"check"}]}},"portions":[{"id":"P1","scope":"check","selected_packages":[],"evidence_requirement_ids":["E1"],"reason":"check"}]}';
       }
       return "Không thể tìm kiếm ngoài vì AIS chưa thực thi.";
     });

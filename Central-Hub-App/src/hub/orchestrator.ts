@@ -62,7 +62,7 @@ import type {
 } from "./types";
 
 import { TurnUsageCoverage } from "./usageCoverage";
-import { resolveMainHistory, type HistoryContextPolicy, type HistoryMessage } from "./historyContext";
+import { resolveActiveHistory, type HistoryContextPolicy, type HistoryMessage } from "./historyContext";
 
 export const DEFAULT_AIS_SETTINGS: AisSettings = {
   timeBudgetSecs: null,
@@ -218,8 +218,12 @@ function buildFinalInstructions(params: {
       const leaves = Object.values(p.selectedLeaves).flat();
       const leafPart = leaves.length > 0 ? ` | leaves: ${leaves.join(", ")}` : "";
       const blockerPart = p.blockers.length > 0 ? ` | BLOCKERS: ${p.blockers.join("; ")}` : "";
+      const evidencePart =
+        p.evidenceRequirementIds && p.evidenceRequirementIds.length > 0
+          ? ` | evidence: ${p.evidenceRequirementIds.join(", ")} (${p.aisScope})`
+          : "";
       runtimeNotes.push(
-        `- [${p.id}] status=${p.status} | scope=${p.scope} | owners=${owners}${leafPart}${blockerPart}`
+        `- [${p.id}] status=${p.status} | scope=${p.scope} | owners=${owners}${leafPart}${evidencePart}${blockerPart}`
       );
     }
     if (params.portions.some((p) => p.status !== "ready")) {
@@ -543,6 +547,7 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
   let routerUsage: TokenUsage | undefined;
   let usedRouterAdapter: ModelAdapter = input.routerAdapter;
   let routeDecision: RouteDecision = {
+    hubEvidence: { needed: false, requirements: [] },
     portions: [],
     selectedPackages: [],
     needsAis: false,
@@ -590,6 +595,7 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
       executionState: execState,
       executionSteps: [...executionSteps],
       mainCapabilities,
+      hubEvidence: routeDecision.hubEvidence,
       ais: effectiveAis,
       routeReason: routeDecision.reason,
       routerUsage: coverage.knownUsage("router") ?? routerUsage,
@@ -627,6 +633,11 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
     throwTurnCancelled("not_executed");
   }
 
+  const activeHistory = directives.authoring
+    ? { history: directives.authoring.form === "/AT" ? [] : input.history, mode: undefined, warning: undefined }
+    : resolveActiveHistory(input.history, input.historyContext);
+  if (activeHistory.warning) warnings.push(activeHistory.warning);
+
   if (directives.authoring) {
     const authPkg = pkgById.get("HUB-PKG-AUTHORING");
     if (!authPkg) {
@@ -657,11 +668,13 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
     }
 
     routeDecision = {
+      hubEvidence: { needed: false, requirements: [] },
       portions: [
         {
           id: "P1",
           scope: `Authoring ${directives.authoring.form}`,
           selectedPackages: ["HUB-PKG-AUTHORING"],
+          evidenceRequirementIds: [],
           needsAis: false,
           aisScope: "",
           reason: `Nhận diện trực tiếp lệnh ${directives.authoring.form} bằng parser tất định.`,
@@ -680,6 +693,7 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
       resolvedPackages: resolvedPkgs.map((p) => p.packageId),
       directDependencyEdges: closure.directEdges,
       selectedLeaves: {},
+      evidenceRequirementIds: [],
       needsAis: false,
       aisScope: "",
       status: "ready",
@@ -697,7 +711,7 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
     emitPhase("routing", "Đang phân tách portion và phân loại gói (Root Router)…");
     const routerPrompt = buildCompactRouterPrompt(snapshot);
     const routerMessages: ModelMessage[] = [
-      ...input.history.slice(-6),
+      ...activeHistory.history,
       { role: "user", content: input.userText },
     ];
 
@@ -785,9 +799,16 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
       throw new ExecutionError(routeStep.state, routeStep.detail, buildPartialTrace(routeStep.state));
     }
 
+    if (routeDecision.evidenceBlockers && routeDecision.evidenceBlockers.length > 0) {
+      blockers.push(...routeDecision.evidenceBlockers);
+    }
+
     // Resolve each independent portion separately: REQUIRES closure -> entry SOURCE_RESOLUTION -> package-owned leaf selection
     for (const portion of routeDecision.portions) {
-      const pBlockers: string[] = [];
+      const pBlockers: string[] = [...(portion.evidenceBlockers ?? [])];
+      if (portion.evidenceBlockers && portion.evidenceBlockers.length > 0) {
+        blockers.push(...portion.evidenceBlockers.map((b) => `[${portion.id}] ${b}`));
+      }
       const pResolvedPkgIds: string[] = [];
       const pSelectedLeaves: Record<string, string[]> = {};
 
@@ -936,10 +957,13 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
         }
       }
 
+      const hasPackageBlockers = pBlockers.some(
+        (b) => !(portion.evidenceBlockers ?? []).includes(b)
+      );
       const status: PortionResolution["status"] =
         pBlockers.length === 0
           ? "ready"
-          : portion.selectedPackages.length > 0 && pResolvedPkgIds.length === 0
+          : portion.selectedPackages.length > 0 && pResolvedPkgIds.length === 0 && hasPackageBlockers
           ? "blocked"
           : "partial_blocked";
 
@@ -951,6 +975,7 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
         resolvedPackages: pResolvedPkgIds,
         directDependencyEdges: closure.directEdges,
         selectedLeaves: pSelectedLeaves,
+        evidenceRequirementIds: portion.evidenceRequirementIds,
         needsAis: portion.needsAis,
         aisScope: portion.aisScope,
         status,
@@ -987,13 +1012,28 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
     }
 
     const requestedSpans = directives.searchSpans.map((s) => s.instruction);
-    const semanticScope =
-      activeAisPortions
-        .map((p) => p.aisScope)
-        .filter(Boolean)
-        .join(" ; ") || routeDecision.aisScope;
+    const hubEvidenceRequirements = activeAisPortions.flatMap((p) =>
+      (p.evidenceRequirementIds ?? []).map((reqId) => {
+        const req = routeDecision.hubEvidence.requirements.find((r) => r.id === reqId);
+        return {
+          portionId: p.id,
+          requirementId: reqId,
+          scope: req?.scope ?? p.aisScope,
+        };
+      })
+    );
+    const semanticScope = activeAisPortions
+      .map((p) => p.aisScope)
+      .filter(Boolean)
+      .join(" ; ");
     const question =
-      requestedSpans.length > 0 ? requestedSpans.join(" ; ") : semanticScope || input.userText;
+      requestedSpans.length > 0
+        ? requestedSpans.join(" ; ")
+        : hubEvidenceRequirements.length > 1
+          ? hubEvidenceRequirements
+              .map((r) => `[${r.portionId}/${r.requirementId}] ${r.scope}`)
+              .join(" ; ")
+          : semanticScope || input.userText;
 
     const aisContractRes = await resolveAisContract(snapshot, input.readFile);
     aisStartedAt = performance.now();
@@ -1021,6 +1061,7 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
             requestedSpans,
             semanticScope,
             portionScopes: activeAisPortions.map((p) => p.scope),
+            hubEvidenceRequirements,
             signal: scope.signal,
           });
           searchContract = built.contract;
@@ -1230,20 +1271,16 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
     }
   }
 
-  const mainHistory = directives.authoring
-    ? { history: directives.authoring.form === "/AT" ? [] : input.history, mode: undefined, warning: undefined }
-    : resolveMainHistory(input.history, input.historyContext);
-  if (mainHistory.warning) warnings.push(mainHistory.warning);
   mainHistoryTrace = {
-    ...(mainHistory.mode ? { historyContextMode: mainHistory.mode } : {}),
-    historyMessageCount: mainHistory.history.length,
-    historyPayloadBytes: new TextEncoder().encode(mainHistory.history.map((m) => m.content).join("")).byteLength,
+    ...(activeHistory.mode ? { historyContextMode: activeHistory.mode } : {}),
+    historyMessageCount: activeHistory.history.length,
+    historyPayloadBytes: new TextEncoder().encode(activeHistory.history.map((m) => m.content).join("")).byteLength,
   };
   // Enforce /AT and ordinary Main history boundaries physically in messages.
   const finalMessages: ModelMessage[] =
     directives.authoring?.form === "/AT"
       ? [{ role: "user", content: input.userText }]
-      : [...mainHistory.history, { role: "user", content: input.userText }];
+      : [...activeHistory.history, { role: "user", content: input.userText }];
 
   const finalInstructions = buildFinalInstructions({
     snapshot,
@@ -1367,6 +1404,7 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
     executionState: mainStep.state,
     executionSteps,
     mainCapabilities,
+    hubEvidence: routeDecision.hubEvidence,
     ais: aisPacket,
     routeReason: routeDecision.reason,
     routerUsage,

@@ -17,8 +17,8 @@ const profile: ProviderProfile = { id: "m61b", name: "M61B", kind: "openai-compa
   supportsTemperature: false, supportsJsonMode: true, streaming: true };
 const usage: TokenUsage = { inputTokens: 20, outputTokens: 10, totalTokens: 30, cachedTokens: 5 };
 const answer = (text = "answer", known = true): ModelResponse => ({ text, model: "fixture", ...(known ? { usage } : {}) });
-const route = (packages: string[] = []) => JSON.stringify({ portions: [{ id: "P1", scope: "fixture",
-  selected_packages: packages, needs_ais: false, ais_scope: "", reason: "fixture" }] });
+const route = (packages: string[] = []) => JSON.stringify({ hub: { evidence: { needed: false, requirements: [] } }, portions: [{ id: "P1", scope: "fixture",
+  selected_packages: packages, evidence_requirement_ids: [], reason: "fixture" }] });
 const url = "https://example.org/m61b";
 const readFile = readerFromMap(createV22FixtureFiles());
 function adapter(fn: (req: ModelRequest) => ModelResponse | Promise<ModelResponse>, kind = profile.kind): ModelAdapter {
