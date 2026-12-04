@@ -230,7 +230,9 @@ public sealed class IssueCoordinator : IDisposable
     public async Task<HydratedIssueView> RecordDecisionAsync(
         string issueId,
         UserDecisionKind kind,
-        string? note = null)
+        string? note = null,
+        string? targetResultId = null,
+        string? targetRevisionId = null)
     {
         var gate = GetLock(issueId);
         await gate.WaitAsync().ConfigureAwait(false);
@@ -238,8 +240,22 @@ public sealed class IssueCoordinator : IDisposable
         {
             var issue = _store.LoadIssue(issueId);
             var now = DateTimeOffset.UtcNow;
-            var targetRevisionId = issue.CurrentRevisionId;
-            var targetResultId = issue.CurrentResultId ?? issue.LatestValidResultId;
+            targetRevisionId ??= issue.CurrentRevisionId;
+            if (kind is UserDecisionKind.AcceptConclusion or UserDecisionKind.RejectConclusion)
+            {
+                if (targetResultId is null || targetResultId != issue.CurrentResultId
+                    || targetRevisionId != issue.CurrentRevisionId)
+                    throw new InvalidOperationException("Chỉ được chấp nhận/từ chối đúng kết quả hiện hành đang hiển thị.");
+            }
+            if (targetResultId is not null)
+            {
+                var target = _store.TryLoadResult(issueId, targetResultId);
+                if (target is null || target.InputRevisionId != targetRevisionId
+                    || !issue.Results.Any(r => r.ResultId == targetResultId))
+                    throw new InvalidOperationException("Kết quả đích không khớp revision hoặc không thuộc issue.");
+            }
+            else if (!issue.Revisions.Any(r => r.RevisionId == targetRevisionId))
+                throw new InvalidOperationException("Revision đích không tồn tại.");
 
             var nextNumber = issue.CurrentRevisionNumber + 1;
             var nextRevId = $"R{nextNumber}";

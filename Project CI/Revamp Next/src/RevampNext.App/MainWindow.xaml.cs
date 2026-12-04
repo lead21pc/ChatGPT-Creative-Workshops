@@ -13,6 +13,13 @@ public partial class MainWindow : Window
     private HydratedIssueView? _currentView;
     private string? _inspectedHistoricalResultId;
     private bool _suppressSelectionEvents;
+    private int _selectionVersion;
+    private ReasonerResult? _displayedResult;
+    private readonly Dictionary<string, Task<CallExecutionReport>> _pending = new();
+    private readonly Dictionary<string, (string? CallId, string Title, string Detail)> _errors = new();
+    private sealed record EditorDraft(string Title, string Problem, string Context, List<string> Refs,
+        string Correction, string Decision);
+    private readonly Dictionary<string, EditorDraft> _drafts = new();
 
     public MainWindow(IssueCoordinator coordinator, string dataRoot)
     {
@@ -95,15 +102,24 @@ public partial class MainWindow : Window
             return;
         }
 
-        _config.ConfiguredModelId = model;
-        _config.CredentialTargetName = target;
-        _coordinator.SaveConfig(_config);
-        RefreshCredentialStatusUi();
+        try
+        {
+            var candidate = new AppConfig
+            {
+                ProviderId = _config.ProviderId, ConfiguredModelId = model, CredentialTargetName = target,
+                MaxContextChars = _config.MaxContextChars, MaxOutputTokens = _config.MaxOutputTokens,
+                TimeoutSeconds = _config.TimeoutSeconds
+            };
+            _coordinator.SaveConfig(candidate);
+            _config = _coordinator.LoadConfig();
+            LoadConfigIntoUi();
+            RefreshCredentialStatusUi();
+        }
+        catch (Exception ex) { ShowError("Chưa lưu cấu hình", ex.Message); }
     }
 
     private void RecheckCredButton_Click(object sender, RoutedEventArgs e)
     {
-        _config.CredentialTargetName = CredentialTargetBox.Text.Trim();
         RefreshCredentialStatusUi();
     }
 
@@ -140,201 +156,137 @@ public partial class MainWindow : Window
 
     private async void NewIssueButton_Click(object sender, RoutedEventArgs e)
     {
-        DismissError();
-        var issue = await _coordinator.CreateIssueAsync(
-            title: $"Issue mới ({DateTime.Now:HH:mm:ss})",
-            problemStatement: string.Empty,
-            suppliedContext: string.Empty);
-
-        _inspectedHistoricalResultId = null;
-        await OpenAndRenderIssueAsync(issue.IssueId);
-        RefreshIssuesList(issue.IssueId);
+        try
+        {
+            RememberDraft();
+            var issue = await _coordinator.CreateIssueAsync($"Issue mới ({DateTime.Now:HH:mm:ss})", "", "");
+            await OpenAndRenderIssueAsync(issue.IssueId, true);
+            RefreshIssuesList();
+        }
+        catch (Exception ex) { ShowError("Chưa tạo được issue", ex.Message); }
     }
 
     private async void IssuesListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_suppressSelectionEvents)
-        {
-            return;
-        }
+        if (_suppressSelectionEvents || IssuesListBox.SelectedItem is not IssueListItemVm selected) return;
+        RememberDraft();
+        try { await OpenAndRenderIssueAsync(selected.IssueId, true); }
+        catch (Exception ex) { ShowError("Không mở được issue", ex.Message); }
+    }
 
-        if (IssuesListBox.SelectedItem is IssueListItemVm selected)
+    private async Task<bool> CommitFromUiAsync(Func<Task<HydratedIssueView>> save, string issueId,
+        bool reloadEditors = false, Action? afterSave = null)
+    {
+        try
         {
-            DismissError();
-            _inspectedHistoricalResultId = null;
-            await OpenAndRenderIssueAsync(selected.IssueId);
+            var committed = await save();
+            if (_currentView?.Issue.IssueId == issueId)
+            {
+                _currentView = committed;
+                afterSave?.Invoke();
+                _inspectedHistoricalResultId = null;
+                RenderCurrentView(reloadEditors);
+            }
+            RefreshIssuesList();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            SetIssueError(issueId, null, "Chưa lưu thay đổi", ex.Message);
+            return false;
         }
     }
 
     private async void ToggleIssueStatusButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_currentView is null)
-        {
-            return;
-        }
-
+        if (_currentView is null) return;
+        var id = _currentView.Issue.IssueId;
         var next = _currentView.Issue.Status == IssueStatus.Open ? IssueStatus.Closed : IssueStatus.Open;
-        _currentView = await _coordinator.SetIssueStatusAsync(_currentView.Issue.IssueId, next);
-        RenderCurrentView();
-        RefreshIssuesList(_currentView.Issue.IssueId);
+        await CommitFromUiAsync(() => _coordinator.SetIssueStatusAsync(id, next), id);
     }
 
-    private async void SaveRevisionButton_Click(object sender, RoutedEventArgs e)
+    private async Task<bool> SaveRevisionAsync()
     {
-        if (_currentView is null)
-        {
-            return;
-        }
-
-        DismissError();
-        _inspectedHistoricalResultId = null;
-        _currentView = await _coordinator.UpdateProblemAndContextAsync(
-            _currentView.Issue.IssueId,
-            IssueTitleBox.Text,
-            ProblemBox.Text,
-            ContextBox.Text,
-            GetSelectedReferenceKeysFromUi());
-
-        RenderCurrentView();
-        RefreshIssuesList(_currentView.Issue.IssueId);
+        if (_currentView is null) return false;
+        var id = _currentView.Issue.IssueId;
+        var title = IssueTitleBox.Text;
+        var problem = ProblemBox.Text;
+        var context = ContextBox.Text;
+        var refs = GetSelectedReferenceKeysFromUi();
+        return await CommitFromUiAsync(() => _coordinator.UpdateProblemAndContextAsync(id, title, problem, context, refs), id, true);
     }
+
+    private async void SaveRevisionButton_Click(object sender, RoutedEventArgs e) => await SaveRevisionAsync();
 
     private async void SubmitReasonerButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_currentView is null)
-        {
-            return;
-        }
-
-        DismissError();
-        _inspectedHistoricalResultId = null;
-
-        // Commit any unsaved problem/context/reference edits into a new revision before invoking Reasoner,
-        // so the call is strictly bound to the visible input state.
-        if (HasUnsavedEditorChanges(_currentView.Issue))
-        {
-            _currentView = await _coordinator.UpdateProblemAndContextAsync(
-                _currentView.Issue.IssueId,
-                IssueTitleBox.Text,
-                ProblemBox.Text,
-                ContextBox.Text,
-                GetSelectedReferenceKeysFromUi());
-            RenderCurrentView();
-            RefreshIssuesList(_currentView.Issue.IssueId);
-        }
-
+        if (_currentView is null) return;
         var issueId = _currentView.Issue.IssueId;
-        var activeRevisionId = _currentView.Issue.CurrentRevisionId;
-
-        PendingCallBanner.Visibility = Visibility.Visible;
-        PendingCallText.Text = $"Đang gọi Reasoner ({_config.ProviderId} / {_config.ConfiguredModelId}) cho revision {activeRevisionId}... Giao diện vẫn thao tác được bình thường.";
-        SubmitReasonerButton.IsEnabled = false;
-
+        if (_pending.ContainsKey(issueId)) return;
+        if (HasUnsavedEditorChanges(_currentView.Issue) && !await SaveRevisionAsync()) return;
+        if (_currentView?.Issue.IssueId != issueId) return;
+        DismissError();
+        var task = _coordinator.SubmitReasonerCallAsync(issueId, _config);
+        _pending[issueId] = task;
+        RenderInteractionState();
+        string? callId = _coordinator.GetActiveCallId(issueId);
         try
         {
-            var report = await _coordinator.SubmitReasonerCallAsync(issueId, _config);
-
+            var report = await task;
+            callId = report.CallRecord.CallId;
             RefreshCredentialStatusUi();
-
-            if (_currentView?.Issue.IssueId == issueId)
-            {
-                await OpenAndRenderIssueAsync(issueId);
-            }
-
-            RefreshIssuesList(issueId);
-
+            if (_currentView?.Issue.IssueId == issueId) await OpenAndRenderIssueAsync(issueId);
+            RefreshIssuesList();
             if (report.CallRecord.Status is CallStatus.Failed or CallStatus.TimedOut or CallStatus.Cancelled)
-            {
-                ShowError(
-                    $"Lỗi gọi Reasoner ({report.CallRecord.ErrorCode ?? report.CallRecord.Status.ToString()})",
-                    report.CallRecord.ErrorMessage ?? "Không hoàn tất được yêu cầu.");
-            }
+                SetIssueError(issueId, callId, $"Lỗi gọi Reasoner ({report.CallRecord.ErrorCode})",
+                    report.CallRecord.ErrorMessage ?? "Không hoàn tất yêu cầu.");
             else if (report.WasStale)
-            {
-                ShowError(
-                    "Kết quả thuộc revision cũ (không tự động đặt làm hiện hành)",
-                    $"Kết quả từ {report.CallRecord.CallId} thuộc revision {report.CallRecord.InputRevisionId}, trong khi issue đã chuyển sang revision mới hơn. Kết quả đã được lưu vào lịch sử.");
-            }
+                SetIssueError(issueId, callId, "Kết quả đã lưu vào lịch sử",
+                    $"Kết quả {callId} thuộc {report.CallRecord.InputRevisionId}, chưa phản ánh revision mới.");
         }
-        catch (ContextTooLargeException ex)
-        {
-            ShowError("Ngữ cảnh vượt giới hạn an toàn (CONTEXT_TOO_LARGE)", ex.Message);
-        }
-        catch (SemanticPackageException ex)
-        {
-            ShowError("Lỗi gói Semantic Package", ex.Message);
-        }
-        catch (ActiveCallExistsException ex)
-        {
-            ShowError("Đang có yêu cầu hoạt động", ex.Message);
-        }
-        catch (Exception ex)
-        {
-            var (sanitized, _) = SecretSanitizer.Sanitize(ex.Message);
-            ShowError("Lỗi ứng dụng", sanitized);
-        }
+        catch (Exception ex) { SetIssueError(issueId, callId, "Lỗi ứng dụng / Reasoner", ex.Message); }
         finally
         {
-            PendingCallBanner.Visibility = Visibility.Collapsed;
-            SubmitReasonerButton.IsEnabled = _currentView is not null && !_coordinator.HasActiveCall(_currentView.Issue.IssueId);
+            if (_pending.TryGetValue(issueId, out var owner) && ReferenceEquals(owner, task)) _pending.Remove(issueId);
+            RenderInteractionState();
         }
     }
 
     private void CancelCallButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_currentView is null)
-        {
-            return;
-        }
-
-        _coordinator.CancelActiveCall(_currentView.Issue.IssueId);
-        PendingCallText.Text = "Đang hủy yêu cầu Reasoner... (kết quả đến muộn sẽ không được đặt làm hiện hành)";
+        if (_currentView is null) return;
+        var id = _currentView.Issue.IssueId;
+        var callId = _coordinator.GetActiveCallId(id);
+        if (callId is not null) _coordinator.CancelActiveCall(id, callId);
+        RenderInteractionState();
     }
 
     private async void AddCorrectionButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_currentView is null)
-        {
-            return;
-        }
-
+        if (_currentView is null) return;
+        var id = _currentView.Issue.IssueId;
         var text = CorrectionInputBox.Text.Trim();
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            ShowError("Thiếu nội dung chỉnh sửa", "Hãy nhập nội dung correction trước khi ghi.");
-            return;
-        }
-
-        DismissError();
-        _inspectedHistoricalResultId = null;
-        _currentView = await _coordinator.AddCorrectionAsync(_currentView.Issue.IssueId, text);
-        CorrectionInputBox.Text = string.Empty;
-        RenderCurrentView();
-        RefreshIssuesList(_currentView.Issue.IssueId);
+        if (string.IsNullOrWhiteSpace(text)) { ShowError("Thiếu nội dung chỉnh sửa", "Hãy nhập correction trước khi ghi."); return; }
+        await CommitFromUiAsync(() => _coordinator.AddCorrectionAsync(id, text), id,
+            afterSave: () => { if (CorrectionInputBox.Text.Trim() == text) CorrectionInputBox.Clear(); });
     }
 
     private async void AcceptConclusionButton_Click(object sender, RoutedEventArgs e) =>
         await RecordDecisionFromUiAsync(UserDecisionKind.AcceptConclusion);
-
     private async void RejectConclusionButton_Click(object sender, RoutedEventArgs e) =>
         await RecordDecisionFromUiAsync(UserDecisionKind.RejectConclusion);
-
     private async void ContinueInvestigationButton_Click(object sender, RoutedEventArgs e) =>
         await RecordDecisionFromUiAsync(UserDecisionKind.ContinueInvestigation);
 
     private async Task RecordDecisionFromUiAsync(UserDecisionKind kind)
     {
-        if (_currentView is null)
-        {
-            return;
-        }
-
-        DismissError();
-        _inspectedHistoricalResultId = null;
-        _currentView = await _coordinator.RecordDecisionAsync(_currentView.Issue.IssueId, kind, DecisionNoteBox.Text);
-        DecisionNoteBox.Text = string.Empty;
-        RenderCurrentView();
-        RefreshIssuesList(_currentView.Issue.IssueId);
+        if (_currentView is null) return;
+        var id = _currentView.Issue.IssueId;
+        var note = DecisionNoteBox.Text;
+        var resultId = _displayedResult?.ResultId;
+        var revisionId = _displayedResult?.InputRevisionId ?? _currentView.Issue.CurrentRevisionId;
+        await CommitFromUiAsync(() => _coordinator.RecordDecisionAsync(id, kind, note, resultId, revisionId), id,
+            afterSave: () => { if (DecisionNoteBox.Text == note) DecisionNoteBox.Clear(); });
     }
 
     private void ResultsHistoryListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -362,13 +314,34 @@ public partial class MainWindow : Window
 
     private void DismissErrorButton_Click(object sender, RoutedEventArgs e) => DismissError();
 
-    private async Task OpenAndRenderIssueAsync(string issueId)
+    private async Task OpenAndRenderIssueAsync(string issueId, bool switching = false)
     {
-        _currentView = await _coordinator.OpenIssueAsync(issueId);
-        RenderCurrentView();
+        var version = switching ? ++_selectionVersion : _selectionVersion;
+        var view = await _coordinator.OpenIssueAsync(issueId);
+        if (version != _selectionVersion || (!switching && _currentView?.Issue.IssueId != issueId)) return;
+        _currentView = view;
+        if (switching) { _inspectedHistoricalResultId = null; CorrectionInputBox.Clear(); DecisionNoteBox.Clear(); }
+        RenderCurrentView(switching);
+        if (switching && _drafts.TryGetValue(issueId, out var draft)) RestoreDraft(draft);
     }
 
-    private void RenderCurrentView()
+    private EditorDraft CaptureDraft() => new(IssueTitleBox.Text, ProblemBox.Text, ContextBox.Text,
+        GetSelectedReferenceKeysFromUi(), CorrectionInputBox.Text, DecisionNoteBox.Text);
+    private void RememberDraft()
+    {
+        if (_currentView is not null) _drafts[_currentView.Issue.IssueId] = CaptureDraft();
+    }
+    private void RestoreDraft(EditorDraft d)
+    {
+        IssueTitleBox.Text = d.Title; ProblemBox.Text = d.Problem; ContextBox.Text = d.Context;
+        RefHistoryCheck.IsChecked = d.Refs.Contains("history");
+        RefArchitectureCheck.IsChecked = d.Refs.Contains("architecture");
+        RefVerificationCheck.IsChecked = d.Refs.Contains("verification");
+        RefHandoffCheck.IsChecked = d.Refs.Contains("handoff");
+        CorrectionInputBox.Text = d.Correction; DecisionNoteBox.Text = d.Decision;
+    }
+
+    private void RenderCurrentView(bool reloadEditors = false)
     {
         if (_currentView is null)
         {
@@ -381,6 +354,7 @@ public partial class MainWindow : Window
         IssueDocumentPanel.Visibility = Visibility.Visible;
 
         var issue = _currentView.Issue;
+        var draft = reloadEditors ? null : CaptureDraft();
         IssueTitleBox.Text = issue.Title;
         RevisionBadgeText.Text = $"Revision hiện tại: {issue.CurrentRevisionId}";
 
@@ -396,7 +370,8 @@ public partial class MainWindow : Window
         RefVerificationCheck.IsChecked = issue.SelectedReferenceKeys.Contains("verification");
         RefHandoffCheck.IsChecked = issue.SelectedReferenceKeys.Contains("handoff");
 
-        SubmitReasonerButton.IsEnabled = !_coordinator.HasActiveCall(issue.IssueId);
+        if (draft is not null) RestoreDraft(draft);
+        RenderInteractionState();
 
         // Explicit Revision Mismatch warning per Contract §13.1
         if (issue.CurrentResultId is null)
@@ -432,6 +407,8 @@ public partial class MainWindow : Window
         }
 
         var issue = _currentView.Issue;
+        _displayedResult = null;
+        AcceptConclusionButton.IsEnabled = RejectConclusionButton.IsEnabled = false;
         ReasonerResult? displayed = null;
         var inspectingExplicitHistorical = false;
 
@@ -487,6 +464,11 @@ public partial class MainWindow : Window
         ResultModelProvenanceText.Text =
             $"Provider: {displayed.ProviderId}  |  Model cấu hình: {displayed.ConfiguredModelId}  |  Model provider trả về: {reportedModel}  |  Usage: {usageLabel}";
 
+        _displayedResult = displayed;
+        AcceptConclusionButton.IsEnabled = RejectConclusionButton.IsEnabled = isCurrentForActiveRevision;
+        AcceptConclusionButton.ToolTip = RejectConclusionButton.ToolTip = isCurrentForActiveRevision
+            ? $"Quyết định cho {displayed.InputRevisionId} / {displayed.ResultId}"
+            : "Kết quả lịch sử: chấp nhận/từ chối bị vô hiệu hóa. Hãy tạo kết quả cho revision hiện tại.";
         var wp = displayed.WorkProduct;
         ConclusionValueText.Text = wp.CurrentConclusion.ToString();
         ConclusionExplanationText.Text = wp.ConclusionExplanation;
@@ -638,15 +620,33 @@ public partial class MainWindow : Window
             || !issue.SelectedReferenceKeys.SequenceEqual(currentRefs, StringComparer.Ordinal);
     }
 
-    private void ShowError(string title, string detail)
+    private void RenderInteractionState()
     {
-        ErrorTitleText.Text = title;
-        ErrorDetailText.Text = detail;
-        ErrorBanner.Visibility = Visibility.Visible;
+        var id = _currentView?.Issue.IssueId;
+        var callId = id is null ? null : _coordinator.GetActiveCallId(id);
+        var pending = id is not null && (_pending.ContainsKey(id) || callId is not null);
+        PendingCallBanner.Visibility = pending ? Visibility.Visible : Visibility.Collapsed;
+        PendingCallText.Text = pending ? $"Issue {id} | Call {callId ?? "đang chuẩn bị"} | Đang chờ Reasoner" : "";
+        CancelCallButton.IsEnabled = callId is not null;
+        SubmitReasonerButton.IsEnabled = id is not null && !pending;
+        if (_errors.TryGetValue(id ?? "config", out var error))
+        {
+            ErrorTitleText.Text = error.Title;
+            ErrorDetailText.Text = $"Issue: {id ?? "cấu hình"} | Call: {error.CallId ?? "không áp dụng"}\n{error.Detail}";
+            ErrorBanner.Visibility = Visibility.Visible;
+        }
+        else ErrorBanner.Visibility = Visibility.Collapsed;
     }
-
+    private void SetIssueError(string id, string? callId, string title, string detail)
+    {
+        _errors[id] = (callId, title, SecretSanitizer.Sanitize(detail).SanitizedText);
+        RenderInteractionState();
+    }
+    private void ShowError(string title, string detail) =>
+        SetIssueError(_currentView?.Issue.IssueId ?? "config", null, title, detail);
     private void DismissError()
     {
-        ErrorBanner.Visibility = Visibility.Collapsed;
+        _errors.Remove(_currentView?.Issue.IssueId ?? "config");
+        RenderInteractionState();
     }
 }
