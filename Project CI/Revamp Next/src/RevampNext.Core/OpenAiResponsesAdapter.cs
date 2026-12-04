@@ -12,7 +12,8 @@ public sealed record ReasonerInvocationRequest(
     string Instructions,
     string UserPayload,
     int MaxOutputTokens,
-    int TimeoutSeconds);
+    int TimeoutSeconds,
+    string? PreparedRequestBody = null);
 
 public enum AdapterOutcomeKind
 {
@@ -159,36 +160,7 @@ public sealed class OpenAiResponsesAdapter : IReasonerAdapter, IDisposable
                 string.Empty);
         }
 
-        var payloadNode = new JsonObject
-        {
-            ["model"] = request.ConfiguredModelId,
-            ["instructions"] = request.Instructions,
-            ["input"] = new JsonArray
-            {
-                new JsonObject
-                {
-                    ["role"] = "user",
-                    ["content"] = request.UserPayload
-                }
-            },
-            ["tools"] = new JsonArray(),
-            ["tool_choice"] = "none",
-            ["store"] = false,
-            ["stream"] = false,
-            ["max_output_tokens"] = request.MaxOutputTokens,
-            ["text"] = new JsonObject
-            {
-                ["format"] = new JsonObject
-                {
-                    ["type"] = "json_schema",
-                    ["name"] = "revamp_semantic_work_product",
-                    ["strict"] = true,
-                    ["schema"] = WorkProductValidator.BuildStrictJsonSchema()
-                }
-            }
-        };
-
-        var payloadJson = payloadNode.ToJsonString();
+        var payloadJson = request.PreparedRequestBody ?? BuildRequestBody(request);
         var (sanitizedRequestSummary, _) = SecretSanitizer.Sanitize(
             $"POST {_endpoint} | model={request.ConfiguredModelId} | tools=[] | tool_choice=none | store=false | stream=false | instructionsChars={request.Instructions.Length} | userChars={request.UserPayload.Length}",
             [secret]);
@@ -318,6 +290,40 @@ public sealed class OpenAiResponsesAdapter : IReasonerAdapter, IDisposable
                 sanitizedRequestSummary,
                 string.Empty);
         }
+    }
+
+    public static string BuildRequestBody(ReasonerInvocationRequest request)
+    {
+        var payloadNode = new JsonObject
+        {
+            ["model"] = request.ConfiguredModelId,
+            ["instructions"] = request.Instructions,
+            ["input"] = new JsonArray
+            {
+                new JsonObject
+                {
+                    ["role"] = "user",
+                    ["content"] = request.UserPayload
+                }
+            },
+            ["tools"] = new JsonArray(),
+            ["tool_choice"] = "none",
+            ["store"] = false,
+            ["stream"] = false,
+            ["max_output_tokens"] = request.MaxOutputTokens,
+            ["text"] = new JsonObject
+            {
+                ["format"] = new JsonObject
+                {
+                    ["type"] = "json_schema",
+                    ["name"] = "revamp_semantic_work_product",
+                    ["strict"] = true,
+                    ["schema"] = WorkProductValidator.BuildStrictJsonSchema()
+                }
+            }
+        };
+
+        return payloadNode.ToJsonString();
     }
 
     private static async Task<byte[]> ReadBoundedBytesAsync(HttpContent content, CancellationToken ct)

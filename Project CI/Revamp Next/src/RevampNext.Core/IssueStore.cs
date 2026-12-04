@@ -93,7 +93,9 @@ public sealed partial class IssueStore
             throw new FileNotFoundException($"Không tìm thấy issue '{issueId}'.", path);
         }
 
-        return AtomicFileStore.ReadJson<Issue>(path);
+        var issue = AtomicFileStore.ReadJson<Issue>(path);
+        ValidateCurrentPointer(issue);
+        return issue;
     }
 
     public Issue SaveIssue(Issue issue)
@@ -101,13 +103,18 @@ public sealed partial class IssueStore
         ArgumentNullException.ThrowIfNull(issue);
         ValidateSafeId(issue.IssueId, nameof(issue.IssueId));
 
-        if (!string.IsNullOrWhiteSpace(issue.CurrentResultId) && !ResultExists(issue.IssueId, issue.CurrentResultId))
-        {
-            throw new InvalidOperationException(
-                $"Không thể trỏ CurrentResultId tới '{issue.CurrentResultId}' khi artifact chưa được lưu trên đĩa.");
-        }
+        ValidateCurrentPointer(issue);
 
         return Write(GetIssueFilePath(issue.IssueId), issue);
+    }
+
+    private void ValidateCurrentPointer(Issue issue)
+    {
+        if (string.IsNullOrWhiteSpace(issue.CurrentResultId)) return;
+        var target = TryLoadResult(issue.IssueId, issue.CurrentResultId);
+        if (target is null || target.InputRevisionId != issue.CurrentRevisionId
+            || target.InputRevisionNumber != issue.CurrentRevisionNumber)
+            throw new InvalidOperationException("CurrentResultId không trỏ vào artifact hợp lệ của revision hiện tại.");
     }
 
     public void SaveCall(string issueId, ReasonerCallRecord call)
@@ -131,6 +138,8 @@ public sealed partial class IssueStore
         ArgumentNullException.ThrowIfNull(result);
         ValidateSafeId(issueId, nameof(issueId));
         ValidateSafeId(result.ResultId, nameof(result.ResultId));
+        WorkProductValidator.ValidateStoredResult(result);
+        if (result.IssueId != issueId) throw new InvalidDataException("Issue ID của result không khớp.");
         Write(GetResultFilePath(issueId, result.ResultId), result);
     }
 
@@ -139,14 +148,20 @@ public sealed partial class IssueStore
         ValidateSafeId(issueId, nameof(issueId));
         ValidateSafeId(resultId, nameof(resultId));
         var path = GetResultFilePath(issueId, resultId);
-        return File.Exists(path) ? AtomicFileStore.ReadJson<ReasonerResult>(path) : null;
+        if (!File.Exists(path)) return null;
+        var result = AtomicFileStore.ReadJson<ReasonerResult>(path);
+        WorkProductValidator.ValidateStoredResult(result);
+        if (result.IssueId != issueId || result.ResultId != resultId)
+            throw new InvalidDataException("Định danh artifact không khớp đường dẫn.");
+        return result;
     }
 
     public bool ResultExists(string issueId, string resultId)
     {
         ValidateSafeId(issueId, nameof(issueId));
         ValidateSafeId(resultId, nameof(resultId));
-        return File.Exists(GetResultFilePath(issueId, resultId));
+        try { return TryLoadResult(issueId, resultId) is not null; }
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidDataException) { return false; }
     }
 
     /// <summary>

@@ -122,11 +122,19 @@ public sealed class GuiHardeningTests
             await Open(w, a.IssueId);
             Assert.True(Control<Button>(w, "AcceptConclusionButton").IsEnabled);
             await coord.AddCorrectionAsync(a.IssueId, "R2 correction");
+            var secondCall = coord.SubmitReasonerCallAsync(a.IssueId, new AppConfig());
+            await Until(() => adapter.Calls.Count == 2);
+            adapter.Calls[1].SetResult(HardeningTests.Success("R2 result"));
+            await secondCall;
             await Open(w, a.IssueId);
+            Assert.True(Control<Button>(w, "AcceptConclusionButton").IsEnabled);
+            Control<ListBox>(w, "ResultsHistoryListBox").SelectedIndex = 0;
             Assert.False(Control<Button>(w, "AcceptConclusionButton").IsEnabled);
             Assert.False(Control<Button>(w, "RejectConclusionButton").IsEnabled);
             await Assert.ThrowsAsync<InvalidOperationException>(() => coord.RecordDecisionAsync(a.IssueId,
                 UserDecisionKind.AcceptConclusion, targetResultId: r1.ResultId, targetRevisionId: "R1"));
+            Click(w, "BackToLatestResultButton");
+            Assert.True(Control<Button>(w, "AcceptConclusionButton").IsEnabled);
             store.BeforeWrite = _ => throw new IOException("INJECTED_WRITE_FAILURE");
             Control<TextBox>(w, "ProblemBox").Text = "Draft survives";
             Click(w, "SaveRevisionButton");
@@ -139,7 +147,7 @@ public sealed class GuiHardeningTests
             Assert.Equal("Unsaved correction", Control<TextBox>(w, "CorrectionInputBox").Text);
             Assert.Single(store.LoadIssue(a.IssueId).Corrections);
             Control<TextBox>(w, "DecisionNoteBox").Text = "Unsaved decision";
-            Click(w, "ContinueInvestigationButton");
+            Click(w, "AcceptConclusionButton");
             await Task.Yield();
             Assert.Equal("Unsaved decision", Control<TextBox>(w, "DecisionNoteBox").Text);
             Assert.Empty(store.LoadIssue(a.IssueId).Decisions);

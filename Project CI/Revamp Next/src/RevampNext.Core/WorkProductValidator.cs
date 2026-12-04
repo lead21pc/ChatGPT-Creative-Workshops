@@ -118,6 +118,7 @@ public static class WorkProductValidator
         using (doc)
         {
             var root = doc.RootElement;
+            RejectDuplicateFields(root);
             if (root.ValueKind != JsonValueKind.Object)
             {
                 throw new InvalidWorkProductException("JSON gốc của provider không phải object.");
@@ -222,6 +223,7 @@ public static class WorkProductValidator
         using (innerDoc)
         {
             var obj = innerDoc.RootElement;
+            RejectDuplicateFields(obj);
             if (obj.ValueKind != JsonValueKind.Object)
             {
                 throw new InvalidWorkProductException("WorkProduct không phải JSON object.");
@@ -236,7 +238,7 @@ public static class WorkProductValidator
             var currentUnderstanding = RequireNonEmptyString(obj, "current_understanding");
             var diagnosis = RequireNonEmptyString(obj, "diagnosis");
             var conclusionRaw = RequireNonEmptyString(obj, "current_conclusion");
-            if (!Enum.TryParse<ConclusionType>(conclusionRaw, ignoreCase: false, out var conclusion))
+            if (!TryNamedEnum<ConclusionType>(conclusionRaw, out var conclusion))
             {
                 throw new InvalidWorkProductException($"CurrentConclusion không hợp lệ: '{conclusionRaw}'.");
             }
@@ -264,13 +266,13 @@ public static class WorkProductValidator
 
                 var claimText = RequireNonEmptyString(claimEl, "claim_text");
                 var classRaw = RequireNonEmptyString(claimEl, "classification");
-                if (!Enum.TryParse<ClaimClassification>(classRaw, ignoreCase: false, out var classification))
+                if (!TryNamedEnum<ClaimClassification>(classRaw, out var classification))
                 {
                     throw new InvalidWorkProductException($"Classification của claim không hợp lệ: '{classRaw}'.");
                 }
 
                 var basisStatusRaw = RequireNonEmptyString(claimEl, "basis_status");
-                if (!Enum.TryParse<BasisStatus>(basisStatusRaw, ignoreCase: false, out var basisStatus))
+                if (!TryNamedEnum<BasisStatus>(basisStatusRaw, out var basisStatus))
                 {
                     throw new InvalidWorkProductException($"BasisStatus của claim không hợp lệ: '{basisStatusRaw}'.");
                 }
@@ -315,6 +317,41 @@ public static class WorkProductValidator
                 EvidenceNeededNext = RequireNullableString(obj, "evidence_needed_next")
             };
         }
+    }
+
+    private static bool TryNamedEnum<T>(string text, out T value) where T : struct, Enum
+    {
+        value = default;
+        return Enum.GetNames<T>().Contains(text, StringComparer.Ordinal) && Enum.TryParse(text, out value);
+    }
+
+    private static void RejectDuplicateFields(JsonElement node)
+    {
+        if (node.ValueKind == JsonValueKind.Object)
+        {
+            var keys = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var p in node.EnumerateObject())
+            {
+                if (!keys.Add(p.Name)) throw new InvalidWorkProductException($"Trường JSON bị lặp: '{p.Name}'.");
+                RejectDuplicateFields(p.Value);
+            }
+        }
+        else if (node.ValueKind == JsonValueKind.Array)
+            foreach (var item in node.EnumerateArray()) RejectDuplicateFields(item);
+    }
+
+    public static void ValidateStoredResult(ReasonerResult result)
+    {
+        var wp = result.WorkProduct;
+        if (string.IsNullOrWhiteSpace(result.ResultId) || string.IsNullOrWhiteSpace(result.CallId)
+            || string.IsNullOrWhiteSpace(result.IssueId) || string.IsNullOrWhiteSpace(result.InputRevisionId)
+            || result.InputRevisionNumber < 1 || result.PackageProvenance?.CoreSent is null
+            || wp is null || string.IsNullOrWhiteSpace(wp.CurrentUnderstanding)
+            || string.IsNullOrWhiteSpace(wp.Diagnosis) || string.IsNullOrWhiteSpace(wp.ConclusionExplanation)
+            || !Enum.IsDefined(wp.CurrentConclusion) || wp.MaterialClaims is null || wp.Unknowns is null
+            || wp.MaterialClaims.Any(c => c is null || string.IsNullOrWhiteSpace(c.ClaimText)
+                || !Enum.IsDefined(c.Classification) || !Enum.IsDefined(c.BasisStatus)))
+            throw new InvalidDataException("Artifact kết quả không đầy đủ hoặc sai cấu trúc.");
     }
 
     private static ProviderUsage? ParseUsage(JsonElement root)

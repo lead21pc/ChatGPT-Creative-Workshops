@@ -185,6 +185,15 @@ public sealed class CoordinatorAndAdapterLoopbackTests : IDisposable
         Assert.Null(capturedBody["previous_response_id"]);
         Assert.True(capturedBody["text"]!["format"]!["strict"]!.GetValue<bool>());
 
+        // The durable snapshot must reconstruct exactly the actual wire body, including schema and runtime envelope.
+        var snapshot = report.CallRecord.EffectiveInput;
+        Assert.True(JsonNode.DeepEquals(capturedBody, JsonNode.Parse(snapshot.RequestBodyJson)));
+        Assert.Equal(capturedBody["instructions"]!.GetValue<string>(), snapshot.InstructionsText);
+        Assert.Equal(config.TimeoutSeconds, snapshot.TimeoutSeconds);
+        Assert.Equal(config.MaxContextChars, snapshot.MaxContextChars);
+        Assert.Contains("Runtime envelope", snapshot.InstructionsText);
+        Assert.Contains("json_schema", snapshot.RequestBodyJson);
+
         // Verify zero secret leakage across all persisted files
         AssertNoSecretOnDisk(_dataRoot, SentinelSecret);
     }

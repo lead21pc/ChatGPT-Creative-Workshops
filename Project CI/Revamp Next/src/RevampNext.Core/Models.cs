@@ -181,6 +181,11 @@ public sealed class EffectiveInputSnapshot
     public string IssueId { get; set; } = string.Empty;
     public string InputRevisionId { get; set; } = string.Empty;
     public SentPackageProvenance PackageProvenance { get; set; } = null!;
+    public string InstructionsText { get; set; } = string.Empty;
+    public string RequestBodyJson { get; set; } = string.Empty;
+    public string Endpoint { get; set; } = string.Empty;
+    public int TimeoutSeconds { get; set; }
+    public int MaxContextChars { get; set; }
     public int InstructionsCharCount { get; set; }
     public string UserPayloadText { get; set; } = string.Empty;
     public int TotalCharCount { get; set; }

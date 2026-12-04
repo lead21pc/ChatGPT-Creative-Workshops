@@ -68,6 +68,7 @@ public partial class MainWindow : Window
         ProviderIdText.Text = _config.ProviderId;
         ModelIdBox.Text = _config.ConfiguredModelId;
         CredentialTargetBox.Text = _config.CredentialTargetName;
+        EffectiveConfigText.Text = $"Chờ: {_config.TimeoutSeconds}s | Giới hạn output: {_config.MaxOutputTokens} token | Ngữ cảnh: {_config.MaxContextChars} ký tự";
     }
 
     private void RefreshCredentialStatusUi()
@@ -360,6 +361,7 @@ public partial class MainWindow : Window
 
         var statusLabel = issue.Status == IssueStatus.Open ? "Đang mở" : "Đã đóng";
         IssueMetaText.Text = $"ID: {issue.IssueId}  |  Trạng thái: {statusLabel}  |  Cập nhật: {issue.LastModifiedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm:ss}";
+        if (issue.DataWasSanitized) IssueMetaText.Text += " | Dữ liệu đã được lọc secret trước khi lưu";
         ToggleIssueStatusButton.Content = issue.Status == IssueStatus.Open ? "Đóng Issue" : "Mở lại Issue";
 
         ProblemBox.Text = issue.ProblemStatement;
@@ -469,6 +471,8 @@ public partial class MainWindow : Window
         AcceptConclusionButton.ToolTip = RejectConclusionButton.ToolTip = isCurrentForActiveRevision
             ? $"Quyết định cho {displayed.InputRevisionId} / {displayed.ResultId}"
             : "Kết quả lịch sử: chấp nhận/từ chối bị vô hiệu hóa. Hãy tạo kết quả cho revision hiện tại.";
+        if (displayed.DataWasSanitized || displayed.WorkProduct.DataWasSanitized)
+            ResultModelProvenanceText.Text += " | Nội dung đã được lọc secret";
         var wp = displayed.WorkProduct;
         ConclusionValueText.Text = wp.CurrentConclusion.ToString();
         ConclusionExplanationText.Text = wp.ConclusionExplanation;
@@ -587,6 +591,7 @@ public partial class MainWindow : Window
             sb.AppendLine($"Core Sent: {prov.CoreSent.CanonicalPath} (sha256={prov.CoreSent.Sha256}, bytes={prov.CoreSent.ByteSize})");
             sb.AppendLine($"Conditional Refs Sent ({prov.ConditionalReferencesSent.Count}): {(prov.ConditionalReferencesSent.Count == 0 ? "none" : string.Join(", ", prov.ConditionalReferencesSent.Select(r => r.Key)))}");
             sb.AppendLine($"Packaged Refs NOT Sent ({prov.PackagedReferencesNotSent.Count}): {string.Join(", ", prov.PackagedReferencesNotSent)}");
+            sb.AppendLine($"Effective input: instructions={latestCall.EffectiveInput.InstructionsText.Length} chars; request body={latestCall.EffectiveInput.RequestBodyJson.Length} chars; sanitized={latestCall.EffectiveInput.DataWasSanitized}; timeout={latestCall.EffectiveInput.TimeoutSeconds}s");
             sb.AppendLine($"Request Summary (Sanitized): {latestCall.SanitizedRequestSummary}");
             sb.AppendLine();
         }

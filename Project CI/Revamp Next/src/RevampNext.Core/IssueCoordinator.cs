@@ -328,6 +328,7 @@ public sealed class IssueCoordinator : IDisposable
         CancellationToken externalCancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(config);
+        config = SecretSanitizer.Protect(config); // Freeze configuration for the entire call.
 
         var gate = GetLock(issueId);
         string callId;
@@ -335,6 +336,7 @@ public sealed class IssueCoordinator : IDisposable
         AssembledContext assembled;
         CancellationTokenSource callCts;
         ActiveCall active;
+        ReasonerInvocationRequest invocation;
 
         await gate.WaitAsync(externalCancellationToken).ConfigureAwait(false);
         try
@@ -353,10 +355,25 @@ public sealed class IssueCoordinator : IDisposable
                 : _store.TryLoadResult(issue.IssueId, issue.LatestValidResultId);
 
             // May throw ContextTooLargeException — stops cleanly before mutating issue or creating a call.
-            assembled = ContextAssembler.Build(issue, package, latestResult, config.MaxContextChars);
+            var targets = new Dictionary<string, ReasonerResult>(StringComparer.Ordinal);
+            foreach (var decision in issue.Decisions.Where(d => d.IsActive && d.TargetResultId is not null))
+            {
+                var target = _store.TryLoadResult(issueId, decision.TargetResultId!)
+                    ?? throw new InvalidDataException($"Thiếu nội dung đích cho quyết định {decision.DecisionId}.");
+                targets[target.ResultId] = target;
+            }
+            assembled = ContextAssembler.Build(issue, package, latestResult, config.MaxContextChars, targets);
 
             callId = $"CALL-{DateTimeOffset.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid().ToString("N")[..6]}";
             var now = DateTimeOffset.UtcNow;
+            invocation = new ReasonerInvocationRequest(callId, config.ConfiguredModelId, config.CredentialTargetName,
+                assembled.Instructions, assembled.UserPayload, config.MaxOutputTokens, config.TimeoutSeconds);
+            var body = OpenAiResponsesAdapter.BuildRequestBody(invocation);
+            invocation = invocation with { PreparedRequestBody = body };
+            assembled.Snapshot.RequestBodyJson = body;
+            assembled.Snapshot.Endpoint = OpenAiResponsesAdapter.ProductionEndpoint;
+            assembled.Snapshot.TimeoutSeconds = config.TimeoutSeconds;
+            assembled.Snapshot.MaxContextChars = config.MaxContextChars;
 
             callRecord = new ReasonerCallRecord
             {
@@ -394,15 +411,6 @@ public sealed class IssueCoordinator : IDisposable
         AdapterCallOutcome outcome;
         try
         {
-            var invocation = new ReasonerInvocationRequest(
-                CallId: callId,
-                ConfiguredModelId: config.ConfiguredModelId,
-                CredentialTargetName: config.CredentialTargetName,
-                Instructions: assembled.Instructions,
-                UserPayload: assembled.UserPayload,
-                MaxOutputTokens: config.MaxOutputTokens,
-                TimeoutSeconds: config.TimeoutSeconds);
-
             outcome = await _adapter.InvokeAsync(invocation, callCts.Token).ConfigureAwait(false);
         }
         catch (Exception ex)

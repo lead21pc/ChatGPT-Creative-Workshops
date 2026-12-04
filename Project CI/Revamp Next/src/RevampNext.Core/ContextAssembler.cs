@@ -45,7 +45,8 @@ public static class ContextAssembler
         Issue issue,
         LoadedSemanticPackage package,
         ReasonerResult? latestValidResult,
-        int maxContextChars)
+        int maxContextChars,
+        IReadOnlyDictionary<string, ReasonerResult>? decisionTargets = null)
     {
         ArgumentNullException.ThrowIfNull(issue);
         ArgumentNullException.ThrowIfNull(package);
@@ -113,6 +114,21 @@ public static class ContextAssembler
                 var target = d.TargetResultId is null ? d.TargetRevisionId : $"{d.TargetRevisionId} / {d.TargetResultId}";
                 var notePart = string.IsNullOrWhiteSpace(d.Note) ? string.Empty : $" | note: {d.Note}";
                 userBuilder.AppendLine($"- [{d.DecisionId} | {d.Kind} | target: {target} | {d.AuthorityScope} | {d.CreatedAtUtc:O}{notePart}]");
+                if (d.TargetResultId is not null)
+                {
+                    var content = latestValidResult?.ResultId == d.TargetResultId ? latestValidResult
+                        : decisionTargets?.GetValueOrDefault(d.TargetResultId);
+                    if (content is null || content.IssueId != issue.IssueId || content.InputRevisionId != d.TargetRevisionId)
+                        throw new InvalidDataException($"Không dựng được nội dung đích cho quyết định {d.DecisionId}.");
+                    userBuilder.AppendLine("Decision target content (historical; User authority applies only as recorded):");
+                    userBuilder.AppendLine(System.Text.Json.JsonSerializer.Serialize(content.WorkProduct, JsonDefaults.Options));
+                }
+                else
+                {
+                    var revision = issue.Revisions.FirstOrDefault(r => r.RevisionId == d.TargetRevisionId)
+                        ?? throw new InvalidDataException($"Thiếu revision đích của quyết định {d.DecisionId}.");
+                    userBuilder.AppendLine($"Decision target request: {revision.ProblemStatement}\nTarget context: {revision.SuppliedContext}");
+                }
             }
         }
         userBuilder.AppendLine();
@@ -185,6 +201,7 @@ public static class ContextAssembler
             IssueId = issue.IssueId,
             InputRevisionId = issue.CurrentRevisionId,
             PackageProvenance = package.Provenance,
+            InstructionsText = instructions,
             InstructionsCharCount = instructions.Length,
             UserPayloadText = userPayload,
             TotalCharCount = totalChars,
