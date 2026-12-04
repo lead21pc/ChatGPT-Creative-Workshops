@@ -4,9 +4,9 @@ Ngày kiểm: 2026-12-04, Asia/Bangkok. Nguồn nghiệm thu: Revamp Semantic Ve
 
 ## A. STATUS
 
-**PHASE B BLOCKED — chờ xác nhận khả năng đọc trực tiếp của User.**
+**INITIAL SLICE PASS.**
 
-F1–F9 đã sửa và có test; không còn defect material đã biết sau kiểm cuối. Q1–Q8 đều PASS theo review ngoài target Reasoner. Chưa tuyên bố INITIAL SLICE PASS vì xác nhận User readability theo mục 17/21 của yêu cầu chưa được nhận. Đây là blocker nghiệm thu phụ thuộc User, không phải blocker kiến trúc.
+F1–F9 đã sửa và có test; không còn defect material đã biết sau kiểm cuối. Q1–Q8 đều PASS theo review ngoài target Reasoner. Ngày 2026-12-04, User trả lời “có” cho câu hỏi xác nhận đọc và phân biệt rõ revision hiện tại, result hiện hành/lịch sử, căn cứ và suy luận, unknown, quyết định User, provider/model và lỗi ứng dụng. Gate cuối theo mục 17/21 đã đóng; Phase B hoàn tất.
 
 ## B. BASELINE
 
@@ -16,7 +16,8 @@ F1–F9 đã sửa và có test; không còn defect material đã biết sau ki�
 - Branch: `main`; dùng working tree hiện tại, không tạo branch/worktree/stash.
 - Baseline không có staged changes. File `Project CI/Revamp Semantic Vertical Slice Contract v1.0.md` đã untracked trước task và được giữ nguyên; không stage/commit file đó.
 - Các commit source: `479434b` (secret/lifecycle), `fa472f9` (GUI/decision/draft/save), `8cf8d87` (validator/context/snapshot/artifact), `fe8bd99` (fixed campaign/capture tests), `00c8ec8` (history label/timeout), `3f51388` (crash recovery consistency).
-- Evidence/report được commit riêng sau source; SHA kết thúc repository được báo trong chat. Không push.
+- Evidence/report baseline: `df6b6d67862e6be33ca9c45932ce28b39c417ab4`; 7 commit Phase B đến mốc này đã được push fast-forward lên origin/main sau khi User xác nhận riêng đích công khai và payload. SHA remote đã được kiểm chứng.
+- Lần chốt nghiệm thu này chỉ cập nhật hồ sơ và commit local; SHA được báo trong chat. Giữ nguyên issue mới hiện có tại `qualification/readability/app-data/issues/ISS-20261204104145-a4348e/` đang untracked, không đưa vào commit nghiệm thu.
 
 ## C. FIXED FINDINGS
 
@@ -82,19 +83,18 @@ Quan sát trực tiếp trên GUI thật bằng bản sao Q2/Q5/Q8, tách khỏi
 
 Ảnh và kết quả quan sát: `readability/01-current.png` đến `08-application-error.png`; `09-release-launch.png` xác nhận launch. `readability/check.json` ghi rõ state.
 
-**Xác nhận trực tiếp của User: PENDING.** Đã yêu cầu trong chat. Không thay quan sát của Codex bằng sự xác nhận đọc hiểu của User.
+**Xác nhận trực tiếp của User: PASS — USER-CONFIRMED, 2026-12-04.** Sau khi báo đã thấy GUI, User trả lời “có” cho câu hỏi xác nhận toàn bộ các distinction nêu trên. Phần này được ghi riêng với quan sát GUI của Codex và đánh giá semantic Q1–Q8.
 
 ## G. CONTRACT COMPLIANCE
 
-Chỉ còn gate User readability chưa đóng. Không phát hiện deviation material khác trong phạm vi đã kiểm. Chưa tuyên bố INITIAL SLICE PASS.
+Không còn deviation material đã biết trong phạm vi nghiệm thu. F1–F9, application correctness, Q1–Q8 và User readability đều đạt; chốt INITIAL SLICE PASS theo Contract v1.0.
 
 ## H. DEFERRED
 
-Host, MCP, execution (gồm Git/shell), fallback provider, CLI reasoner, multi-provider. Không bắt đầu các phần này và không push remote.
+Host, MCP, execution (gồm Git/shell), fallback provider, CLI reasoner, multi-provider. Không bắt đầu các phần này. Việc xuất bản Git riêng của task được ghi tại mục B.
 
 ## I. KNOWN LIMITATIONS
 
-- Cần User xác nhận distinction trên GUI/ảnh đọc được.
 - Q1–Q8 là một campaign feasibility, không chứng minh long-term robustness hoặc mọi ngữ cảnh thật.
 - ContextTooLarge tiếp tục dừng rõ, không cắt ngầm; không thêm context-reduction UI.
 - Secret protection gồm pattern nhận diện và known credential tại adapter boundary; không phải DLP cho mọi dạng bí mật/biến đổi tùy ý.
@@ -103,4 +103,7 @@ Host, MCP, execution (gồm Git/shell), fallback provider, CLI reasoner, multi-p
 
 ## J. NEXT DESIGN QUESTION
 
-Chưa mở milestone kế tiếp. Chỉ khi gate User readability đạt và Phase B được chốt INITIAL SLICE PASS mới ghi nhận câu hỏi tiếp theo theo yêu cầu User; không tự triển khai Host.
+> How should one external Execution Host inspect/challenge
+> a Revamp plan without taking ownership of planning?
+
+Đây là câu hỏi thiết kế tiếp theo theo yêu cầu User, chưa được triển khai. Dừng tại Phase B hoàn tất; writer authority của Phase B kết thúc ở mốc này.

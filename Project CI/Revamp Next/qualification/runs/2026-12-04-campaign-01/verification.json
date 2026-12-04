@@ -8,12 +8,14 @@
   "calls": 10,
   "semanticCasesPass": 8,
   "structuralCasesPass": 8,
-  "userReadability": "PENDING_USER",
+  "userReadability": "PASS_USER_CONFIRMED",
   "finalSourceRevision": "3f513886360f508cc6856bde88376f02d9a0f178",
   "officialApplicationRevision": "fe8bd9977467b08dc22710c7e88e96429272ac72",
   "afterCampaignChanges": "Nhãn lịch sử tính theo revision; timeout eligibility được kiểm lại trước return; recovery đồng bộ full call/summary khi issue commit thất bại. Không đổi input/package/schema/request construction. Tất cả official calls Completed dưới timeout và Q8 reopen không có pending call, nên không có case semantic bị tác động cần rerun.",
   "maxCallDurationSeconds": 33.608708,
   "releaseBuild": "PASS",
   "releaseTests": "33/33 PASS",
-  "releaseLaunch": "PASS"
+  "releaseLaunch": "PASS",
+  "phaseBStatus": "INITIAL SLICE PASS",
+  "userReadabilityEvidence": "qualification/readability/check.json; xác nhận trực tiếp trong chat ngày 2026-12-04"
 }

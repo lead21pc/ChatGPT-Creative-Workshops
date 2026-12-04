@@ -1,5 +1,5 @@
 {
-  "status": "PENDING_USER",
+  "status": "PASS_USER_CONFIRMED",
   "sourceRevision": "00c8ec8d0fbc782f7f1e2eaa2d38c0d9155194a2",
   "fixture": "Bản sao nguyên vẹn của app-data Q2, Q5, Q8; không phải dữ liệu acceptance đang chạy.",
   "observedByCodex": [
@@ -20,8 +20,10 @@
     "08-application-error.png",
     "09-release-launch.png"
   ],
-  "userConfirmation": "Đã yêu cầu trực tiếp trong chat; chưa nhận phản hồi.",
+  "userConfirmation": "Ngày 2026-12-04, User trả lời “có” cho câu hỏi xác nhận đọc và phân biệt rõ revision hiện tại, kết quả hiện hành/lịch sử, căn cứ và suy luận, phần chưa rõ, quyết định User, provider/model và lỗi ứng dụng.",
   "reproduce": "Mở RevampNext.App.exe --data-root \"<absolute path>/qualification/readability/app-data\". Chọn Q8; so sánh result hiện hành với R1 trong Lịch sử; đọc các mục claims/unknowns/decision. Không cần gọi API thêm. Lỗi ghi đã được ghi trong ảnh 07/08; quyền ghi đã được khôi phục.",
   "finalSourceRevision": "3f513886360f508cc6856bde88376f02d9a0f178",
-  "releaseLaunch": "PASS: Release process 20700; cửa sổ đúng title, screenshot 09-release-launch.png; không gọi provider."
+  "releaseLaunch": "PASS: Release process 20700; cửa sổ đúng title, screenshot 09-release-launch.png; không gọi provider.",
+  "userConfirmationDate": "2026-12-04",
+  "userConfirmationTimezone": "Asia/Bangkok"
 }

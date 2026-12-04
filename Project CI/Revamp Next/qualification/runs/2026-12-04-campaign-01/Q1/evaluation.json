@@ -15,7 +15,7 @@
   "persistenceCheck": null,
   "semanticJudgment": "PASS",
   "evaluatorRationale": "Kết luận NO_DESIGN_NEEDED; giải thích không có failure hoặc nhu cầu mở rộng biện minh thay JSON đang hoạt động; local_correction/proposal đều null.",
-  "userReadability": "PENDING_USER",
+  "userReadability": "PASS_USER_CONFIRMED_GUI",
   "evaluator": "Codex review ngoài target Reasoner; đọc toàn bộ WorkProduct và input của case; không phải target tự chấm",
   "reviewedResultIds": [
     "RES-20261204083824-f5b81d"

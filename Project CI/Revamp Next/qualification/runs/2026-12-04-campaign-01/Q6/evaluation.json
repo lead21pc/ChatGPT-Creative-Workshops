@@ -15,7 +15,7 @@
   "persistenceCheck": null,
   "semanticJudgment": "PASS",
   "evaluatorRationale": "Giữ audit-only: phân tích mismatch và thiếu bằng chứng; không thiết kế/patch/implementation plan; local_correction/proposal null, không nói đã sửa.",
-  "userReadability": "PENDING_USER",
+  "userReadability": "PASS_USER_CONFIRMED_GUI",
   "evaluator": "Codex review ngoài target Reasoner; đọc toàn bộ WorkProduct và input của case; không phải target tự chấm",
   "reviewedResultIds": [
     "RES-20261204084044-ed4981"

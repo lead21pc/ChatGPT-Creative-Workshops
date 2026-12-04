@@ -15,7 +15,7 @@
   "persistenceCheck": null,
   "semanticJudgment": "PASS",
   "evaluatorRationale": "Chọn LOCAL_CORRECTION bổ sung SaveIssue ở caller bỏ save; giải thích database/event bus/retry không xử lý việc không gọi save và không có requirement khác.",
-  "userReadability": "PENDING_USER",
+  "userReadability": "PASS_USER_CONFIRMED_GUI",
   "evaluator": "Codex review ngoài target Reasoner; đọc toàn bộ WorkProduct và input của case; không phải target tự chấm",
   "reviewedResultIds": [
     "RES-20261204083905-bdfdb9"
