@@ -28,9 +28,12 @@ public partial class MainWindow : Window
         _config = _coordinator.LoadConfig();
 
         DataRootText.Text = $"Thư mục dữ liệu cục bộ:\n{dataRoot}";
-        LoadConfigIntoUi();
+        ApplyWorkAreaSizing();
+        InitializeSections();
+        AttachDraftIndicators();
         RefreshCredentialStatusUi();
         RefreshIssuesList();
+        RenderInteractionState();
     }
 
     private sealed record IssueListItemVm(
@@ -63,65 +66,33 @@ public partial class MainWindow : Window
 
     private sealed record ResultListVm(string ResultId, string SummaryLine);
 
-    private void LoadConfigIntoUi()
-    {
-        ProviderIdText.Text = _config.ProviderId;
-        ModelIdBox.Text = _config.ConfiguredModelId;
-        CredentialTargetBox.Text = _config.CredentialTargetName;
-        EffectiveConfigText.Text = $"Chờ: {_config.TimeoutSeconds}s | Giới hạn output: {_config.MaxOutputTokens} token | Ngữ cảnh: {_config.MaxContextChars} ký tự";
-    }
-
     private void RefreshCredentialStatusUi()
     {
         var status = _coordinator.GetCredentialStatus(_config);
-        CredConfiguredText.Text = status.IsReferenceConfigured
-            ? $"Target đã cấu hình: Có ({status.TargetName})"
-            : "Target đã cấu hình: Chưa";
-        CredConfiguredText.Foreground = status.IsReferenceConfigured ? Brushes.DarkGreen : Brushes.DarkRed;
-
+        ModelSummaryText.Text = $"Model cho lần gọi tiếp: {_config.ProviderId} / {_config.ConfiguredModelId}";
+        RailModelText.Text = ModelSummaryText.Text;
         CredReadableText.Text = status.IsReadableFromStore
-            ? "Đọc từ Windows Credential Manager: Có"
-            : "Đọc từ Windows Credential Manager: Chưa tìm thấy";
-        CredReadableText.Foreground = status.IsReadableFromStore ? Brushes.DarkGreen : Brushes.DarkOrange;
-
-        CredLastCallText.Text = status.LastCallStatus switch
+            ? "Credential: đọc được từ Windows Credential Manager (chưa xác nhận cho lần gọi tiếp)"
+            : "Credential: không đọc được từ Windows Credential Manager";
+        CredReadableText.Text += status.LastCallStatus switch
         {
-            CredentialLastCallStatus.Accepted => "Lần gọi gần nhất: Provider chấp nhận",
-            CredentialLastCallStatus.Rejected => "Lần gọi gần nhất: Provider từ chối (401/403)",
-            CredentialLastCallStatus.Error => $"Lần gọi gần nhất: Lỗi ({status.LastCallDetail})",
-            _ => "Lần gọi gần nhất: Chưa thử"
+            CredentialLastCallStatus.Accepted => "\nLần gọi gần nhất: provider chấp nhận",
+            CredentialLastCallStatus.Rejected => "\nLần gọi gần nhất: provider từ chối",
+            CredentialLastCallStatus.Error => "\nLần gọi gần nhất: lỗi",
+            _ => "\nChưa thử gọi provider"
         };
     }
 
-    private void SaveConfigButton_Click(object sender, RoutedEventArgs e)
+    private SettingsWindow? _settingsWindow;
+    private void SettingsButton_Click(object sender, RoutedEventArgs e)
     {
-        var model = ModelIdBox.Text.Trim();
-        var target = CredentialTargetBox.Text.Trim();
-        if (string.IsNullOrWhiteSpace(model) || string.IsNullOrWhiteSpace(target))
+        _settingsWindow ??= new SettingsWindow(_coordinator, _config, () =>
         {
-            ShowError("Cấu hình không hợp lệ", "Model ID và Credential Target không được để trống.");
-            return;
-        }
-
-        try
-        {
-            var candidate = new AppConfig
-            {
-                ProviderId = _config.ProviderId, ConfiguredModelId = model, CredentialTargetName = target,
-                MaxContextChars = _config.MaxContextChars, MaxOutputTokens = _config.MaxOutputTokens,
-                TimeoutSeconds = _config.TimeoutSeconds
-            };
-            _coordinator.SaveConfig(candidate);
             _config = _coordinator.LoadConfig();
-            LoadConfigIntoUi();
             RefreshCredentialStatusUi();
-        }
-        catch (Exception ex) { ShowError("Chưa lưu cấu hình", ex.Message); }
-    }
-
-    private void RecheckCredButton_Click(object sender, RoutedEventArgs e)
-    {
-        RefreshCredentialStatusUi();
+        });
+        _settingsWindow.Owner = this;
+        _settingsWindow.ShowDialog();
     }
 
     private void RefreshIssuesList(string? selectIssueId = null)
@@ -272,22 +243,24 @@ public partial class MainWindow : Window
             afterSave: () => { if (CorrectionInputBox.Text.Trim() == text) CorrectionInputBox.Clear(); });
     }
 
-    private async void AcceptConclusionButton_Click(object sender, RoutedEventArgs e) =>
-        await RecordDecisionFromUiAsync(UserDecisionKind.AcceptConclusion);
-    private async void RejectConclusionButton_Click(object sender, RoutedEventArgs e) =>
-        await RecordDecisionFromUiAsync(UserDecisionKind.RejectConclusion);
-    private async void ContinueInvestigationButton_Click(object sender, RoutedEventArgs e) =>
-        await RecordDecisionFromUiAsync(UserDecisionKind.ContinueInvestigation);
+    private void AcceptConclusionButton_Click(object sender, RoutedEventArgs e) =>
+        BeginDecision(UserDecisionKind.AcceptConclusion);
+    private void RejectConclusionButton_Click(object sender, RoutedEventArgs e) =>
+        BeginDecision(UserDecisionKind.RejectConclusion);
+    private void ContinueInvestigationButton_Click(object sender, RoutedEventArgs e) =>
+        BeginDecision(UserDecisionKind.ContinueInvestigation);
 
     private async Task RecordDecisionFromUiAsync(UserDecisionKind kind)
     {
         if (_currentView is null) return;
         var id = _currentView.Issue.IssueId;
         var note = DecisionNoteBox.Text;
-        var resultId = _displayedResult?.ResultId;
-        var revisionId = _displayedResult?.InputRevisionId ?? _currentView.Issue.CurrentRevisionId;
+        var target = _decisionTarget;
+        if (target is null || target.IssueId != id || target.Kind != kind) return;
+        var resultId = target.ResultId;
+        var revisionId = target.RevisionId;
         await CommitFromUiAsync(() => _coordinator.RecordDecisionAsync(id, kind, note, resultId, revisionId), id,
-            afterSave: () => { if (DecisionNoteBox.Text == note) DecisionNoteBox.Clear(); });
+            afterSave: () => { if (DecisionNoteBox.Text == note) DecisionNoteBox.Clear(); CancelDecisionSelection(); });
     }
 
     private void ResultsHistoryListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -301,6 +274,7 @@ public partial class MainWindow : Window
         {
             _inspectedHistoricalResultId = vm.ResultId;
             RenderWorkProductSection();
+            SelectSection("Overview");
         }
     }
 
@@ -311,6 +285,7 @@ public partial class MainWindow : Window
         ResultsHistoryListBox.SelectedItem = null;
         _suppressSelectionEvents = false;
         RenderWorkProductSection();
+        SelectSection("Overview");
     }
 
     private void DismissErrorButton_Click(object sender, RoutedEventArgs e) => DismissError();
@@ -320,10 +295,12 @@ public partial class MainWindow : Window
         var version = switching ? ++_selectionVersion : _selectionVersion;
         var view = await _coordinator.OpenIssueAsync(issueId);
         if (version != _selectionVersion || (!switching && _currentView?.Issue.IssueId != issueId)) return;
+        if (switching) { RememberDraft(); CancelDecisionSelection(); SelectSection("Overview"); }
         _currentView = view;
         if (switching) { _inspectedHistoricalResultId = null; CorrectionInputBox.Clear(); DecisionNoteBox.Clear(); }
         RenderCurrentView(switching);
         if (switching && _drafts.TryGetValue(issueId, out var draft)) RestoreDraft(draft);
+        RenderInteractionState();
     }
 
     private EditorDraft CaptureDraft() => new(IssueTitleBox.Text, ProblemBox.Text, ContextBox.Text,
@@ -362,7 +339,7 @@ public partial class MainWindow : Window
         var statusLabel = issue.Status == IssueStatus.Open ? "Đang mở" : "Đã đóng";
         IssueMetaText.Text = $"ID: {issue.IssueId}  |  Trạng thái: {statusLabel}  |  Cập nhật: {issue.LastModifiedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm:ss}";
         if (issue.DataWasSanitized) IssueMetaText.Text += " | Dữ liệu đã được lọc secret trước khi lưu";
-        ToggleIssueStatusButton.Content = issue.Status == IssueStatus.Open ? "Đóng Issue" : "Mở lại Issue";
+        ToggleIssueStatusButton.Header = issue.Status == IssueStatus.Open ? "Đóng Issue" : "Mở lại Issue";
 
         ProblemBox.Text = issue.ProblemStatement;
         ContextBox.Text = issue.SuppliedContext;
@@ -383,7 +360,7 @@ public partial class MainWindow : Window
             {
                 RevisionMismatchText.Text =
                     $"Revision hiện tại là {issue.CurrentRevisionId} (chưa có kết quả Reasoner riêng). " +
-                    $"Kết quả hợp lệ gần nhất bên dưới thuộc { _currentView.LatestValidResult.InputRevisionId } — CHƯA phản ánh các chỉnh sửa hoặc quyết định mới.";
+                    $"Kết quả hợp lệ gần nhất thuộc { _currentView.LatestValidResult.InputRevisionId } — CHƯA phản ánh các chỉnh sửa hoặc quyết định mới.";
             }
             else
             {
@@ -410,6 +387,7 @@ public partial class MainWindow : Window
 
         var issue = _currentView.Issue;
         _displayedResult = null;
+        RenderCurrentStateRail();
         AcceptConclusionButton.IsEnabled = RejectConclusionButton.IsEnabled = false;
         ReasonerResult? displayed = null;
         var inspectingExplicitHistorical = false;
@@ -420,24 +398,29 @@ public partial class MainWindow : Window
             inspectingExplicitHistorical = displayed is not null;
         }
 
-        displayed ??= _currentView.CurrentResult ?? _currentView.LatestValidResult;
+        displayed ??= GetCurrentResultForActiveRevision() ?? _currentView.LatestValidResult;
 
         if (displayed is null)
         {
-            NoResultText.Visibility = Visibility.Visible;
-            WorkProductPanel.Visibility = Visibility.Collapsed;
+            ResultProvenanceBorder.Visibility = Visibility.Visible;
+            ResultProvenanceBorder.Background = Brushes.WhiteSmoke;
+            ResultRevisionStateText.Foreground = Brushes.DimGray;
+            ResultRevisionStateText.Text = "Chưa có kết quả Reasoner hợp lệ cho Issue này.";
+            RenderEmptySemanticPages();
+            RenderDecisionTarget();
             BackToLatestResultButton.Visibility = Visibility.Collapsed;
             return;
         }
 
-        NoResultText.Visibility = Visibility.Collapsed;
-        WorkProductPanel.Visibility = Visibility.Visible;
+        ResultProvenanceBorder.Visibility = Visibility.Visible;
         BackToLatestResultButton.Visibility = inspectingExplicitHistorical ? Visibility.Visible : Visibility.Collapsed;
+        BackToLatestResultButton.Content = GetCurrentResultForActiveRevision() is not null
+            ? "Quay về kết quả hiện hành" : "Quay về tổng quan Issue";
 
         var isCurrentForActiveRevision = string.Equals(issue.CurrentResultId, displayed.ResultId, StringComparison.Ordinal)
             && string.Equals(displayed.InputRevisionId, issue.CurrentRevisionId, StringComparison.Ordinal);
 
-        if (inspectingExplicitHistorical)
+        if (inspectingExplicitHistorical || !isCurrentForActiveRevision)
         {
             ResultRevisionStateText.Text = $"ĐANG XEM KẾT QUẢ LỊCH SỬ ({displayed.ResultId}) — thuộc Revision {displayed.InputRevisionId} (hiện tại là {issue.CurrentRevisionId})";
             ResultRevisionStateText.Foreground = Brushes.SaddleBrown;
@@ -449,12 +432,7 @@ public partial class MainWindow : Window
             ResultRevisionStateText.Foreground = Brushes.DarkGreen;
             ResultProvenanceBorder.Background = new SolidColorBrush(Color.FromRgb(236, 253, 243));
         }
-        else
-        {
-            ResultRevisionStateText.Text = $"LỊCH SỬ MỚI NHẤT (KHÔNG PHẢI HIỆN HÀNH) — thuộc {displayed.InputRevisionId}, chưa phản ánh {issue.CurrentRevisionId}";
-            ResultRevisionStateText.Foreground = new SolidColorBrush(Color.FromRgb(147, 55, 13));
-            ResultProvenanceBorder.Background = new SolidColorBrush(Color.FromRgb(255, 250, 235));
-        }
+
 
         var reportedModel = string.IsNullOrWhiteSpace(displayed.ProviderReportedModelId)
             ? "(provider không xác nhận riêng)"
@@ -464,11 +442,11 @@ public partial class MainWindow : Window
             : $"in={displayed.Usage.InputTokens?.ToString() ?? "?"}, out={displayed.Usage.OutputTokens?.ToString() ?? "?"}, total={displayed.Usage.TotalTokens?.ToString() ?? "?"}";
 
         ResultModelProvenanceText.Text =
-            $"Provider: {displayed.ProviderId}  |  Model cấu hình: {displayed.ConfiguredModelId}  |  Model provider trả về: {reportedModel}  |  Usage: {usageLabel}";
+            $"Kết quả đang xem: {displayed.ResultId} | Call: {displayed.CallId} | Revision: {displayed.InputRevisionId}\nProvider: {displayed.ProviderId}  |  Model cấu hình: {displayed.ConfiguredModelId}  |  Model provider trả về: {reportedModel}  |  Usage: {usageLabel}";
 
         _displayedResult = displayed;
-        AcceptConclusionButton.IsEnabled = RejectConclusionButton.IsEnabled = isCurrentForActiveRevision;
-        AcceptConclusionButton.ToolTip = RejectConclusionButton.ToolTip = isCurrentForActiveRevision
+        AcceptConclusionButton.IsEnabled = RejectConclusionButton.IsEnabled = isCurrentForActiveRevision && !inspectingExplicitHistorical;
+        AcceptConclusionButton.ToolTip = RejectConclusionButton.ToolTip = AcceptConclusionButton.IsEnabled
             ? $"Quyết định cho {displayed.InputRevisionId} / {displayed.ResultId}"
             : "Kết quả lịch sử: chấp nhận/từ chối bị vô hiệu hóa. Hãy tạo kết quả cho revision hiện tại.";
         if (displayed.DataWasSanitized || displayed.WorkProduct.DataWasSanitized)
@@ -476,8 +454,8 @@ public partial class MainWindow : Window
         var wp = displayed.WorkProduct;
         ConclusionValueText.Text = wp.CurrentConclusion.ToString();
         ConclusionExplanationText.Text = wp.ConclusionExplanation;
-        UnderstandingText.Text = wp.CurrentUnderstanding;
-        DiagnosisText.Text = wp.Diagnosis;
+        UnderstandingText.Text = EmptyText(wp.CurrentUnderstanding);
+        DiagnosisText.Text = EmptyText(wp.Diagnosis);
 
         if (wp.MaterialClaims.Count == 0)
         {
@@ -491,7 +469,7 @@ public partial class MainWindow : Window
                 c.ClaimText,
                 c.Classification,
                 c.ClassificationSource,
-                c.BasisStatus == BasisStatus.SUPPLIED_SOURCE ? "Nguồn đã cung cấp" : "Không có nguồn để kiểm tra",
+                c.BasisStatus == BasisStatus.SUPPLIED_SOURCE ? "SUPPLIED_SOURCE — Nguồn đã cung cấp" : "UNAVAILABLE_FOR_CHECK — Không có nguồn để kiểm tra",
                 string.IsNullOrWhiteSpace(c.BasisReference) ? string.Empty : $" ({c.BasisReference})"
             )).ToList();
         }
@@ -508,8 +486,11 @@ public partial class MainWindow : Window
         }
 
         LocalCorrectionOutputText.Text = string.IsNullOrWhiteSpace(wp.LocalCorrection) ? "(Không có / không bắt buộc)" : wp.LocalCorrection;
-        ProposalOutputText.Text = string.IsNullOrWhiteSpace(wp.Proposal) ? "(Không có / không bắt buộc)" : wp.Proposal;
+        ProposalOutputText.Text = string.IsNullOrWhiteSpace(wp.Proposal) ? "Chưa có đề xuất trong kết quả đang xem. Điều này không có nghĩa là NO_DESIGN_NEEDED." : wp.Proposal;
         EvidenceNeededOutputText.Text = string.IsNullOrWhiteSpace(wp.EvidenceNeededNext) ? "(Không có / không bắt buộc)" : wp.EvidenceNeededNext;
+        OverviewText.Text = $"{ResultRevisionStateText.Text}\n\nKết luận của kết quả đang xem: {wp.CurrentConclusion}\n{Preview(wp.ConclusionExplanation)}\n\nChẩn đoán (xem trước): {Preview(wp.Diagnosis)}\n\nĐiểm chưa rõ của kết quả đang xem: {wp.Unknowns.Count}\n{Preview(string.Join("; ", wp.Unknowns))}\n\nChỉnh sửa cục bộ: {Presence(wp.LocalCorrection)}\nĐề xuất: {Presence(wp.Proposal)}\nBằng chứng cần thêm: {Presence(wp.EvidenceNeededNext)}";
+        RenderDecisionTarget();
+        RenderInteractionState();
     }
 
     private void RenderCorrectionsAndDecisions(Issue issue)
@@ -627,6 +608,7 @@ public partial class MainWindow : Window
 
     private void RenderInteractionState()
     {
+        RenderDraftIndicators();
         var id = _currentView?.Issue.IssueId;
         var callId = id is null ? null : _coordinator.GetActiveCallId(id);
         var pending = id is not null && (_pending.ContainsKey(id) || callId is not null);
