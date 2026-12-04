@@ -571,7 +571,7 @@ public partial class MainWindow : Window
         {
             ResultsHistoryListBox.ItemsSource = issue.Results.Select(r => new ResultListVm(
                 r.ResultId,
-                $"{r.ResultId} | {r.InputRevisionId} | {r.CurrentConclusion} | stale={r.IsStaleForCurrentRevision} | {r.CreatedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm:ss}"
+                $"{r.ResultId} | {r.InputRevisionId} | {r.CurrentConclusion} | stale={r.InputRevisionId != issue.CurrentRevisionId || r.ResultId != issue.CurrentResultId} | {r.CreatedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm:ss}"
             )).ToList();
         }
         finally

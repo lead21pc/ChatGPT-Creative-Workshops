@@ -128,7 +128,10 @@ public sealed class GuiHardeningTests
             await secondCall;
             await Open(w, a.IssueId);
             Assert.True(Control<Button>(w, "AcceptConclusionButton").IsEnabled);
-            Control<ListBox>(w, "ResultsHistoryListBox").SelectedIndex = 0;
+            var history = Control<ListBox>(w, "ResultsHistoryListBox");
+            Assert.Contains("stale=True", history.Items[0].ToString());
+            Assert.Contains("stale=False", history.Items[1].ToString());
+            history.SelectedIndex = 0;
             Assert.False(Control<Button>(w, "AcceptConclusionButton").IsEnabled);
             Assert.False(Control<Button>(w, "RejectConclusionButton").IsEnabled);
             await Assert.ThrowsAsync<InvalidOperationException>(() => coord.RecordDecisionAsync(a.IssueId,

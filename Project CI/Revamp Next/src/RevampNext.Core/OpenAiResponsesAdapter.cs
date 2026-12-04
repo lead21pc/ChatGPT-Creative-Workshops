@@ -216,6 +216,7 @@ public sealed class OpenAiResponsesAdapter : IReasonerAdapter, IDisposable
             try
             {
                 var parsed = WorkProductValidator.ParseResponsesApiEnvelope(rawBody, ProviderId, request.ConfiguredModelId);
+                linkedCts.Token.ThrowIfCancellationRequested();
                 return new AdapterCallOutcome(
                     AdapterOutcomeKind.Success,
                     SecretSanitizer.Protect(parsed.WorkProduct, [secret]),

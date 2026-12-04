@@ -160,7 +160,7 @@ public sealed class CoordinatorAndAdapterLoopbackTests : IDisposable
         using var coord = new IssueCoordinator(store, new SemanticPackageLoader(), cred, adapter);
 
         var config = new AppConfig { ConfiguredModelId = "gpt-6.1-sol", CredentialTargetName = "RevampNext:test" };
-        var issue = await coord.CreateIssueAsync("Test Happy", "Kiểm tra request contract", "Bối cảnh R1");
+        var issue = await coord.CreateIssueAsync("Test Happy", "Kiểm tra request contract", "Bối cảnh R1", ["architecture"]);
 
         var report = await coord.SubmitReasonerCallAsync(issue.IssueId, config);
 
@@ -193,6 +193,8 @@ public sealed class CoordinatorAndAdapterLoopbackTests : IDisposable
         Assert.Equal(config.MaxContextChars, snapshot.MaxContextChars);
         Assert.Contains("Runtime envelope", snapshot.InstructionsText);
         Assert.Contains("json_schema", snapshot.RequestBodyJson);
+        Assert.Contains("Conditional Reference:", snapshot.InstructionsText);
+        Assert.Contains("Architecture Preflight", snapshot.InstructionsText);
 
         // Verify zero secret leakage across all persisted files
         AssertNoSecretOnDisk(_dataRoot, SentinelSecret);
