@@ -574,6 +574,16 @@ public partial class MainWindow : Window
             sb.AppendLine($"Packaged Refs NOT Sent ({prov.PackagedReferencesNotSent.Count}): {string.Join(", ", prov.PackagedReferencesNotSent)}");
             sb.AppendLine($"Effective input: instructions={latestCall.EffectiveInput.InstructionsText.Length} chars; request body={latestCall.EffectiveInput.RequestBodyJson.Length} chars; sanitized={latestCall.EffectiveInput.DataWasSanitized}; timeout={latestCall.EffectiveInput.TimeoutSeconds}s");
             sb.AppendLine($"Request Summary (Sanitized): {latestCall.SanitizedRequestSummary}");
+            var usage = latestCall.Usage;
+            sb.AppendLine($"Token provider: input={usage?.InputTokens?.ToString() ?? "?"}; cached input={usage?.CachedInputTokens?.ToString() ?? "?"}; không cached (suy ra)={usage?.NonCachedInputTokens?.ToString() ?? "?"}; output={usage?.OutputTokens?.ToString() ?? "?"}; total={usage?.TotalTokens?.ToString() ?? "?"}");
+            var previousCall = _currentView.CallRecords.SkipLast(1).LastOrDefault();
+            var comparison = previousCall is null ? null
+                : ContextAttribution.Compare(previousCall.EffectiveInput, latestCall.EffectiveInput);
+            sb.AppendLine($"Đo context trước khi lưu/lọc bí mật: ký tự UTF-16, byte UTF-8, SHA-256; không phải số token từng phần. So sánh: {(comparison is null ? "chưa có số đo call trước" : previousCall!.CallId)}");
+            if (latestCall.EffectiveInput.ContextSegments is null)
+                sb.AppendLine("Call cũ chưa có số đo context.");
+            else foreach (var segment in latestCall.EffectiveInput.ContextSegments)
+                sb.AppendLine($"{segment.Key}: present={segment.Present}; chars={segment.CharacterCount}; bytes={segment.Utf8ByteCount}; sha256={segment.Sha256}; {comparison?.FirstOrDefault(c => c.Key == segment.Key)?.State ?? "—"}");
             sb.AppendLine();
         }
 

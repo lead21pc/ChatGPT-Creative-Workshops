@@ -154,7 +154,20 @@ public sealed class SemanticWorkProduct
 public sealed record ProviderUsage(
     int? InputTokens,
     int? OutputTokens,
-    int? TotalTokens);
+    int? TotalTokens,
+    int? CachedInputTokens = null)
+{
+    [JsonIgnore]
+    public int? NonCachedInputTokens => InputTokens - CachedInputTokens;
+}
+
+// Counts describe the exact sent text, including headings/placeholders. Present describes source content.
+// CharacterCount uses .NET UTF-16 code units; hashes cover UTF-8 without a BOM.
+public sealed record ContextSegmentMeasurement(
+    string Key, bool Present, int CharacterCount, int Utf8ByteCount, string Sha256);
+
+public sealed record ContextSegmentComparison(
+    string Key, string State, ContextSegmentMeasurement? Previous, ContextSegmentMeasurement? Current);
 
 public sealed class ReasonerResult
 {
@@ -177,6 +190,8 @@ public sealed class ReasonerResult
 
 public sealed class EffectiveInputSnapshot
 {
+    // Null means legacy snapshot: attribution was not measured, not an empty input.
+    public List<ContextSegmentMeasurement>? ContextSegments { get; set; }
     public bool DataWasSanitized { get; set; }
     public string IssueId { get; set; } = string.Empty;
     public string InputRevisionId { get; set; } = string.Empty;

@@ -12,6 +12,40 @@ namespace RevampNext.Tests;
 public sealed class GuiHardeningTests(ITestOutputHelper output)
 {
     [Fact]
+    public Task TokenAttribution_TechnicalShowsMeasuredUsageComparisonAndLegacyGap() => OnUi(async () =>
+    {
+        var root = Path.Combine(Path.GetTempPath(), "revamp-t1-gui-" + Guid.NewGuid().ToString("N"));
+        var store = new IssueStore(root);
+        var adapter = new Adapter();
+        using var coord = new IssueCoordinator(store, new SemanticPackageLoader(), new HardeningTests.Cred(), adapter);
+        var issue = await coord.CreateIssueAsync("T1", "Vấn đề", "Nguồn");
+        for (var i = 0; i < 2; i++)
+        {
+            var call = coord.SubmitReasonerCallAsync(issue.IssueId, new AppConfig());
+            await Until(() => adapter.Calls.Count == i + 1);
+            adapter.Calls[i].SetResult(HardeningTests.Success() with { Usage = new ProviderUsage(100, 20, 120, 80) });
+            await call;
+        }
+        var w = new MainWindow(coord, root);
+        try
+        {
+            await Open(w, issue.IssueId);
+            var text = Control<TextBox>(w, "TechnicalDetailsBox").Text;
+            Assert.Contains("cached input=80", text);
+            Assert.Contains("không cached (suy ra)=20", text);
+            var coreLine = text.Split('\n').Single(l => l.StartsWith("semantic_core:"));
+            Assert.Contains("SAME", coreLine);
+            Assert.Contains("ADDED", text.Split('\n').Single(l => l.StartsWith("previous_semantic_result:")));
+            var last = (await coord.OpenIssueAsync(issue.IssueId)).CallRecords.Last();
+            last.EffectiveInput.ContextSegments = null;
+            store.SaveCall(issue.IssueId, last);
+            await Open(w, issue.IssueId);
+            Assert.Contains("Call cũ chưa có số đo context.", Control<TextBox>(w, "TechnicalDetailsBox").Text);
+        }
+        finally { w.Close(); }
+    });
+
+    [Fact]
     public Task SettingsDialog_SaveFailureRetainsEdits_AndReopeningAndFocusWork() => OnUi(async () =>
     {
         var root = Path.Combine(Path.GetTempPath(), "revamp-settings-" + Guid.NewGuid().ToString("N"));

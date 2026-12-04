@@ -365,12 +365,17 @@ public static class WorkProductValidator
         int? output = usageEl.TryGetProperty("output_tokens", out var oEl) && oEl.TryGetInt32(out var ov) ? ov : null;
         int? total = usageEl.TryGetProperty("total_tokens", out var tEl) && tEl.TryGetInt32(out var tv) ? tv : null;
 
-        if (input is null && output is null && total is null)
+        int? cached = usageEl.TryGetProperty("input_tokens_details", out var details)
+            && details.ValueKind == JsonValueKind.Object
+            && details.TryGetProperty("cached_tokens", out var cachedEl)
+            && cachedEl.ValueKind == JsonValueKind.Number && cachedEl.TryGetInt32(out var cv) ? cv : null;
+
+        if (input is null && output is null && total is null && cached is null)
         {
             return null;
         }
 
-        return new ProviderUsage(input, output, total);
+        return new ProviderUsage(input, output, total, cached);
     }
 
     private static string RequireNonEmptyString(JsonElement obj, string propName)

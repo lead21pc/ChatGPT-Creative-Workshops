@@ -1,0 +1,2105 @@
+[
+  {
+    "scenario": "A",
+    "issueId": "ISS-T1",
+    "inputRevisionId": "R1",
+    "contextSegments": [
+      {
+        "key": "semantic_core",
+        "present": true,
+        "characterCount": 29355,
+        "utf8ByteCount": 29375,
+        "sha256": "ef598ff74d75a25106692b158d96279cbb184fd8461fb54c0c18a45d93caec90"
+      },
+      {
+        "key": "conditional_reference:history",
+        "present": false,
+        "characterCount": 0,
+        "utf8ByteCount": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "key": "conditional_reference:architecture",
+        "present": false,
+        "characterCount": 0,
+        "utf8ByteCount": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "key": "conditional_reference:verification",
+        "present": false,
+        "characterCount": 0,
+        "utf8ByteCount": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "key": "conditional_reference:handoff",
+        "present": false,
+        "characterCount": 0,
+        "utf8ByteCount": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "key": "runtime_envelope",
+        "present": true,
+        "characterCount": 1551,
+        "utf8ByteCount": 1551,
+        "sha256": "c5a7cf22972dac964962b634f5c2c239e1055b76a4c14d1259ffe719c39b3b66"
+      },
+      {
+        "key": "issue_metadata",
+        "present": true,
+        "characterCount": 249,
+        "utf8ByteCount": 250,
+        "sha256": "3261df9ca65f19406e57047552e9465fd8c6e6302958eae7706bb27ae6334140"
+      },
+      {
+        "key": "problem_statement",
+        "present": true,
+        "characterCount": 52,
+        "utf8ByteCount": 61,
+        "sha256": "86cc52aeda75ee374e8f7c20f0915c27cc2bd390e03281cc2f7ad2eb9d291b71"
+      },
+      {
+        "key": "supplied_context",
+        "present": true,
+        "characterCount": 65,
+        "utf8ByteCount": 72,
+        "sha256": "3a5b84cb63fcf1f8e13df9043f5e9ed7d4d288f03cb0dba6c8b3af31ddb50ffe"
+      },
+      {
+        "key": "active_corrections",
+        "present": false,
+        "characterCount": 42,
+        "utf8ByteCount": 42,
+        "sha256": "e5473009743e61b1b9b66ef0e6436af8a23bd2096511c1c86d99e4dead68adfa"
+      },
+      {
+        "key": "decision_target_content",
+        "present": false,
+        "characterCount": 0,
+        "utf8ByteCount": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "key": "active_decisions",
+        "present": false,
+        "characterCount": 40,
+        "utf8ByteCount": 40,
+        "sha256": "8312628c6efcb8a48456e201c8e145680f9e322b0bbab42d77a79636a59906ea"
+      },
+      {
+        "key": "previous_semantic_result",
+        "present": false,
+        "characterCount": 48,
+        "utf8ByteCount": 48,
+        "sha256": "186f8d5a65c5e0092c6d3bd1c27f382dc06b74bfe030a7dad2526e30d76c7be4"
+      }
+    ],
+    "comparison": null
+  },
+  {
+    "scenario": "B",
+    "issueId": "ISS-T1",
+    "inputRevisionId": "R1",
+    "contextSegments": [
+      {
+        "key": "semantic_core",
+        "present": true,
+        "characterCount": 29355,
+        "utf8ByteCount": 29375,
+        "sha256": "ef598ff74d75a25106692b158d96279cbb184fd8461fb54c0c18a45d93caec90"
+      },
+      {
+        "key": "conditional_reference:history",
+        "present": false,
+        "characterCount": 0,
+        "utf8ByteCount": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "key": "conditional_reference:architecture",
+        "present": false,
+        "characterCount": 0,
+        "utf8ByteCount": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "key": "conditional_reference:verification",
+        "present": false,
+        "characterCount": 0,
+        "utf8ByteCount": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "key": "conditional_reference:handoff",
+        "present": false,
+        "characterCount": 0,
+        "utf8ByteCount": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "key": "runtime_envelope",
+        "present": true,
+        "characterCount": 1551,
+        "utf8ByteCount": 1551,
+        "sha256": "c5a7cf22972dac964962b634f5c2c239e1055b76a4c14d1259ffe719c39b3b66"
+      },
+      {
+        "key": "issue_metadata",
+        "present": true,
+        "characterCount": 249,
+        "utf8ByteCount": 250,
+        "sha256": "3261df9ca65f19406e57047552e9465fd8c6e6302958eae7706bb27ae6334140"
+      },
+      {
+        "key": "problem_statement",
+        "present": true,
+        "characterCount": 52,
+        "utf8ByteCount": 61,
+        "sha256": "86cc52aeda75ee374e8f7c20f0915c27cc2bd390e03281cc2f7ad2eb9d291b71"
+      },
+      {
+        "key": "supplied_context",
+        "present": true,
+        "characterCount": 65,
+        "utf8ByteCount": 72,
+        "sha256": "3a5b84cb63fcf1f8e13df9043f5e9ed7d4d288f03cb0dba6c8b3af31ddb50ffe"
+      },
+      {
+        "key": "active_corrections",
+        "present": false,
+        "characterCount": 42,
+        "utf8ByteCount": 42,
+        "sha256": "e5473009743e61b1b9b66ef0e6436af8a23bd2096511c1c86d99e4dead68adfa"
+      },
+      {
+        "key": "decision_target_content",
+        "present": false,
+        "characterCount": 0,
+        "utf8ByteCount": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "key": "active_decisions",
+        "present": false,
+        "characterCount": 40,
+        "utf8ByteCount": 40,
+        "sha256": "8312628c6efcb8a48456e201c8e145680f9e322b0bbab42d77a79636a59906ea"
+      },
+      {
+        "key": "previous_semantic_result",
+        "present": false,
+        "characterCount": 48,
+        "utf8ByteCount": 48,
+        "sha256": "186f8d5a65c5e0092c6d3bd1c27f382dc06b74bfe030a7dad2526e30d76c7be4"
+      }
+    ],
+    "comparison": [
+      {
+        "key": "semantic_core",
+        "state": "SAME",
+        "previous": {
+          "key": "semantic_core",
+          "present": true,
+          "characterCount": 29355,
+          "utf8ByteCount": 29375,
+          "sha256": "ef598ff74d75a25106692b158d96279cbb184fd8461fb54c0c18a45d93caec90"
+        },
+        "current": {
+          "key": "semantic_core",
+          "present": true,
+          "characterCount": 29355,
+          "utf8ByteCount": 29375,
+          "sha256": "ef598ff74d75a25106692b158d96279cbb184fd8461fb54c0c18a45d93caec90"
+        }
+      },
+      {
+        "key": "conditional_reference:history",
+        "state": "SAME",
+        "previous": {
+          "key": "conditional_reference:history",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "current": {
+          "key": "conditional_reference:history",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "key": "conditional_reference:architecture",
+        "state": "SAME",
+        "previous": {
+          "key": "conditional_reference:architecture",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "current": {
+          "key": "conditional_reference:architecture",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "key": "conditional_reference:verification",
+        "state": "SAME",
+        "previous": {
+          "key": "conditional_reference:verification",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "current": {
+          "key": "conditional_reference:verification",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "key": "conditional_reference:handoff",
+        "state": "SAME",
+        "previous": {
+          "key": "conditional_reference:handoff",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "current": {
+          "key": "conditional_reference:handoff",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "key": "runtime_envelope",
+        "state": "SAME",
+        "previous": {
+          "key": "runtime_envelope",
+          "present": true,
+          "characterCount": 1551,
+          "utf8ByteCount": 1551,
+          "sha256": "c5a7cf22972dac964962b634f5c2c239e1055b76a4c14d1259ffe719c39b3b66"
+        },
+        "current": {
+          "key": "runtime_envelope",
+          "present": true,
+          "characterCount": 1551,
+          "utf8ByteCount": 1551,
+          "sha256": "c5a7cf22972dac964962b634f5c2c239e1055b76a4c14d1259ffe719c39b3b66"
+        }
+      },
+      {
+        "key": "issue_metadata",
+        "state": "SAME",
+        "previous": {
+          "key": "issue_metadata",
+          "present": true,
+          "characterCount": 249,
+          "utf8ByteCount": 250,
+          "sha256": "3261df9ca65f19406e57047552e9465fd8c6e6302958eae7706bb27ae6334140"
+        },
+        "current": {
+          "key": "issue_metadata",
+          "present": true,
+          "characterCount": 249,
+          "utf8ByteCount": 250,
+          "sha256": "3261df9ca65f19406e57047552e9465fd8c6e6302958eae7706bb27ae6334140"
+        }
+      },
+      {
+        "key": "problem_statement",
+        "state": "SAME",
+        "previous": {
+          "key": "problem_statement",
+          "present": true,
+          "characterCount": 52,
+          "utf8ByteCount": 61,
+          "sha256": "86cc52aeda75ee374e8f7c20f0915c27cc2bd390e03281cc2f7ad2eb9d291b71"
+        },
+        "current": {
+          "key": "problem_statement",
+          "present": true,
+          "characterCount": 52,
+          "utf8ByteCount": 61,
+          "sha256": "86cc52aeda75ee374e8f7c20f0915c27cc2bd390e03281cc2f7ad2eb9d291b71"
+        }
+      },
+      {
+        "key": "supplied_context",
+        "state": "SAME",
+        "previous": {
+          "key": "supplied_context",
+          "present": true,
+          "characterCount": 65,
+          "utf8ByteCount": 72,
+          "sha256": "3a5b84cb63fcf1f8e13df9043f5e9ed7d4d288f03cb0dba6c8b3af31ddb50ffe"
+        },
+        "current": {
+          "key": "supplied_context",
+          "present": true,
+          "characterCount": 65,
+          "utf8ByteCount": 72,
+          "sha256": "3a5b84cb63fcf1f8e13df9043f5e9ed7d4d288f03cb0dba6c8b3af31ddb50ffe"
+        }
+      },
+      {
+        "key": "active_corrections",
+        "state": "SAME",
+        "previous": {
+          "key": "active_corrections",
+          "present": false,
+          "characterCount": 42,
+          "utf8ByteCount": 42,
+          "sha256": "e5473009743e61b1b9b66ef0e6436af8a23bd2096511c1c86d99e4dead68adfa"
+        },
+        "current": {
+          "key": "active_corrections",
+          "present": false,
+          "characterCount": 42,
+          "utf8ByteCount": 42,
+          "sha256": "e5473009743e61b1b9b66ef0e6436af8a23bd2096511c1c86d99e4dead68adfa"
+        }
+      },
+      {
+        "key": "decision_target_content",
+        "state": "SAME",
+        "previous": {
+          "key": "decision_target_content",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "current": {
+          "key": "decision_target_content",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "key": "active_decisions",
+        "state": "SAME",
+        "previous": {
+          "key": "active_decisions",
+          "present": false,
+          "characterCount": 40,
+          "utf8ByteCount": 40,
+          "sha256": "8312628c6efcb8a48456e201c8e145680f9e322b0bbab42d77a79636a59906ea"
+        },
+        "current": {
+          "key": "active_decisions",
+          "present": false,
+          "characterCount": 40,
+          "utf8ByteCount": 40,
+          "sha256": "8312628c6efcb8a48456e201c8e145680f9e322b0bbab42d77a79636a59906ea"
+        }
+      },
+      {
+        "key": "previous_semantic_result",
+        "state": "SAME",
+        "previous": {
+          "key": "previous_semantic_result",
+          "present": false,
+          "characterCount": 48,
+          "utf8ByteCount": 48,
+          "sha256": "186f8d5a65c5e0092c6d3bd1c27f382dc06b74bfe030a7dad2526e30d76c7be4"
+        },
+        "current": {
+          "key": "previous_semantic_result",
+          "present": false,
+          "characterCount": 48,
+          "utf8ByteCount": 48,
+          "sha256": "186f8d5a65c5e0092c6d3bd1c27f382dc06b74bfe030a7dad2526e30d76c7be4"
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "C",
+    "issueId": "ISS-T1",
+    "inputRevisionId": "R2",
+    "contextSegments": [
+      {
+        "key": "semantic_core",
+        "present": true,
+        "characterCount": 29355,
+        "utf8ByteCount": 29375,
+        "sha256": "ef598ff74d75a25106692b158d96279cbb184fd8461fb54c0c18a45d93caec90"
+      },
+      {
+        "key": "conditional_reference:history",
+        "present": false,
+        "characterCount": 0,
+        "utf8ByteCount": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "key": "conditional_reference:architecture",
+        "present": false,
+        "characterCount": 0,
+        "utf8ByteCount": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "key": "conditional_reference:verification",
+        "present": false,
+        "characterCount": 0,
+        "utf8ByteCount": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "key": "conditional_reference:handoff",
+        "present": false,
+        "characterCount": 0,
+        "utf8ByteCount": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "key": "runtime_envelope",
+        "present": true,
+        "characterCount": 1551,
+        "utf8ByteCount": 1551,
+        "sha256": "c5a7cf22972dac964962b634f5c2c239e1055b76a4c14d1259ffe719c39b3b66"
+      },
+      {
+        "key": "issue_metadata",
+        "present": true,
+        "characterCount": 249,
+        "utf8ByteCount": 250,
+        "sha256": "e4f22011d9e171517bf89335f200d9f9796fe022011445674b4f61b5c52343ec"
+      },
+      {
+        "key": "problem_statement",
+        "present": true,
+        "characterCount": 61,
+        "utf8ByteCount": 76,
+        "sha256": "646cf87a7d027d7e87244157b7e595d37f9169381b00f34f8b3c17a69751e126"
+      },
+      {
+        "key": "supplied_context",
+        "present": true,
+        "characterCount": 73,
+        "utf8ByteCount": 82,
+        "sha256": "c5c05f4233fa85dc4fd00efbd86b87964e17f386a6122b969b0b8a83aa52a42c"
+      },
+      {
+        "key": "active_corrections",
+        "present": false,
+        "characterCount": 42,
+        "utf8ByteCount": 42,
+        "sha256": "e5473009743e61b1b9b66ef0e6436af8a23bd2096511c1c86d99e4dead68adfa"
+      },
+      {
+        "key": "decision_target_content",
+        "present": false,
+        "characterCount": 0,
+        "utf8ByteCount": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "key": "active_decisions",
+        "present": false,
+        "characterCount": 40,
+        "utf8ByteCount": 40,
+        "sha256": "8312628c6efcb8a48456e201c8e145680f9e322b0bbab42d77a79636a59906ea"
+      },
+      {
+        "key": "previous_semantic_result",
+        "present": false,
+        "characterCount": 48,
+        "utf8ByteCount": 48,
+        "sha256": "186f8d5a65c5e0092c6d3bd1c27f382dc06b74bfe030a7dad2526e30d76c7be4"
+      }
+    ],
+    "comparison": [
+      {
+        "key": "semantic_core",
+        "state": "SAME",
+        "previous": {
+          "key": "semantic_core",
+          "present": true,
+          "characterCount": 29355,
+          "utf8ByteCount": 29375,
+          "sha256": "ef598ff74d75a25106692b158d96279cbb184fd8461fb54c0c18a45d93caec90"
+        },
+        "current": {
+          "key": "semantic_core",
+          "present": true,
+          "characterCount": 29355,
+          "utf8ByteCount": 29375,
+          "sha256": "ef598ff74d75a25106692b158d96279cbb184fd8461fb54c0c18a45d93caec90"
+        }
+      },
+      {
+        "key": "conditional_reference:history",
+        "state": "SAME",
+        "previous": {
+          "key": "conditional_reference:history",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "current": {
+          "key": "conditional_reference:history",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "key": "conditional_reference:architecture",
+        "state": "SAME",
+        "previous": {
+          "key": "conditional_reference:architecture",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "current": {
+          "key": "conditional_reference:architecture",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "key": "conditional_reference:verification",
+        "state": "SAME",
+        "previous": {
+          "key": "conditional_reference:verification",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "current": {
+          "key": "conditional_reference:verification",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "key": "conditional_reference:handoff",
+        "state": "SAME",
+        "previous": {
+          "key": "conditional_reference:handoff",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "current": {
+          "key": "conditional_reference:handoff",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "key": "runtime_envelope",
+        "state": "SAME",
+        "previous": {
+          "key": "runtime_envelope",
+          "present": true,
+          "characterCount": 1551,
+          "utf8ByteCount": 1551,
+          "sha256": "c5a7cf22972dac964962b634f5c2c239e1055b76a4c14d1259ffe719c39b3b66"
+        },
+        "current": {
+          "key": "runtime_envelope",
+          "present": true,
+          "characterCount": 1551,
+          "utf8ByteCount": 1551,
+          "sha256": "c5a7cf22972dac964962b634f5c2c239e1055b76a4c14d1259ffe719c39b3b66"
+        }
+      },
+      {
+        "key": "issue_metadata",
+        "state": "CHANGED",
+        "previous": {
+          "key": "issue_metadata",
+          "present": true,
+          "characterCount": 249,
+          "utf8ByteCount": 250,
+          "sha256": "3261df9ca65f19406e57047552e9465fd8c6e6302958eae7706bb27ae6334140"
+        },
+        "current": {
+          "key": "issue_metadata",
+          "present": true,
+          "characterCount": 249,
+          "utf8ByteCount": 250,
+          "sha256": "e4f22011d9e171517bf89335f200d9f9796fe022011445674b4f61b5c52343ec"
+        }
+      },
+      {
+        "key": "problem_statement",
+        "state": "CHANGED",
+        "previous": {
+          "key": "problem_statement",
+          "present": true,
+          "characterCount": 52,
+          "utf8ByteCount": 61,
+          "sha256": "86cc52aeda75ee374e8f7c20f0915c27cc2bd390e03281cc2f7ad2eb9d291b71"
+        },
+        "current": {
+          "key": "problem_statement",
+          "present": true,
+          "characterCount": 61,
+          "utf8ByteCount": 76,
+          "sha256": "646cf87a7d027d7e87244157b7e595d37f9169381b00f34f8b3c17a69751e126"
+        }
+      },
+      {
+        "key": "supplied_context",
+        "state": "CHANGED",
+        "previous": {
+          "key": "supplied_context",
+          "present": true,
+          "characterCount": 65,
+          "utf8ByteCount": 72,
+          "sha256": "3a5b84cb63fcf1f8e13df9043f5e9ed7d4d288f03cb0dba6c8b3af31ddb50ffe"
+        },
+        "current": {
+          "key": "supplied_context",
+          "present": true,
+          "characterCount": 73,
+          "utf8ByteCount": 82,
+          "sha256": "c5c05f4233fa85dc4fd00efbd86b87964e17f386a6122b969b0b8a83aa52a42c"
+        }
+      },
+      {
+        "key": "active_corrections",
+        "state": "SAME",
+        "previous": {
+          "key": "active_corrections",
+          "present": false,
+          "characterCount": 42,
+          "utf8ByteCount": 42,
+          "sha256": "e5473009743e61b1b9b66ef0e6436af8a23bd2096511c1c86d99e4dead68adfa"
+        },
+        "current": {
+          "key": "active_corrections",
+          "present": false,
+          "characterCount": 42,
+          "utf8ByteCount": 42,
+          "sha256": "e5473009743e61b1b9b66ef0e6436af8a23bd2096511c1c86d99e4dead68adfa"
+        }
+      },
+      {
+        "key": "decision_target_content",
+        "state": "SAME",
+        "previous": {
+          "key": "decision_target_content",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "current": {
+          "key": "decision_target_content",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "key": "active_decisions",
+        "state": "SAME",
+        "previous": {
+          "key": "active_decisions",
+          "present": false,
+          "characterCount": 40,
+          "utf8ByteCount": 40,
+          "sha256": "8312628c6efcb8a48456e201c8e145680f9e322b0bbab42d77a79636a59906ea"
+        },
+        "current": {
+          "key": "active_decisions",
+          "present": false,
+          "characterCount": 40,
+          "utf8ByteCount": 40,
+          "sha256": "8312628c6efcb8a48456e201c8e145680f9e322b0bbab42d77a79636a59906ea"
+        }
+      },
+      {
+        "key": "previous_semantic_result",
+        "state": "SAME",
+        "previous": {
+          "key": "previous_semantic_result",
+          "present": false,
+          "characterCount": 48,
+          "utf8ByteCount": 48,
+          "sha256": "186f8d5a65c5e0092c6d3bd1c27f382dc06b74bfe030a7dad2526e30d76c7be4"
+        },
+        "current": {
+          "key": "previous_semantic_result",
+          "present": false,
+          "characterCount": 48,
+          "utf8ByteCount": 48,
+          "sha256": "186f8d5a65c5e0092c6d3bd1c27f382dc06b74bfe030a7dad2526e30d76c7be4"
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "D",
+    "issueId": "ISS-T1",
+    "inputRevisionId": "R2",
+    "contextSegments": [
+      {
+        "key": "semantic_core",
+        "present": true,
+        "characterCount": 29355,
+        "utf8ByteCount": 29375,
+        "sha256": "ef598ff74d75a25106692b158d96279cbb184fd8461fb54c0c18a45d93caec90"
+      },
+      {
+        "key": "conditional_reference:history",
+        "present": false,
+        "characterCount": 0,
+        "utf8ByteCount": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "key": "conditional_reference:architecture",
+        "present": false,
+        "characterCount": 0,
+        "utf8ByteCount": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "key": "conditional_reference:verification",
+        "present": false,
+        "characterCount": 0,
+        "utf8ByteCount": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "key": "conditional_reference:handoff",
+        "present": false,
+        "characterCount": 0,
+        "utf8ByteCount": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "key": "runtime_envelope",
+        "present": true,
+        "characterCount": 1551,
+        "utf8ByteCount": 1551,
+        "sha256": "c5a7cf22972dac964962b634f5c2c239e1055b76a4c14d1259ffe719c39b3b66"
+      },
+      {
+        "key": "issue_metadata",
+        "present": true,
+        "characterCount": 249,
+        "utf8ByteCount": 250,
+        "sha256": "e4f22011d9e171517bf89335f200d9f9796fe022011445674b4f61b5c52343ec"
+      },
+      {
+        "key": "problem_statement",
+        "present": true,
+        "characterCount": 61,
+        "utf8ByteCount": 76,
+        "sha256": "646cf87a7d027d7e87244157b7e595d37f9169381b00f34f8b3c17a69751e126"
+      },
+      {
+        "key": "supplied_context",
+        "present": true,
+        "characterCount": 73,
+        "utf8ByteCount": 82,
+        "sha256": "c5c05f4233fa85dc4fd00efbd86b87964e17f386a6122b969b0b8a83aa52a42c"
+      },
+      {
+        "key": "active_corrections",
+        "present": false,
+        "characterCount": 42,
+        "utf8ByteCount": 42,
+        "sha256": "e5473009743e61b1b9b66ef0e6436af8a23bd2096511c1c86d99e4dead68adfa"
+      },
+      {
+        "key": "decision_target_content",
+        "present": false,
+        "characterCount": 0,
+        "utf8ByteCount": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "key": "active_decisions",
+        "present": false,
+        "characterCount": 40,
+        "utf8ByteCount": 40,
+        "sha256": "8312628c6efcb8a48456e201c8e145680f9e322b0bbab42d77a79636a59906ea"
+      },
+      {
+        "key": "previous_semantic_result",
+        "present": true,
+        "characterCount": 511,
+        "utf8ByteCount": 549,
+        "sha256": "6ab189674648d4d5b62b495a69c9ee4e8402a31edfd4c8e11fdf1ce93bd5095d"
+      }
+    ],
+    "comparison": [
+      {
+        "key": "semantic_core",
+        "state": "SAME",
+        "previous": {
+          "key": "semantic_core",
+          "present": true,
+          "characterCount": 29355,
+          "utf8ByteCount": 29375,
+          "sha256": "ef598ff74d75a25106692b158d96279cbb184fd8461fb54c0c18a45d93caec90"
+        },
+        "current": {
+          "key": "semantic_core",
+          "present": true,
+          "characterCount": 29355,
+          "utf8ByteCount": 29375,
+          "sha256": "ef598ff74d75a25106692b158d96279cbb184fd8461fb54c0c18a45d93caec90"
+        }
+      },
+      {
+        "key": "conditional_reference:history",
+        "state": "SAME",
+        "previous": {
+          "key": "conditional_reference:history",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "current": {
+          "key": "conditional_reference:history",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "key": "conditional_reference:architecture",
+        "state": "SAME",
+        "previous": {
+          "key": "conditional_reference:architecture",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "current": {
+          "key": "conditional_reference:architecture",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "key": "conditional_reference:verification",
+        "state": "SAME",
+        "previous": {
+          "key": "conditional_reference:verification",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "current": {
+          "key": "conditional_reference:verification",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "key": "conditional_reference:handoff",
+        "state": "SAME",
+        "previous": {
+          "key": "conditional_reference:handoff",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "current": {
+          "key": "conditional_reference:handoff",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "key": "runtime_envelope",
+        "state": "SAME",
+        "previous": {
+          "key": "runtime_envelope",
+          "present": true,
+          "characterCount": 1551,
+          "utf8ByteCount": 1551,
+          "sha256": "c5a7cf22972dac964962b634f5c2c239e1055b76a4c14d1259ffe719c39b3b66"
+        },
+        "current": {
+          "key": "runtime_envelope",
+          "present": true,
+          "characterCount": 1551,
+          "utf8ByteCount": 1551,
+          "sha256": "c5a7cf22972dac964962b634f5c2c239e1055b76a4c14d1259ffe719c39b3b66"
+        }
+      },
+      {
+        "key": "issue_metadata",
+        "state": "SAME",
+        "previous": {
+          "key": "issue_metadata",
+          "present": true,
+          "characterCount": 249,
+          "utf8ByteCount": 250,
+          "sha256": "e4f22011d9e171517bf89335f200d9f9796fe022011445674b4f61b5c52343ec"
+        },
+        "current": {
+          "key": "issue_metadata",
+          "present": true,
+          "characterCount": 249,
+          "utf8ByteCount": 250,
+          "sha256": "e4f22011d9e171517bf89335f200d9f9796fe022011445674b4f61b5c52343ec"
+        }
+      },
+      {
+        "key": "problem_statement",
+        "state": "SAME",
+        "previous": {
+          "key": "problem_statement",
+          "present": true,
+          "characterCount": 61,
+          "utf8ByteCount": 76,
+          "sha256": "646cf87a7d027d7e87244157b7e595d37f9169381b00f34f8b3c17a69751e126"
+        },
+        "current": {
+          "key": "problem_statement",
+          "present": true,
+          "characterCount": 61,
+          "utf8ByteCount": 76,
+          "sha256": "646cf87a7d027d7e87244157b7e595d37f9169381b00f34f8b3c17a69751e126"
+        }
+      },
+      {
+        "key": "supplied_context",
+        "state": "SAME",
+        "previous": {
+          "key": "supplied_context",
+          "present": true,
+          "characterCount": 73,
+          "utf8ByteCount": 82,
+          "sha256": "c5c05f4233fa85dc4fd00efbd86b87964e17f386a6122b969b0b8a83aa52a42c"
+        },
+        "current": {
+          "key": "supplied_context",
+          "present": true,
+          "characterCount": 73,
+          "utf8ByteCount": 82,
+          "sha256": "c5c05f4233fa85dc4fd00efbd86b87964e17f386a6122b969b0b8a83aa52a42c"
+        }
+      },
+      {
+        "key": "active_corrections",
+        "state": "SAME",
+        "previous": {
+          "key": "active_corrections",
+          "present": false,
+          "characterCount": 42,
+          "utf8ByteCount": 42,
+          "sha256": "e5473009743e61b1b9b66ef0e6436af8a23bd2096511c1c86d99e4dead68adfa"
+        },
+        "current": {
+          "key": "active_corrections",
+          "present": false,
+          "characterCount": 42,
+          "utf8ByteCount": 42,
+          "sha256": "e5473009743e61b1b9b66ef0e6436af8a23bd2096511c1c86d99e4dead68adfa"
+        }
+      },
+      {
+        "key": "decision_target_content",
+        "state": "SAME",
+        "previous": {
+          "key": "decision_target_content",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "current": {
+          "key": "decision_target_content",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "key": "active_decisions",
+        "state": "SAME",
+        "previous": {
+          "key": "active_decisions",
+          "present": false,
+          "characterCount": 40,
+          "utf8ByteCount": 40,
+          "sha256": "8312628c6efcb8a48456e201c8e145680f9e322b0bbab42d77a79636a59906ea"
+        },
+        "current": {
+          "key": "active_decisions",
+          "present": false,
+          "characterCount": 40,
+          "utf8ByteCount": 40,
+          "sha256": "8312628c6efcb8a48456e201c8e145680f9e322b0bbab42d77a79636a59906ea"
+        }
+      },
+      {
+        "key": "previous_semantic_result",
+        "state": "ADDED",
+        "previous": {
+          "key": "previous_semantic_result",
+          "present": false,
+          "characterCount": 48,
+          "utf8ByteCount": 48,
+          "sha256": "186f8d5a65c5e0092c6d3bd1c27f382dc06b74bfe030a7dad2526e30d76c7be4"
+        },
+        "current": {
+          "key": "previous_semantic_result",
+          "present": true,
+          "characterCount": 511,
+          "utf8ByteCount": 549,
+          "sha256": "6ab189674648d4d5b62b495a69c9ee4e8402a31edfd4c8e11fdf1ce93bd5095d"
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "E",
+    "issueId": "ISS-T1",
+    "inputRevisionId": "R2",
+    "contextSegments": [
+      {
+        "key": "semantic_core",
+        "present": true,
+        "characterCount": 29355,
+        "utf8ByteCount": 29375,
+        "sha256": "ef598ff74d75a25106692b158d96279cbb184fd8461fb54c0c18a45d93caec90"
+      },
+      {
+        "key": "conditional_reference:history",
+        "present": false,
+        "characterCount": 0,
+        "utf8ByteCount": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "key": "conditional_reference:architecture",
+        "present": false,
+        "characterCount": 0,
+        "utf8ByteCount": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "key": "conditional_reference:verification",
+        "present": false,
+        "characterCount": 0,
+        "utf8ByteCount": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "key": "conditional_reference:handoff",
+        "present": false,
+        "characterCount": 0,
+        "utf8ByteCount": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "key": "runtime_envelope",
+        "present": true,
+        "characterCount": 1551,
+        "utf8ByteCount": 1551,
+        "sha256": "c5a7cf22972dac964962b634f5c2c239e1055b76a4c14d1259ffe719c39b3b66"
+      },
+      {
+        "key": "issue_metadata",
+        "present": true,
+        "characterCount": 249,
+        "utf8ByteCount": 250,
+        "sha256": "e4f22011d9e171517bf89335f200d9f9796fe022011445674b4f61b5c52343ec"
+      },
+      {
+        "key": "problem_statement",
+        "present": true,
+        "characterCount": 61,
+        "utf8ByteCount": 76,
+        "sha256": "646cf87a7d027d7e87244157b7e595d37f9169381b00f34f8b3c17a69751e126"
+      },
+      {
+        "key": "supplied_context",
+        "present": true,
+        "characterCount": 73,
+        "utf8ByteCount": 82,
+        "sha256": "c5c05f4233fa85dc4fd00efbd86b87964e17f386a6122b969b0b8a83aa52a42c"
+      },
+      {
+        "key": "active_corrections",
+        "present": true,
+        "characterCount": 127,
+        "utf8ByteCount": 138,
+        "sha256": "15a23ded3ada1461d7befb5e25b967fb63545835d09ea309fc5502bfba13754f"
+      },
+      {
+        "key": "decision_target_content",
+        "present": false,
+        "characterCount": 0,
+        "utf8ByteCount": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "key": "active_decisions",
+        "present": false,
+        "characterCount": 40,
+        "utf8ByteCount": 40,
+        "sha256": "8312628c6efcb8a48456e201c8e145680f9e322b0bbab42d77a79636a59906ea"
+      },
+      {
+        "key": "previous_semantic_result",
+        "present": true,
+        "characterCount": 511,
+        "utf8ByteCount": 549,
+        "sha256": "6ab189674648d4d5b62b495a69c9ee4e8402a31edfd4c8e11fdf1ce93bd5095d"
+      }
+    ],
+    "comparison": [
+      {
+        "key": "semantic_core",
+        "state": "SAME",
+        "previous": {
+          "key": "semantic_core",
+          "present": true,
+          "characterCount": 29355,
+          "utf8ByteCount": 29375,
+          "sha256": "ef598ff74d75a25106692b158d96279cbb184fd8461fb54c0c18a45d93caec90"
+        },
+        "current": {
+          "key": "semantic_core",
+          "present": true,
+          "characterCount": 29355,
+          "utf8ByteCount": 29375,
+          "sha256": "ef598ff74d75a25106692b158d96279cbb184fd8461fb54c0c18a45d93caec90"
+        }
+      },
+      {
+        "key": "conditional_reference:history",
+        "state": "SAME",
+        "previous": {
+          "key": "conditional_reference:history",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "current": {
+          "key": "conditional_reference:history",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "key": "conditional_reference:architecture",
+        "state": "SAME",
+        "previous": {
+          "key": "conditional_reference:architecture",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "current": {
+          "key": "conditional_reference:architecture",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "key": "conditional_reference:verification",
+        "state": "SAME",
+        "previous": {
+          "key": "conditional_reference:verification",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "current": {
+          "key": "conditional_reference:verification",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "key": "conditional_reference:handoff",
+        "state": "SAME",
+        "previous": {
+          "key": "conditional_reference:handoff",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "current": {
+          "key": "conditional_reference:handoff",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "key": "runtime_envelope",
+        "state": "SAME",
+        "previous": {
+          "key": "runtime_envelope",
+          "present": true,
+          "characterCount": 1551,
+          "utf8ByteCount": 1551,
+          "sha256": "c5a7cf22972dac964962b634f5c2c239e1055b76a4c14d1259ffe719c39b3b66"
+        },
+        "current": {
+          "key": "runtime_envelope",
+          "present": true,
+          "characterCount": 1551,
+          "utf8ByteCount": 1551,
+          "sha256": "c5a7cf22972dac964962b634f5c2c239e1055b76a4c14d1259ffe719c39b3b66"
+        }
+      },
+      {
+        "key": "issue_metadata",
+        "state": "SAME",
+        "previous": {
+          "key": "issue_metadata",
+          "present": true,
+          "characterCount": 249,
+          "utf8ByteCount": 250,
+          "sha256": "e4f22011d9e171517bf89335f200d9f9796fe022011445674b4f61b5c52343ec"
+        },
+        "current": {
+          "key": "issue_metadata",
+          "present": true,
+          "characterCount": 249,
+          "utf8ByteCount": 250,
+          "sha256": "e4f22011d9e171517bf89335f200d9f9796fe022011445674b4f61b5c52343ec"
+        }
+      },
+      {
+        "key": "problem_statement",
+        "state": "SAME",
+        "previous": {
+          "key": "problem_statement",
+          "present": true,
+          "characterCount": 61,
+          "utf8ByteCount": 76,
+          "sha256": "646cf87a7d027d7e87244157b7e595d37f9169381b00f34f8b3c17a69751e126"
+        },
+        "current": {
+          "key": "problem_statement",
+          "present": true,
+          "characterCount": 61,
+          "utf8ByteCount": 76,
+          "sha256": "646cf87a7d027d7e87244157b7e595d37f9169381b00f34f8b3c17a69751e126"
+        }
+      },
+      {
+        "key": "supplied_context",
+        "state": "SAME",
+        "previous": {
+          "key": "supplied_context",
+          "present": true,
+          "characterCount": 73,
+          "utf8ByteCount": 82,
+          "sha256": "c5c05f4233fa85dc4fd00efbd86b87964e17f386a6122b969b0b8a83aa52a42c"
+        },
+        "current": {
+          "key": "supplied_context",
+          "present": true,
+          "characterCount": 73,
+          "utf8ByteCount": 82,
+          "sha256": "c5c05f4233fa85dc4fd00efbd86b87964e17f386a6122b969b0b8a83aa52a42c"
+        }
+      },
+      {
+        "key": "active_corrections",
+        "state": "ADDED",
+        "previous": {
+          "key": "active_corrections",
+          "present": false,
+          "characterCount": 42,
+          "utf8ByteCount": 42,
+          "sha256": "e5473009743e61b1b9b66ef0e6436af8a23bd2096511c1c86d99e4dead68adfa"
+        },
+        "current": {
+          "key": "active_corrections",
+          "present": true,
+          "characterCount": 127,
+          "utf8ByteCount": 138,
+          "sha256": "15a23ded3ada1461d7befb5e25b967fb63545835d09ea309fc5502bfba13754f"
+        }
+      },
+      {
+        "key": "decision_target_content",
+        "state": "SAME",
+        "previous": {
+          "key": "decision_target_content",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "current": {
+          "key": "decision_target_content",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "key": "active_decisions",
+        "state": "SAME",
+        "previous": {
+          "key": "active_decisions",
+          "present": false,
+          "characterCount": 40,
+          "utf8ByteCount": 40,
+          "sha256": "8312628c6efcb8a48456e201c8e145680f9e322b0bbab42d77a79636a59906ea"
+        },
+        "current": {
+          "key": "active_decisions",
+          "present": false,
+          "characterCount": 40,
+          "utf8ByteCount": 40,
+          "sha256": "8312628c6efcb8a48456e201c8e145680f9e322b0bbab42d77a79636a59906ea"
+        }
+      },
+      {
+        "key": "previous_semantic_result",
+        "state": "SAME",
+        "previous": {
+          "key": "previous_semantic_result",
+          "present": true,
+          "characterCount": 511,
+          "utf8ByteCount": 549,
+          "sha256": "6ab189674648d4d5b62b495a69c9ee4e8402a31edfd4c8e11fdf1ce93bd5095d"
+        },
+        "current": {
+          "key": "previous_semantic_result",
+          "present": true,
+          "characterCount": 511,
+          "utf8ByteCount": 549,
+          "sha256": "6ab189674648d4d5b62b495a69c9ee4e8402a31edfd4c8e11fdf1ce93bd5095d"
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "F",
+    "issueId": "ISS-T1",
+    "inputRevisionId": "R2",
+    "contextSegments": [
+      {
+        "key": "semantic_core",
+        "present": true,
+        "characterCount": 29355,
+        "utf8ByteCount": 29375,
+        "sha256": "ef598ff74d75a25106692b158d96279cbb184fd8461fb54c0c18a45d93caec90"
+      },
+      {
+        "key": "conditional_reference:history",
+        "present": false,
+        "characterCount": 0,
+        "utf8ByteCount": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "key": "conditional_reference:architecture",
+        "present": false,
+        "characterCount": 0,
+        "utf8ByteCount": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "key": "conditional_reference:verification",
+        "present": false,
+        "characterCount": 0,
+        "utf8ByteCount": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "key": "conditional_reference:handoff",
+        "present": false,
+        "characterCount": 0,
+        "utf8ByteCount": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "key": "runtime_envelope",
+        "present": true,
+        "characterCount": 1551,
+        "utf8ByteCount": 1551,
+        "sha256": "c5a7cf22972dac964962b634f5c2c239e1055b76a4c14d1259ffe719c39b3b66"
+      },
+      {
+        "key": "issue_metadata",
+        "present": true,
+        "characterCount": 249,
+        "utf8ByteCount": 250,
+        "sha256": "e4f22011d9e171517bf89335f200d9f9796fe022011445674b4f61b5c52343ec"
+      },
+      {
+        "key": "problem_statement",
+        "present": true,
+        "characterCount": 61,
+        "utf8ByteCount": 76,
+        "sha256": "646cf87a7d027d7e87244157b7e595d37f9169381b00f34f8b3c17a69751e126"
+      },
+      {
+        "key": "supplied_context",
+        "present": true,
+        "characterCount": 73,
+        "utf8ByteCount": 82,
+        "sha256": "c5c05f4233fa85dc4fd00efbd86b87964e17f386a6122b969b0b8a83aa52a42c"
+      },
+      {
+        "key": "active_corrections",
+        "present": true,
+        "characterCount": 127,
+        "utf8ByteCount": 138,
+        "sha256": "15a23ded3ada1461d7befb5e25b967fb63545835d09ea309fc5502bfba13754f"
+      },
+      {
+        "key": "decision_target_content",
+        "present": true,
+        "characterCount": 761,
+        "utf8ByteCount": 761,
+        "sha256": "9d6d25e062a96fd2acd4f29583043bd94c977826129ea92bd28c25a444c711ca"
+      },
+      {
+        "key": "active_decisions",
+        "present": true,
+        "characterCount": 182,
+        "utf8ByteCount": 185,
+        "sha256": "8cc6ed0781816b5c5151eef3eeebf84e1b4fc6e81586e4d74001bbd65c442036"
+      },
+      {
+        "key": "previous_semantic_result",
+        "present": true,
+        "characterCount": 511,
+        "utf8ByteCount": 549,
+        "sha256": "6ab189674648d4d5b62b495a69c9ee4e8402a31edfd4c8e11fdf1ce93bd5095d"
+      }
+    ],
+    "comparison": [
+      {
+        "key": "semantic_core",
+        "state": "SAME",
+        "previous": {
+          "key": "semantic_core",
+          "present": true,
+          "characterCount": 29355,
+          "utf8ByteCount": 29375,
+          "sha256": "ef598ff74d75a25106692b158d96279cbb184fd8461fb54c0c18a45d93caec90"
+        },
+        "current": {
+          "key": "semantic_core",
+          "present": true,
+          "characterCount": 29355,
+          "utf8ByteCount": 29375,
+          "sha256": "ef598ff74d75a25106692b158d96279cbb184fd8461fb54c0c18a45d93caec90"
+        }
+      },
+      {
+        "key": "conditional_reference:history",
+        "state": "SAME",
+        "previous": {
+          "key": "conditional_reference:history",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "current": {
+          "key": "conditional_reference:history",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "key": "conditional_reference:architecture",
+        "state": "SAME",
+        "previous": {
+          "key": "conditional_reference:architecture",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "current": {
+          "key": "conditional_reference:architecture",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "key": "conditional_reference:verification",
+        "state": "SAME",
+        "previous": {
+          "key": "conditional_reference:verification",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "current": {
+          "key": "conditional_reference:verification",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "key": "conditional_reference:handoff",
+        "state": "SAME",
+        "previous": {
+          "key": "conditional_reference:handoff",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "current": {
+          "key": "conditional_reference:handoff",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "key": "runtime_envelope",
+        "state": "SAME",
+        "previous": {
+          "key": "runtime_envelope",
+          "present": true,
+          "characterCount": 1551,
+          "utf8ByteCount": 1551,
+          "sha256": "c5a7cf22972dac964962b634f5c2c239e1055b76a4c14d1259ffe719c39b3b66"
+        },
+        "current": {
+          "key": "runtime_envelope",
+          "present": true,
+          "characterCount": 1551,
+          "utf8ByteCount": 1551,
+          "sha256": "c5a7cf22972dac964962b634f5c2c239e1055b76a4c14d1259ffe719c39b3b66"
+        }
+      },
+      {
+        "key": "issue_metadata",
+        "state": "SAME",
+        "previous": {
+          "key": "issue_metadata",
+          "present": true,
+          "characterCount": 249,
+          "utf8ByteCount": 250,
+          "sha256": "e4f22011d9e171517bf89335f200d9f9796fe022011445674b4f61b5c52343ec"
+        },
+        "current": {
+          "key": "issue_metadata",
+          "present": true,
+          "characterCount": 249,
+          "utf8ByteCount": 250,
+          "sha256": "e4f22011d9e171517bf89335f200d9f9796fe022011445674b4f61b5c52343ec"
+        }
+      },
+      {
+        "key": "problem_statement",
+        "state": "SAME",
+        "previous": {
+          "key": "problem_statement",
+          "present": true,
+          "characterCount": 61,
+          "utf8ByteCount": 76,
+          "sha256": "646cf87a7d027d7e87244157b7e595d37f9169381b00f34f8b3c17a69751e126"
+        },
+        "current": {
+          "key": "problem_statement",
+          "present": true,
+          "characterCount": 61,
+          "utf8ByteCount": 76,
+          "sha256": "646cf87a7d027d7e87244157b7e595d37f9169381b00f34f8b3c17a69751e126"
+        }
+      },
+      {
+        "key": "supplied_context",
+        "state": "SAME",
+        "previous": {
+          "key": "supplied_context",
+          "present": true,
+          "characterCount": 73,
+          "utf8ByteCount": 82,
+          "sha256": "c5c05f4233fa85dc4fd00efbd86b87964e17f386a6122b969b0b8a83aa52a42c"
+        },
+        "current": {
+          "key": "supplied_context",
+          "present": true,
+          "characterCount": 73,
+          "utf8ByteCount": 82,
+          "sha256": "c5c05f4233fa85dc4fd00efbd86b87964e17f386a6122b969b0b8a83aa52a42c"
+        }
+      },
+      {
+        "key": "active_corrections",
+        "state": "SAME",
+        "previous": {
+          "key": "active_corrections",
+          "present": true,
+          "characterCount": 127,
+          "utf8ByteCount": 138,
+          "sha256": "15a23ded3ada1461d7befb5e25b967fb63545835d09ea309fc5502bfba13754f"
+        },
+        "current": {
+          "key": "active_corrections",
+          "present": true,
+          "characterCount": 127,
+          "utf8ByteCount": 138,
+          "sha256": "15a23ded3ada1461d7befb5e25b967fb63545835d09ea309fc5502bfba13754f"
+        }
+      },
+      {
+        "key": "decision_target_content",
+        "state": "ADDED",
+        "previous": {
+          "key": "decision_target_content",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "current": {
+          "key": "decision_target_content",
+          "present": true,
+          "characterCount": 761,
+          "utf8ByteCount": 761,
+          "sha256": "9d6d25e062a96fd2acd4f29583043bd94c977826129ea92bd28c25a444c711ca"
+        }
+      },
+      {
+        "key": "active_decisions",
+        "state": "ADDED",
+        "previous": {
+          "key": "active_decisions",
+          "present": false,
+          "characterCount": 40,
+          "utf8ByteCount": 40,
+          "sha256": "8312628c6efcb8a48456e201c8e145680f9e322b0bbab42d77a79636a59906ea"
+        },
+        "current": {
+          "key": "active_decisions",
+          "present": true,
+          "characterCount": 182,
+          "utf8ByteCount": 185,
+          "sha256": "8cc6ed0781816b5c5151eef3eeebf84e1b4fc6e81586e4d74001bbd65c442036"
+        }
+      },
+      {
+        "key": "previous_semantic_result",
+        "state": "SAME",
+        "previous": {
+          "key": "previous_semantic_result",
+          "present": true,
+          "characterCount": 511,
+          "utf8ByteCount": 549,
+          "sha256": "6ab189674648d4d5b62b495a69c9ee4e8402a31edfd4c8e11fdf1ce93bd5095d"
+        },
+        "current": {
+          "key": "previous_semantic_result",
+          "present": true,
+          "characterCount": 511,
+          "utf8ByteCount": 549,
+          "sha256": "6ab189674648d4d5b62b495a69c9ee4e8402a31edfd4c8e11fdf1ce93bd5095d"
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "G",
+    "issueId": "ISS-T1",
+    "inputRevisionId": "R2",
+    "contextSegments": [
+      {
+        "key": "semantic_core",
+        "present": true,
+        "characterCount": 29355,
+        "utf8ByteCount": 29375,
+        "sha256": "ef598ff74d75a25106692b158d96279cbb184fd8461fb54c0c18a45d93caec90"
+      },
+      {
+        "key": "conditional_reference:history",
+        "present": true,
+        "characterCount": 26187,
+        "utf8ByteCount": 26291,
+        "sha256": "e4a7f3d38fd4f61f85a73d2160a5fb322931ce4012da3e6f6f8e30d464aed01a"
+      },
+      {
+        "key": "conditional_reference:architecture",
+        "present": false,
+        "characterCount": 0,
+        "utf8ByteCount": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "key": "conditional_reference:verification",
+        "present": false,
+        "characterCount": 0,
+        "utf8ByteCount": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "key": "conditional_reference:handoff",
+        "present": false,
+        "characterCount": 0,
+        "utf8ByteCount": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "key": "runtime_envelope",
+        "present": true,
+        "characterCount": 1551,
+        "utf8ByteCount": 1551,
+        "sha256": "c5a7cf22972dac964962b634f5c2c239e1055b76a4c14d1259ffe719c39b3b66"
+      },
+      {
+        "key": "issue_metadata",
+        "present": true,
+        "characterCount": 249,
+        "utf8ByteCount": 250,
+        "sha256": "e4f22011d9e171517bf89335f200d9f9796fe022011445674b4f61b5c52343ec"
+      },
+      {
+        "key": "problem_statement",
+        "present": true,
+        "characterCount": 61,
+        "utf8ByteCount": 76,
+        "sha256": "646cf87a7d027d7e87244157b7e595d37f9169381b00f34f8b3c17a69751e126"
+      },
+      {
+        "key": "supplied_context",
+        "present": true,
+        "characterCount": 73,
+        "utf8ByteCount": 82,
+        "sha256": "c5c05f4233fa85dc4fd00efbd86b87964e17f386a6122b969b0b8a83aa52a42c"
+      },
+      {
+        "key": "active_corrections",
+        "present": true,
+        "characterCount": 127,
+        "utf8ByteCount": 138,
+        "sha256": "15a23ded3ada1461d7befb5e25b967fb63545835d09ea309fc5502bfba13754f"
+      },
+      {
+        "key": "decision_target_content",
+        "present": true,
+        "characterCount": 761,
+        "utf8ByteCount": 761,
+        "sha256": "9d6d25e062a96fd2acd4f29583043bd94c977826129ea92bd28c25a444c711ca"
+      },
+      {
+        "key": "active_decisions",
+        "present": true,
+        "characterCount": 182,
+        "utf8ByteCount": 185,
+        "sha256": "8cc6ed0781816b5c5151eef3eeebf84e1b4fc6e81586e4d74001bbd65c442036"
+      },
+      {
+        "key": "previous_semantic_result",
+        "present": true,
+        "characterCount": 511,
+        "utf8ByteCount": 549,
+        "sha256": "6ab189674648d4d5b62b495a69c9ee4e8402a31edfd4c8e11fdf1ce93bd5095d"
+      }
+    ],
+    "comparison": [
+      {
+        "key": "semantic_core",
+        "state": "SAME",
+        "previous": {
+          "key": "semantic_core",
+          "present": true,
+          "characterCount": 29355,
+          "utf8ByteCount": 29375,
+          "sha256": "ef598ff74d75a25106692b158d96279cbb184fd8461fb54c0c18a45d93caec90"
+        },
+        "current": {
+          "key": "semantic_core",
+          "present": true,
+          "characterCount": 29355,
+          "utf8ByteCount": 29375,
+          "sha256": "ef598ff74d75a25106692b158d96279cbb184fd8461fb54c0c18a45d93caec90"
+        }
+      },
+      {
+        "key": "conditional_reference:history",
+        "state": "ADDED",
+        "previous": {
+          "key": "conditional_reference:history",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "current": {
+          "key": "conditional_reference:history",
+          "present": true,
+          "characterCount": 26187,
+          "utf8ByteCount": 26291,
+          "sha256": "e4a7f3d38fd4f61f85a73d2160a5fb322931ce4012da3e6f6f8e30d464aed01a"
+        }
+      },
+      {
+        "key": "conditional_reference:architecture",
+        "state": "SAME",
+        "previous": {
+          "key": "conditional_reference:architecture",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "current": {
+          "key": "conditional_reference:architecture",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "key": "conditional_reference:verification",
+        "state": "SAME",
+        "previous": {
+          "key": "conditional_reference:verification",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "current": {
+          "key": "conditional_reference:verification",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "key": "conditional_reference:handoff",
+        "state": "SAME",
+        "previous": {
+          "key": "conditional_reference:handoff",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "current": {
+          "key": "conditional_reference:handoff",
+          "present": false,
+          "characterCount": 0,
+          "utf8ByteCount": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "key": "runtime_envelope",
+        "state": "SAME",
+        "previous": {
+          "key": "runtime_envelope",
+          "present": true,
+          "characterCount": 1551,
+          "utf8ByteCount": 1551,
+          "sha256": "c5a7cf22972dac964962b634f5c2c239e1055b76a4c14d1259ffe719c39b3b66"
+        },
+        "current": {
+          "key": "runtime_envelope",
+          "present": true,
+          "characterCount": 1551,
+          "utf8ByteCount": 1551,
+          "sha256": "c5a7cf22972dac964962b634f5c2c239e1055b76a4c14d1259ffe719c39b3b66"
+        }
+      },
+      {
+        "key": "issue_metadata",
+        "state": "SAME",
+        "previous": {
+          "key": "issue_metadata",
+          "present": true,
+          "characterCount": 249,
+          "utf8ByteCount": 250,
+          "sha256": "e4f22011d9e171517bf89335f200d9f9796fe022011445674b4f61b5c52343ec"
+        },
+        "current": {
+          "key": "issue_metadata",
+          "present": true,
+          "characterCount": 249,
+          "utf8ByteCount": 250,
+          "sha256": "e4f22011d9e171517bf89335f200d9f9796fe022011445674b4f61b5c52343ec"
+        }
+      },
+      {
+        "key": "problem_statement",
+        "state": "SAME",
+        "previous": {
+          "key": "problem_statement",
+          "present": true,
+          "characterCount": 61,
+          "utf8ByteCount": 76,
+          "sha256": "646cf87a7d027d7e87244157b7e595d37f9169381b00f34f8b3c17a69751e126"
+        },
+        "current": {
+          "key": "problem_statement",
+          "present": true,
+          "characterCount": 61,
+          "utf8ByteCount": 76,
+          "sha256": "646cf87a7d027d7e87244157b7e595d37f9169381b00f34f8b3c17a69751e126"
+        }
+      },
+      {
+        "key": "supplied_context",
+        "state": "SAME",
+        "previous": {
+          "key": "supplied_context",
+          "present": true,
+          "characterCount": 73,
+          "utf8ByteCount": 82,
+          "sha256": "c5c05f4233fa85dc4fd00efbd86b87964e17f386a6122b969b0b8a83aa52a42c"
+        },
+        "current": {
+          "key": "supplied_context",
+          "present": true,
+          "characterCount": 73,
+          "utf8ByteCount": 82,
+          "sha256": "c5c05f4233fa85dc4fd00efbd86b87964e17f386a6122b969b0b8a83aa52a42c"
+        }
+      },
+      {
+        "key": "active_corrections",
+        "state": "SAME",
+        "previous": {
+          "key": "active_corrections",
+          "present": true,
+          "characterCount": 127,
+          "utf8ByteCount": 138,
+          "sha256": "15a23ded3ada1461d7befb5e25b967fb63545835d09ea309fc5502bfba13754f"
+        },
+        "current": {
+          "key": "active_corrections",
+          "present": true,
+          "characterCount": 127,
+          "utf8ByteCount": 138,
+          "sha256": "15a23ded3ada1461d7befb5e25b967fb63545835d09ea309fc5502bfba13754f"
+        }
+      },
+      {
+        "key": "decision_target_content",
+        "state": "SAME",
+        "previous": {
+          "key": "decision_target_content",
+          "present": true,
+          "characterCount": 761,
+          "utf8ByteCount": 761,
+          "sha256": "9d6d25e062a96fd2acd4f29583043bd94c977826129ea92bd28c25a444c711ca"
+        },
+        "current": {
+          "key": "decision_target_content",
+          "present": true,
+          "characterCount": 761,
+          "utf8ByteCount": 761,
+          "sha256": "9d6d25e062a96fd2acd4f29583043bd94c977826129ea92bd28c25a444c711ca"
+        }
+      },
+      {
+        "key": "active_decisions",
+        "state": "SAME",
+        "previous": {
+          "key": "active_decisions",
+          "present": true,
+          "characterCount": 182,
+          "utf8ByteCount": 185,
+          "sha256": "8cc6ed0781816b5c5151eef3eeebf84e1b4fc6e81586e4d74001bbd65c442036"
+        },
+        "current": {
+          "key": "active_decisions",
+          "present": true,
+          "characterCount": 182,
+          "utf8ByteCount": 185,
+          "sha256": "8cc6ed0781816b5c5151eef3eeebf84e1b4fc6e81586e4d74001bbd65c442036"
+        }
+      },
+      {
+        "key": "previous_semantic_result",
+        "state": "SAME",
+        "previous": {
+          "key": "previous_semantic_result",
+          "present": true,
+          "characterCount": 511,
+          "utf8ByteCount": 549,
+          "sha256": "6ab189674648d4d5b62b495a69c9ee4e8402a31edfd4c8e11fdf1ce93bd5095d"
+        },
+        "current": {
+          "key": "previous_semantic_result",
+          "present": true,
+          "characterCount": 511,
+          "utf8ByteCount": 549,
+          "sha256": "6ab189674648d4d5b62b495a69c9ee4e8402a31edfd4c8e11fdf1ce93bd5095d"
+        }
+      }
+    ]
+  }
+]

@@ -52,7 +52,11 @@ public static class ContextAssembler
         ArgumentNullException.ThrowIfNull(package);
 
         var instructionsBuilder = new StringBuilder();
+        var instructionSegments = new ContextSegmentRecorder(instructionsBuilder);
         instructionsBuilder.AppendLine(package.CoreText);
+        instructionSegments.Capture("semantic_core");
+        foreach (var key in SemanticPackageLoader.ConditionalReferenceKeys)
+            instructionSegments.Capture($"conditional_reference:{key}", false);
 
         foreach (var refRecord in package.Provenance.ConditionalReferencesSent)
         {
@@ -63,13 +67,16 @@ public static class ContextAssembler
                 instructionsBuilder.AppendLine($"## Conditional Reference: {refRecord.CanonicalPath} (sha256: {refRecord.Sha256})");
                 instructionsBuilder.AppendLine();
                 instructionsBuilder.AppendLine(refText);
+                instructionSegments.Capture($"conditional_reference:{refRecord.Key}");
             }
         }
 
         instructionsBuilder.AppendLine();
         instructionsBuilder.AppendLine(OutputEnvelopeAddendum);
+        instructionSegments.Capture("runtime_envelope");
 
         var userBuilder = new StringBuilder();
+        var userSegments = new ContextSegmentRecorder(userBuilder);
         userBuilder.AppendLine("# REVAMP ISSUE CONTEXT (RECONSTRUCTED FROM LOCAL STATE)");
         userBuilder.AppendLine($"Issue ID: {issue.IssueId}");
         userBuilder.AppendLine($"Title: {issue.Title}");
@@ -77,14 +84,17 @@ public static class ContextAssembler
         userBuilder.AppendLine($"Current Input Revision: {issue.CurrentRevisionId} (#{issue.CurrentRevisionNumber})");
         userBuilder.AppendLine($"Semantic Package Revision: {package.Provenance.PackageRevision} ({package.Provenance.PackageVersion})");
         userBuilder.AppendLine();
+        userSegments.Capture("issue_metadata");
 
         userBuilder.AppendLine("## Current Problem / Request");
         userBuilder.AppendLine(string.IsNullOrWhiteSpace(issue.ProblemStatement) ? "(empty)" : issue.ProblemStatement);
         userBuilder.AppendLine();
+        userSegments.Capture("problem_statement", !string.IsNullOrWhiteSpace(issue.ProblemStatement));
 
         userBuilder.AppendLine("## Explicitly Supplied Context / Evidence");
         userBuilder.AppendLine(string.IsNullOrWhiteSpace(issue.SuppliedContext) ? "(none supplied)" : issue.SuppliedContext);
         userBuilder.AppendLine();
+        userSegments.Capture("supplied_context", !string.IsNullOrWhiteSpace(issue.SuppliedContext));
 
         var activeCorrections = issue.Corrections.Where(c => c.IsActive).ToList();
         userBuilder.AppendLine($"## Active User Corrections ({activeCorrections.Count})");
@@ -102,6 +112,8 @@ public static class ContextAssembler
         userBuilder.AppendLine();
 
         var activeDecisions = issue.Decisions.Where(d => d.IsActive).ToList();
+        userSegments.Capture("active_corrections", activeCorrections.Count > 0);
+        userSegments.Capture("decision_target_content", false);
         userBuilder.AppendLine($"## Active User Decisions ({activeDecisions.Count})");
         if (activeDecisions.Count == 0)
         {
@@ -114,6 +126,7 @@ public static class ContextAssembler
                 var target = d.TargetResultId is null ? d.TargetRevisionId : $"{d.TargetRevisionId} / {d.TargetResultId}";
                 var notePart = string.IsNullOrWhiteSpace(d.Note) ? string.Empty : $" | note: {d.Note}";
                 userBuilder.AppendLine($"- [{d.DecisionId} | {d.Kind} | target: {target} | {d.AuthorityScope} | {d.CreatedAtUtc:O}{notePart}]");
+                userSegments.Capture("active_decisions");
                 if (d.TargetResultId is not null)
                 {
                     var content = latestValidResult?.ResultId == d.TargetResultId ? latestValidResult
@@ -129,11 +142,13 @@ public static class ContextAssembler
                         ?? throw new InvalidDataException($"Thiếu revision đích của quyết định {d.DecisionId}.");
                     userBuilder.AppendLine($"Decision target request: {revision.ProblemStatement}\nTarget context: {revision.SuppliedContext}");
                 }
+                userSegments.Capture("decision_target_content");
             }
         }
         userBuilder.AppendLine();
 
         string? includedHistoricalResultId = null;
+        userSegments.Capture("active_decisions", activeDecisions.Count > 0);
         string? includedHistoricalRevisionId = null;
 
         if (latestValidResult is not null)
@@ -188,6 +203,7 @@ public static class ContextAssembler
         }
 
         var instructions = instructionsBuilder.ToString();
+        userSegments.Capture("previous_semantic_result", latestValidResult is not null);
         var userPayload = userBuilder.ToString();
         var totalChars = instructions.Length + userPayload.Length;
 
@@ -198,6 +214,7 @@ public static class ContextAssembler
 
         var snapshot = new EffectiveInputSnapshot
         {
+            ContextSegments = [.. instructionSegments.Measurements(), .. userSegments.Measurements()],
             IssueId = issue.IssueId,
             InputRevisionId = issue.CurrentRevisionId,
             PackageProvenance = package.Provenance,
