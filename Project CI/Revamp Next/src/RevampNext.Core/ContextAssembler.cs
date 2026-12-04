@@ -121,6 +121,7 @@ public static class ContextAssembler
         }
         else
         {
+            var sentResultTargets = new HashSet<(string IssueId, string ResultId, string RevisionId)>();
             foreach (var d in activeDecisions)
             {
                 var target = d.TargetResultId is null ? d.TargetRevisionId : $"{d.TargetRevisionId} / {d.TargetResultId}";
@@ -131,10 +132,18 @@ public static class ContextAssembler
                 {
                     var content = latestValidResult?.ResultId == d.TargetResultId ? latestValidResult
                         : decisionTargets?.GetValueOrDefault(d.TargetResultId);
-                    if (content is null || content.IssueId != issue.IssueId || content.InputRevisionId != d.TargetRevisionId)
+                    if (content is null || content.ResultId != d.TargetResultId
+                        || content.IssueId != issue.IssueId || content.InputRevisionId != d.TargetRevisionId)
                         throw new InvalidDataException($"Không dựng được nội dung đích cho quyết định {d.DecisionId}.");
-                    userBuilder.AppendLine("Decision target content (historical; User authority applies only as recorded):");
-                    userBuilder.AppendLine(System.Text.Json.JsonSerializer.Serialize(content.WorkProduct, JsonDefaults.Options));
+                    if (sentResultTargets.Add((content.IssueId, content.ResultId, content.InputRevisionId)))
+                    {
+                        userBuilder.AppendLine("Decision target content (historical; User authority applies only as recorded):");
+                        userBuilder.AppendLine(System.Text.Json.JsonSerializer.Serialize(content.WorkProduct, JsonDefaults.Options));
+                    }
+                    else
+                    {
+                        userBuilder.AppendLine($"Decision target reference: Issue {content.IssueId} / result {content.ResultId} / revision {content.InputRevisionId}; full historical target already included above in this request; User authority applies only as recorded.");
+                    }
                 }
                 else
                 {
