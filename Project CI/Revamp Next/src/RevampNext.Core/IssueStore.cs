@@ -188,7 +188,9 @@ public sealed partial class IssueStore
             changed = true;
 
             var fullCall = TryLoadCall(issue.IssueId, callSummary.CallId);
-            if (fullCall is not null && fullCall.Status == CallStatus.Pending)
+            // The issue commit is the transaction boundary. A terminal call artifact may
+            // already exist when that commit failed; it must agree with recovery too.
+            if (fullCall is not null)
             {
                 fullCall.Status = CallStatus.Interrupted;
                 fullCall.EndedAtUtc ??= now;

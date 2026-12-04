@@ -85,6 +85,7 @@ public sealed class StructureAndContinuityTests : IDisposable
         var reopened = await restarted.OpenIssueAsync(issue.IssueId);
         Assert.Equal(first.Result.ResultId, reopened.CurrentResult!.ResultId);
         Assert.Equal(CallStatus.Interrupted, reopened.Issue.Calls.Last().Status);
+        Assert.Equal(CallStatus.Interrupted, reopened.CallRecords.Last().Status);
     }
 
     [Fact]
