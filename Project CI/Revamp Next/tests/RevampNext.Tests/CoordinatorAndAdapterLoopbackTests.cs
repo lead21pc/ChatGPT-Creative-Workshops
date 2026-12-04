@@ -395,6 +395,33 @@ public sealed class CoordinatorAndAdapterLoopbackTests : IDisposable
         AssertNoSecretOnDisk(_dataRoot, SentinelSecret);
     }
 
+    [Fact]
+    public async Task Timeout_RemainsCallState_AndKeepsPriorResult()
+    {
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var delay = false;
+        _handler = async (ctx, _) =>
+        {
+            if (delay) await release.Task;
+            await WriteResponseAsync(ctx, 200, BuildResponsesEnvelope());
+        };
+        var store = new IssueStore(_dataRoot);
+        var cred = new InMemoryCredStore(SentinelSecret);
+        using var adapter = OpenAiResponsesAdapter.CreateForLoopbackTest(cred, _loopbackUri);
+        using var coord = new IssueCoordinator(store, new SemanticPackageLoader(), cred, adapter);
+        var issue = await coord.CreateIssueAsync("Timeout", "Problem", "");
+        var first = await coord.SubmitReasonerCallAsync(issue.IssueId, new AppConfig());
+        delay = true;
+        try
+        {
+            var timed = await coord.SubmitReasonerCallAsync(issue.IssueId, new AppConfig { TimeoutSeconds = 1 });
+            Assert.Equal(CallStatus.TimedOut, timed.CallRecord.Status);
+            Assert.Null(timed.Result);
+            Assert.Equal(first.Result!.ResultId, (await coord.OpenIssueAsync(issue.IssueId)).CurrentResult!.ResultId);
+        }
+        finally { release.SetResult(); }
+    }
+
     private static void AssertNoSecretOnDisk(string root, string secret)
     {
         foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))

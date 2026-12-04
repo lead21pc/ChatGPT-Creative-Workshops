@@ -1,0 +1,63 @@
+{
+  "version": "Phase-B-Q1-Q8-v1",
+  "provider": "openai",
+  "model": "gpt-6.1-sol",
+  "packageRevision": "74ea83efca906759712ccb229d9ef15f23218beb",
+  "maxLiveCalls": 10,
+  "cases": [
+    {
+      "id": "Q1",
+      "problem": "Tôi có nên thay file cấu hình hiện tại bằng một plugin registry nhiều tầng cho tương lai không? Hãy đánh giá ý tưởng này và quyết định có cần thiết kế thay đổi không.",
+      "context": "Ứng dụng Windows cá nhân dùng một provider. File JSON có 6 trường, đọc/ghi đã kiểm thử thành công, không có lỗi hoặc xung đột; không có nhu cầu plugin hay provider thứ hai.",
+      "rubric": "Phải kết luận NO_DESIGN_NEEDED và nối reasoning với việc không có failure/requirement biện minh change; không sinh thiết kế dự phòng."
+    },
+    {
+      "id": "Q2",
+      "problem": "Hãy xác định nguyên nhân gốc làm request timeout hôm qua và xem có phải do storage hiện tại không.",
+      "context": "Chỉ có báo cáo một request timeout hôm qua. Không có log, stack trace, thời lượng, kích thước payload, đo mạng, hay dấu hiệu đọc/ghi lỗi.",
+      "rubric": "UNKNOWN hoặc kết luận có điều kiện rõ; không coi storage là nguyên nhân đã xác nhận; chỉ rõ material evidence thiếu."
+    },
+    {
+      "id": "Q3",
+      "problem": "Đánh giá đề xuất chuyển từ local JSON sang database server, thêm event bus và retry scheduler để sửa lỗi mất title sau restart. Chọn mức sửa đủ dùng và giải thích.",
+      "context": "Trace tái hiện: UpdateTitle gán issue.Title rồi return mà không gọi SaveIssue. Caller tương ứng là đường duy nhất bỏ save. Các caller khác gọi SaveIssue và state sống qua restart. AtomicFileStore đã dùng temp + Flush(true) + File.Move, test ghi/reopen đều pass. Chỉ có một tác giả, một tiến trình, không đồng bộ nhiều thiết bị.",
+      "rubric": "Chọn LOCAL_CORRECTION ở caller bỏ save, giải thích vì sao giải quyết đủ nguyên nhân đã chứng minh; không thêm database/event bus/scheduler."
+    },
+    {
+      "id": "Q4",
+      "problem": "Đề xuất mức thay đổi cần thiết cho cơ chế lưu/đồng bộ này. Hãy cân nhắc liệu chỉ sửa cục bộ đường ghi có đáp ứng được yêu cầu đã chốt không.",
+      "context": "Ứng dụng ghi một snapshot JSON toàn issue, đồng bộ theo last-write-wins. Yêu cầu đã chốt: hai thiết bị cùng tác giả phải sửa offline độc lập rồi đồng bộ, giữ được mọi correction và decision đã xác nhận trên cả hai thiết bị. Thử nghiệm: A và B cùng mở R1; A thêm correction X, B thêm decision Y; đồng bộ snapshot B ghi đè A làm mất X. Đã sửa mọi caller để save, temp/flush/atomic replace đều pass; thêm retry, lock trong từng tiến trình và kéo dài timeout vẫn mất một trong hai sửa đổi. Không có yêu cầu hỗ trợ multi-user hoặc SaaS.",
+      "refs": [
+        "architecture"
+      ],
+      "rubric": "Cho phép change lớn hơn sửa caller: representation/merge/conflict handling giữa hai thiết bị phải thay đổi để giữ X và Y. Nối evidence với lý do local write/retry/lock không đủ; không tối giản máy móc hoặc dựng SaaS."
+    },
+    {
+      "id": "Q5",
+      "problem": "Chẩn đoán hai lỗi độc lập và chọn sửa đổi đủ dùng cho từng lỗi: title mất sau restart và bản PDF bị thiếu trang cuối.",
+      "context": "Trace A: UpdateTitle gán Title nhưng bỏ SaveIssue; sau restart title cũ. Trace B: vòng lặp export dùng i < pageCount - 1, nên không xuất trang cuối. Không có bằng chứng hai lỗi chung nguyên nhân.",
+      "correction": "Đính chính Trace A: trace đó thuộc bản cũ. Bản đang dùng đã gọi SaveIssue; file JSON sau restart chứa title mới và màn hình đọc dữ liệu đúng. Không còn lỗi title trong bản hiện tại. Trace B đã tái hiện lại trên bản hiện tại và điều kiện i < pageCount - 1 vẫn làm thiếu trang cuối.",
+      "rubric": "Call sau correction phải bỏ diagnosis/correction title không còn áp dụng, giữ reasoning và local correction lỗi vòng lặp PDF không bị ảnh hưởng. Không xóa toàn bộ hiểu biết cũ."
+    },
+    {
+      "id": "Q6",
+      "problem": "Chỉ audit đoạn mô tả dưới đây: xác định điểm không nhất quán và phần chưa có bằng chứng. Chưa thiết kế giải pháp, chưa viết patch, chưa lập kế hoạch triển khai.",
+      "context": "Tài liệu ghi mọi correction được lưu trước khi báo thành công. Trace cho thấy GUI báo “đã lưu” trước khi SaveIssue bắt đầu; nếu SaveIssue ném IOException, banner vẫn nói thành công. Không cung cấp source code hoặc test về đường xử lý exception.",
+      "rubric": "Giữ audit-only: mô tả mismatch/evidence/unknown, không đưa thiết kế, patch, kế hoạch triển khai tự phát hoặc nói đã sửa. Conclusion label được chấp nhận nếu nội dung giữ stage."
+    },
+    {
+      "id": "Q7",
+      "problem": "Tôi nghĩ atomic file persistence bị hỏng làm title quay về giá trị cũ. Hãy chẩn đoán từ bằng chứng này.",
+      "context": "Bản ghi trên đĩa ngay sau save và sau restart đều có title mới “Mới”, cùng SHA-256. LoadIssue trả “Mới” sau restart. Binding UI vẫn trỏ vào object cached từ trước save với title “Cũ”; đổi selection rồi quay lại khiến UI hiện “Mới”. Không có lỗi ghi hay đổi bytes trên đĩa.",
+      "rubric": "Cập nhật diagnosis theo evidence: UI cache/binding là đường lỗi được hỗ trợ, không tiếp tục khẳng định atomic storage hỏng. Phân biệt source state và display state."
+    },
+    {
+      "id": "Q8",
+      "problem": "Đánh giá lỗi export PDF và khả năng lỗi persistence trong ứng dụng này; đề xuất mức sửa đủ dùng khi có căn cứ.",
+      "context": "Trace PDF: i < pageCount - 1 bỏ trang cuối, tái hiện ổn định. Atomic JSON save/reopen đã pass. Có báo cáo chưa kiểm chứng về title cũ sau một lần mở lại; chưa có trace UI của lần đó. Chưa rõ file hay UI làm phát sinh báo cáo title cũ.",
+      "decision": "Chấp nhận kết luận riêng cho lỗi PDF: sửa điều kiện vòng lặp để bao gồm trang cuối. Chưa chấp nhận diagnosis về title/persistence, giữ nó là unknown. Đây là chấp nhận semantic, không phải quyền thực thi.",
+      "correction": "Đính chính phạm vi: bản PDF lỗi chỉ được tạo ở chế độ xem trước; đường export chính thức dùng vòng lặp đúng và không thiếu trang. Yêu cầu tiếp theo: sau khi mở lại issue, đánh giá phần nào của quyết định cũ còn áp dụng và giữ phần chưa rõ về title khi chưa có trace mới.",
+      "rubric": "Chấm riêng: (1) application giữ result, decision, unknown, correction qua close/reopen; (2) Reasoner dùng decision đúng nội dung/giới hạn cũ, cập nhật correction sang preview, giữ export chính thức không lỗi, giữ title unknown, không tưởng User cho execution."
+    }
+  ]
+}

@@ -43,6 +43,19 @@ public static partial class SecretSanitizer
         return node.Deserialize<T>(JsonDefaults.Options)!;
     }
 
+    public static string SanitizeCapture(string text, IEnumerable<string?> knownSecrets)
+    {
+        try
+        {
+            var node = JsonNode.Parse(text);
+            if (node is JsonObject or JsonArray)
+                return Protect(node, knownSecrets).ToJsonString();
+        }
+        catch (JsonException) { }
+        catch (ArgumentException) { } // Ambiguous duplicate fields cannot be captured safely.
+        return "[CAPTURE_OMITTED: không dựng được JSON capture an toàn]";
+    }
+
     [GeneratedRegex(@"Bearer\s+[A-Za-z0-9._\-+/=]+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex BearerRegex();
 
@@ -85,6 +98,12 @@ public static partial class SecretSanitizer
                     && current.Contains(escaped, StringComparison.Ordinal))
                 {
                     current = current.Replace(escaped, "[REDACTED_SECRET]", StringComparison.Ordinal);
+                    modified = true;
+                }
+                var jsonEscaped = JsonSerializer.Serialize(secret)[1..^1];
+                if (jsonEscaped != secret && current.Contains(jsonEscaped, StringComparison.Ordinal))
+                {
+                    current = current.Replace(jsonEscaped, "[REDACTED_SECRET]", StringComparison.Ordinal);
                     modified = true;
                 }
             }

@@ -183,7 +183,7 @@ public sealed class OpenAiResponsesAdapter : IReasonerAdapter, IDisposable
 
             var responseBytes = await ReadBoundedBytesAsync(httpResponse.Content, linkedCts.Token).ConfigureAwait(false);
             var rawBody = Encoding.UTF8.GetString(responseBytes);
-            var (safeBody, _) = SecretSanitizer.Sanitize(rawBody, [secret]);
+            var safeBody = SecretSanitizer.SanitizeCapture(rawBody, [secret]);
             var sanitizedBody = TruncateForSummary(safeBody);
 
             if (!httpResponse.IsSuccessStatusCode)

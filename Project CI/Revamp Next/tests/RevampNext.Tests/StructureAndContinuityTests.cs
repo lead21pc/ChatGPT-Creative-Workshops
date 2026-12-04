@@ -102,5 +102,25 @@ public sealed class StructureAndContinuityTests : IDisposable
         Assert.Null(store.LoadIssue(issue.IssueId).CurrentResultId);
     }
 
+    [Fact]
+    public void EscapedProviderCaptureAndEveryWorkProductField_AreProtected()
+    {
+        const string secret = "opaque-credential+/=12345678";
+        var wp = new SemanticWorkProduct
+        {
+            CurrentUnderstanding = secret, Diagnosis = secret, ConclusionExplanation = secret,
+            LocalCorrection = secret, Proposal = secret, EvidenceNeededNext = secret,
+            Unknowns = [secret], MaterialClaims = [new ClaimRecord { ClaimText = secret,
+                BasisReference = secret, ClassificationSource = secret }]
+        };
+        var clean = SecretSanitizer.Protect(wp, [secret]);
+        Assert.True(clean.DataWasSanitized);
+        Assert.DoesNotContain(secret, System.Text.Json.JsonSerializer.Serialize(clean));
+        var raw = System.Text.Json.JsonSerializer.Serialize(new { error = secret });
+        var capture = SecretSanitizer.SanitizeCapture(raw, [secret]);
+        Assert.DoesNotContain(secret, JsonNode.Parse(capture)!["error"]!.GetValue<string>());
+        Assert.Contains("dataWasSanitized", capture);
+    }
+
     public void Dispose() { if (Directory.Exists(_root)) Directory.Delete(_root, true); }
 }
