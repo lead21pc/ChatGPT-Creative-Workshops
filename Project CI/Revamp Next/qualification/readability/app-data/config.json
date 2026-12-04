@@ -1,0 +1,9 @@
+{
+  "dataWasSanitized": false,
+  "providerId": "openai",
+  "configuredModelId": "gpt-6.1-sol",
+  "credentialTargetName": "RevampNext:openai",
+  "maxContextChars": 120000,
+  "maxOutputTokens": 16384,
+  "timeoutSeconds": 300
+}

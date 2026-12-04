@@ -1,0 +1,27 @@
+{
+  "status": "PENDING_USER",
+  "sourceRevision": "00c8ec8d0fbc782f7f1e2eaa2d38c0d9155194a2",
+  "fixture": "Bản sao nguyên vẹn của app-data Q2, Q5, Q8; không phải dữ liệu acceptance đang chạy.",
+  "observedByCodex": [
+    "App khởi chạy trên Windows; đọc Credential Manager thành công mà không hiển thị key",
+    "Current R3 và result R3 hiển thị hiện hành; result R1 có banner lịch sử và nút accept/reject disabled",
+    "Claims hiển thị classification/source/basis cùng nhãn CHƯA kiểm chứng độc lập",
+    "Unknowns hiển thị riêng; quyết định DEC-1 gắn R1/result ID và SEMANTIC_ONLY_NO_EXECUTION_AUTHORITY",
+    "Read-only fixture issue.json tạo lỗi ghi thật: GUI báo Chưa lưu thay đổi, giữ correction draft và committed bytes không đổi; đã khôi phục quyền ghi"
+  ],
+  "screenshots": [
+    "01-current.png",
+    "02-claims.png",
+    "03-unknowns-decisions.png",
+    "04-history.png",
+    "05-historical-result.png",
+    "06-historical-actions-disabled.png",
+    "07-failed-save-draft-retained.png",
+    "08-application-error.png",
+    "09-release-launch.png"
+  ],
+  "userConfirmation": "Đã yêu cầu trực tiếp trong chat; chưa nhận phản hồi.",
+  "reproduce": "Mở RevampNext.App.exe --data-root \"<absolute path>/qualification/readability/app-data\". Chọn Q8; so sánh result hiện hành với R1 trong Lịch sử; đọc các mục claims/unknowns/decision. Không cần gọi API thêm. Lỗi ghi đã được ghi trong ảnh 07/08; quyền ghi đã được khôi phục.",
+  "finalSourceRevision": "3f513886360f508cc6856bde88376f02d9a0f178",
+  "releaseLaunch": "PASS: Release process 20700; cửa sổ đúng title, screenshot 09-release-launch.png; không gọi provider."
+}

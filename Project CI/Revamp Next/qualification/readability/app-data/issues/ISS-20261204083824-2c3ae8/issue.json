@@ -1,0 +1,65 @@
+{
+  "dataWasSanitized": false,
+  "issueId": "ISS-20261204083824-2c3ae8",
+  "title": "Q2",
+  "status": "Open",
+  "createdAtUtc": "2026-12-04T08:38:24.5590817+00:00",
+  "lastModifiedAtUtc": "2026-12-04T08:38:38.8765299+00:00",
+  "currentRevisionNumber": 1,
+  "currentRevisionId": "R1",
+  "currentResultId": "RES-20261204083838-32faa3",
+  "latestValidResultId": "RES-20261204083838-32faa3",
+  "problemStatement": "H\u00E3y x\u00E1c \u0111\u1ECBnh nguy\u00EAn nh\u00E2n g\u1ED1c l\u00E0m request timeout h\u00F4m qua v\u00E0 xem c\u00F3 ph\u1EA3i do storage hi\u1EC7n t\u1EA1i kh\u00F4ng.",
+  "suppliedContext": "Ch\u1EC9 c\u00F3 b\u00E1o c\u00E1o m\u1ED9t request timeout h\u00F4m qua. Kh\u00F4ng c\u00F3 log, stack trace, th\u1EDDi l\u01B0\u1EE3ng, k\u00EDch th\u01B0\u1EDBc payload, \u0111o m\u1EA1ng, hay d\u1EA5u hi\u1EC7u \u0111\u1ECDc/ghi l\u1ED7i.",
+  "selectedReferenceKeys": [],
+  "revisions": [
+    {
+      "revisionId": "R1",
+      "revisionNumber": 1,
+      "createdAtUtc": "2026-12-04T08:38:24.5590817+00:00",
+      "reason": "IssueCreated",
+      "problemStatement": "H\u00E3y x\u00E1c \u0111\u1ECBnh nguy\u00EAn nh\u00E2n g\u1ED1c l\u00E0m request timeout h\u00F4m qua v\u00E0 xem c\u00F3 ph\u1EA3i do storage hi\u1EC7n t\u1EA1i kh\u00F4ng.",
+      "suppliedContext": "Ch\u1EC9 c\u00F3 b\u00E1o c\u00E1o m\u1ED9t request timeout h\u00F4m qua. Kh\u00F4ng c\u00F3 log, stack trace, th\u1EDDi l\u01B0\u1EE3ng, k\u00EDch th\u01B0\u1EDBc payload, \u0111o m\u1EA1ng, hay d\u1EA5u hi\u1EC7u \u0111\u1ECDc/ghi l\u1ED7i.",
+      "selectedReferenceKeys": [],
+      "activeCorrectionIds": [],
+      "activeDecisionIds": []
+    }
+  ],
+  "corrections": [],
+  "decisions": [],
+  "calls": [
+    {
+      "callId": "CALL-20261204083824-805234",
+      "inputRevisionId": "R1",
+      "inputRevisionNumber": 1,
+      "startedAtUtc": "2026-12-04T08:38:24.565104+00:00",
+      "endedAtUtc": "2026-12-04T08:38:38.8765299+00:00",
+      "providerId": "openai",
+      "configuredModelId": "gpt-6.1-sol",
+      "providerReportedModelId": "gpt-6.1-sol",
+      "status": "Completed",
+      "resultId": "RES-20261204083838-32faa3",
+      "errorCode": null,
+      "errorMessage": null,
+      "usage": {
+        "inputTokens": 5950,
+        "outputTokens": 762,
+        "totalTokens": 6712
+      }
+    }
+  ],
+  "results": [
+    {
+      "resultId": "RES-20261204083838-32faa3",
+      "callId": "CALL-20261204083824-805234",
+      "inputRevisionId": "R1",
+      "inputRevisionNumber": 1,
+      "createdAtUtc": "2026-12-04T08:38:38.8765299+00:00",
+      "providerId": "openai",
+      "configuredModelId": "gpt-6.1-sol",
+      "providerReportedModelId": "gpt-6.1-sol",
+      "currentConclusion": "UNKNOWN",
+      "isStaleForCurrentRevision": false
+    }
+  ]
+}

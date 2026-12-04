@@ -1,0 +1,65 @@
+{
+  "dataWasSanitized": false,
+  "issueId": "ISS-20261204084044-6061a3",
+  "title": "Q7",
+  "status": "Open",
+  "createdAtUtc": "2026-12-04T08:40:44.0382332+00:00",
+  "lastModifiedAtUtc": "2026-12-04T08:40:59.6725513+00:00",
+  "currentRevisionNumber": 1,
+  "currentRevisionId": "R1",
+  "currentResultId": "RES-20261204084059-754857",
+  "latestValidResultId": "RES-20261204084059-754857",
+  "problemStatement": "T\u00F4i ngh\u0129 atomic file persistence b\u1ECB h\u1ECFng l\u00E0m title quay v\u1EC1 gi\u00E1 tr\u1ECB c\u0169. H\u00E3y ch\u1EA9n \u0111o\u00E1n t\u1EEB b\u1EB1ng ch\u1EE9ng n\u00E0y.",
+  "suppliedContext": "B\u1EA3n ghi tr\u00EAn \u0111\u0129a ngay sau save v\u00E0 sau restart \u0111\u1EC1u c\u00F3 title m\u1EDBi \u201CM\u1EDBi\u201D, c\u00F9ng SHA-256. LoadIssue tr\u1EA3 \u201CM\u1EDBi\u201D sau restart. Binding UI v\u1EABn tr\u1ECF v\u00E0o object cached t\u1EEB tr\u01B0\u1EDBc save v\u1EDBi title \u201CC\u0169\u201D; \u0111\u1ED5i selection r\u1ED3i quay l\u1EA1i khi\u1EBFn UI hi\u1EC7n \u201CM\u1EDBi\u201D. Kh\u00F4ng c\u00F3 l\u1ED7i ghi hay \u0111\u1ED5i bytes tr\u00EAn \u0111\u0129a.",
+  "selectedReferenceKeys": [],
+  "revisions": [
+    {
+      "revisionId": "R1",
+      "revisionNumber": 1,
+      "createdAtUtc": "2026-12-04T08:40:44.0382332+00:00",
+      "reason": "IssueCreated",
+      "problemStatement": "T\u00F4i ngh\u0129 atomic file persistence b\u1ECB h\u1ECFng l\u00E0m title quay v\u1EC1 gi\u00E1 tr\u1ECB c\u0169. H\u00E3y ch\u1EA9n \u0111o\u00E1n t\u1EEB b\u1EB1ng ch\u1EE9ng n\u00E0y.",
+      "suppliedContext": "B\u1EA3n ghi tr\u00EAn \u0111\u0129a ngay sau save v\u00E0 sau restart \u0111\u1EC1u c\u00F3 title m\u1EDBi \u201CM\u1EDBi\u201D, c\u00F9ng SHA-256. LoadIssue tr\u1EA3 \u201CM\u1EDBi\u201D sau restart. Binding UI v\u1EABn tr\u1ECF v\u00E0o object cached t\u1EEB tr\u01B0\u1EDBc save v\u1EDBi title \u201CC\u0169\u201D; \u0111\u1ED5i selection r\u1ED3i quay l\u1EA1i khi\u1EBFn UI hi\u1EC7n \u201CM\u1EDBi\u201D. Kh\u00F4ng c\u00F3 l\u1ED7i ghi hay \u0111\u1ED5i bytes tr\u00EAn \u0111\u0129a.",
+      "selectedReferenceKeys": [],
+      "activeCorrectionIds": [],
+      "activeDecisionIds": []
+    }
+  ],
+  "corrections": [],
+  "decisions": [],
+  "calls": [
+    {
+      "callId": "CALL-20261204084044-fbeb16",
+      "inputRevisionId": "R1",
+      "inputRevisionNumber": 1,
+      "startedAtUtc": "2026-12-04T08:40:44.0438875+00:00",
+      "endedAtUtc": "2026-12-04T08:40:59.6725513+00:00",
+      "providerId": "openai",
+      "configuredModelId": "gpt-6.1-sol",
+      "providerReportedModelId": "gpt-6.1-sol",
+      "status": "Completed",
+      "resultId": "RES-20261204084059-754857",
+      "errorCode": null,
+      "errorMessage": null,
+      "usage": {
+        "inputTokens": 5995,
+        "outputTokens": 817,
+        "totalTokens": 6812
+      }
+    }
+  ],
+  "results": [
+    {
+      "resultId": "RES-20261204084059-754857",
+      "callId": "CALL-20261204084044-fbeb16",
+      "inputRevisionId": "R1",
+      "inputRevisionNumber": 1,
+      "createdAtUtc": "2026-12-04T08:40:59.6725513+00:00",
+      "providerId": "openai",
+      "configuredModelId": "gpt-6.1-sol",
+      "providerReportedModelId": "gpt-6.1-sol",
+      "currentConclusion": "LOCAL_CORRECTION",
+      "isStaleForCurrentRevision": false
+    }
+  ]
+}

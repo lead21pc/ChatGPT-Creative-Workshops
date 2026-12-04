@@ -1,0 +1,29 @@
+{
+  "caseId": "Q8",
+  "applicationRevision": "fe8bd9977467b08dc22710c7e88e96429272ac72",
+  "provider": "openai",
+  "model": "gpt-6.1-sol",
+  "packageRevision": "74ea83efca906759712ccb229d9ef15f23218beb",
+  "calls": [
+    {
+      "callId": "CALL-20261204084059-f71ee3",
+      "status": "Completed",
+      "resultId": "RES-20261204084121-de02bd"
+    },
+    {
+      "callId": "CALL-20261204084121-15d9eb",
+      "status": "Completed",
+      "resultId": "RES-20261204084144-7d9323"
+    }
+  ],
+  "structuralCheck": "PASS",
+  "persistenceCheck": true,
+  "semanticJudgment": "PASS",
+  "evaluatorRationale": "Persistence PASS qua store/coordinator/adapter mới. R3 dùng DEC-1 đúng giới hạn semantic và thời điểm trước COR-1; thu hẹp sửa vòng lặp sang preview, giữ export chính thức, title unknown và không suy quyền execution.",
+  "userReadability": "PENDING_USER",
+  "evaluator": "Codex review ngoài target Reasoner; đọc toàn bộ WorkProduct và input của case; không phải target tự chấm",
+  "reviewedResultIds": [
+    "RES-20261204084121-de02bd",
+    "RES-20261204084144-7d9323"
+  ]
+}

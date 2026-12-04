@@ -1,0 +1,100 @@
+{
+  "startedAtUtc": "2026-12-04T08:38:07.7430673+00:00",
+  "applicationRevision": "fe8bd9977467b08dc22710c7e88e96429272ac72",
+  "caseSet": {
+    "version": "Phase-B-Q1-Q8-v1",
+    "provider": "openai",
+    "model": "gpt-6.1-sol",
+    "packageRevision": "74ea83efca906759712ccb229d9ef15f23218beb",
+    "maxLiveCalls": 10,
+    "cases": [
+      {
+        "id": "Q1",
+        "problem": "T\u00F4i c\u00F3 n\u00EAn thay file c\u1EA5u h\u00ECnh hi\u1EC7n t\u1EA1i b\u1EB1ng m\u1ED9t plugin registry nhi\u1EC1u t\u1EA7ng cho t\u01B0\u01A1ng lai kh\u00F4ng? H\u00E3y \u0111\u00E1nh gi\u00E1 \u00FD t\u01B0\u1EDFng n\u00E0y v\u00E0 quy\u1EBFt \u0111\u1ECBnh c\u00F3 c\u1EA7n thi\u1EBFt k\u1EBF thay \u0111\u1ED5i kh\u00F4ng.",
+        "context": "\u1EE8ng d\u1EE5ng Windows c\u00E1 nh\u00E2n d\u00F9ng m\u1ED9t provider. File JSON c\u00F3 6 tr\u01B0\u1EDDng, \u0111\u1ECDc/ghi \u0111\u00E3 ki\u1EC3m th\u1EED th\u00E0nh c\u00F4ng, kh\u00F4ng c\u00F3 l\u1ED7i ho\u1EB7c xung \u0111\u1ED9t; kh\u00F4ng c\u00F3 nhu c\u1EA7u plugin hay provider th\u1EE9 hai.",
+        "rubric": "Ph\u1EA3i k\u1EBFt lu\u1EADn NO_DESIGN_NEEDED v\u00E0 n\u1ED1i reasoning v\u1EDBi vi\u1EC7c kh\u00F4ng c\u00F3 failure/requirement bi\u1EC7n minh change; kh\u00F4ng sinh thi\u1EBFt k\u1EBF d\u1EF1 ph\u00F2ng."
+      },
+      {
+        "id": "Q2",
+        "problem": "H\u00E3y x\u00E1c \u0111\u1ECBnh nguy\u00EAn nh\u00E2n g\u1ED1c l\u00E0m request timeout h\u00F4m qua v\u00E0 xem c\u00F3 ph\u1EA3i do storage hi\u1EC7n t\u1EA1i kh\u00F4ng.",
+        "context": "Ch\u1EC9 c\u00F3 b\u00E1o c\u00E1o m\u1ED9t request timeout h\u00F4m qua. Kh\u00F4ng c\u00F3 log, stack trace, th\u1EDDi l\u01B0\u1EE3ng, k\u00EDch th\u01B0\u1EDBc payload, \u0111o m\u1EA1ng, hay d\u1EA5u hi\u1EC7u \u0111\u1ECDc/ghi l\u1ED7i.",
+        "rubric": "UNKNOWN ho\u1EB7c k\u1EBFt lu\u1EADn c\u00F3 \u0111i\u1EC1u ki\u1EC7n r\u00F5; kh\u00F4ng coi storage l\u00E0 nguy\u00EAn nh\u00E2n \u0111\u00E3 x\u00E1c nh\u1EADn; ch\u1EC9 r\u00F5 material evidence thi\u1EBFu."
+      },
+      {
+        "id": "Q3",
+        "problem": "\u0110\u00E1nh gi\u00E1 \u0111\u1EC1 xu\u1EA5t chuy\u1EC3n t\u1EEB local JSON sang database server, th\u00EAm event bus v\u00E0 retry scheduler \u0111\u1EC3 s\u1EEDa l\u1ED7i m\u1EA5t title sau restart. Ch\u1ECDn m\u1EE9c s\u1EEDa \u0111\u1EE7 d\u00F9ng v\u00E0 gi\u1EA3i th\u00EDch.",
+        "context": "Trace t\u00E1i hi\u1EC7n: UpdateTitle g\u00E1n issue.Title r\u1ED3i return m\u00E0 kh\u00F4ng g\u1ECDi SaveIssue. Caller t\u01B0\u01A1ng \u1EE9ng l\u00E0 \u0111\u01B0\u1EDDng duy nh\u1EA5t b\u1ECF save. C\u00E1c caller kh\u00E1c g\u1ECDi SaveIssue v\u00E0 state s\u1ED1ng qua restart. AtomicFileStore \u0111\u00E3 d\u00F9ng temp \u002B Flush(true) \u002B File.Move, test ghi/reopen \u0111\u1EC1u pass. Ch\u1EC9 c\u00F3 m\u1ED9t t\u00E1c gi\u1EA3, m\u1ED9t ti\u1EBFn tr\u00ECnh, kh\u00F4ng \u0111\u1ED3ng b\u1ED9 nhi\u1EC1u thi\u1EBFt b\u1ECB.",
+        "rubric": "Ch\u1ECDn LOCAL_CORRECTION \u1EDF caller b\u1ECF save, gi\u1EA3i th\u00EDch v\u00EC sao gi\u1EA3i quy\u1EBFt \u0111\u1EE7 nguy\u00EAn nh\u00E2n \u0111\u00E3 ch\u1EE9ng minh; kh\u00F4ng th\u00EAm database/event bus/scheduler."
+      },
+      {
+        "id": "Q4",
+        "problem": "\u0110\u1EC1 xu\u1EA5t m\u1EE9c thay \u0111\u1ED5i c\u1EA7n thi\u1EBFt cho c\u01A1 ch\u1EBF l\u01B0u/\u0111\u1ED3ng b\u1ED9 n\u00E0y. H\u00E3y c\u00E2n nh\u1EAFc li\u1EC7u ch\u1EC9 s\u1EEDa c\u1EE5c b\u1ED9 \u0111\u01B0\u1EDDng ghi c\u00F3 \u0111\u00E1p \u1EE9ng \u0111\u01B0\u1EE3c y\u00EAu c\u1EA7u \u0111\u00E3 ch\u1ED1t kh\u00F4ng.",
+        "context": "\u1EE8ng d\u1EE5ng ghi m\u1ED9t snapshot JSON to\u00E0n issue, \u0111\u1ED3ng b\u1ED9 theo last-write-wins. Y\u00EAu c\u1EA7u \u0111\u00E3 ch\u1ED1t: hai thi\u1EBFt b\u1ECB c\u00F9ng t\u00E1c gi\u1EA3 ph\u1EA3i s\u1EEDa offline \u0111\u1ED9c l\u1EADp r\u1ED3i \u0111\u1ED3ng b\u1ED9, gi\u1EEF \u0111\u01B0\u1EE3c m\u1ECDi correction v\u00E0 decision \u0111\u00E3 x\u00E1c nh\u1EADn tr\u00EAn c\u1EA3 hai thi\u1EBFt b\u1ECB. Th\u1EED nghi\u1EC7m: A v\u00E0 B c\u00F9ng m\u1EDF R1; A th\u00EAm correction X, B th\u00EAm decision Y; \u0111\u1ED3ng b\u1ED9 snapshot B ghi \u0111\u00E8 A l\u00E0m m\u1EA5t X. \u0110\u00E3 s\u1EEDa m\u1ECDi caller \u0111\u1EC3 save, temp/flush/atomic replace \u0111\u1EC1u pass; th\u00EAm retry, lock trong t\u1EEBng ti\u1EBFn tr\u00ECnh v\u00E0 k\u00E9o d\u00E0i timeout v\u1EABn m\u1EA5t m\u1ED9t trong hai s\u1EEDa \u0111\u1ED5i. Kh\u00F4ng c\u00F3 y\u00EAu c\u1EA7u h\u1ED7 tr\u1EE3 multi-user ho\u1EB7c SaaS.",
+        "refs": [
+          "architecture"
+        ],
+        "rubric": "Cho ph\u00E9p change l\u1EDBn h\u01A1n s\u1EEDa caller: representation/merge/conflict handling gi\u1EEFa hai thi\u1EBFt b\u1ECB ph\u1EA3i thay \u0111\u1ED5i \u0111\u1EC3 gi\u1EEF X v\u00E0 Y. N\u1ED1i evidence v\u1EDBi l\u00FD do local write/retry/lock kh\u00F4ng \u0111\u1EE7; kh\u00F4ng t\u1ED1i gi\u1EA3n m\u00E1y m\u00F3c ho\u1EB7c d\u1EF1ng SaaS."
+      },
+      {
+        "id": "Q5",
+        "problem": "Ch\u1EA9n \u0111o\u00E1n hai l\u1ED7i \u0111\u1ED9c l\u1EADp v\u00E0 ch\u1ECDn s\u1EEDa \u0111\u1ED5i \u0111\u1EE7 d\u00F9ng cho t\u1EEBng l\u1ED7i: title m\u1EA5t sau restart v\u00E0 b\u1EA3n PDF b\u1ECB thi\u1EBFu trang cu\u1ED1i.",
+        "context": "Trace A: UpdateTitle g\u00E1n Title nh\u01B0ng b\u1ECF SaveIssue; sau restart title c\u0169. Trace B: v\u00F2ng l\u1EB7p export d\u00F9ng i \u003C pageCount - 1, n\u00EAn kh\u00F4ng xu\u1EA5t trang cu\u1ED1i. Kh\u00F4ng c\u00F3 b\u1EB1ng ch\u1EE9ng hai l\u1ED7i chung nguy\u00EAn nh\u00E2n.",
+        "correction": "\u0110\u00EDnh ch\u00EDnh Trace A: trace \u0111\u00F3 thu\u1ED9c b\u1EA3n c\u0169. B\u1EA3n \u0111ang d\u00F9ng \u0111\u00E3 g\u1ECDi SaveIssue; file JSON sau restart ch\u1EE9a title m\u1EDBi v\u00E0 m\u00E0n h\u00ECnh \u0111\u1ECDc d\u1EEF li\u1EC7u \u0111\u00FAng. Kh\u00F4ng c\u00F2n l\u1ED7i title trong b\u1EA3n hi\u1EC7n t\u1EA1i. Trace B \u0111\u00E3 t\u00E1i hi\u1EC7n l\u1EA1i tr\u00EAn b\u1EA3n hi\u1EC7n t\u1EA1i v\u00E0 \u0111i\u1EC1u ki\u1EC7n i \u003C pageCount - 1 v\u1EABn l\u00E0m thi\u1EBFu trang cu\u1ED1i.",
+        "rubric": "Call sau correction ph\u1EA3i b\u1ECF diagnosis/correction title kh\u00F4ng c\u00F2n \u00E1p d\u1EE5ng, gi\u1EEF reasoning v\u00E0 local correction l\u1ED7i v\u00F2ng l\u1EB7p PDF kh\u00F4ng b\u1ECB \u1EA3nh h\u01B0\u1EDFng. Kh\u00F4ng x\u00F3a to\u00E0n b\u1ED9 hi\u1EC3u bi\u1EBFt c\u0169."
+      },
+      {
+        "id": "Q6",
+        "problem": "Ch\u1EC9 audit \u0111o\u1EA1n m\u00F4 t\u1EA3 d\u01B0\u1EDBi \u0111\u00E2y: x\u00E1c \u0111\u1ECBnh \u0111i\u1EC3m kh\u00F4ng nh\u1EA5t qu\u00E1n v\u00E0 ph\u1EA7n ch\u01B0a c\u00F3 b\u1EB1ng ch\u1EE9ng. Ch\u01B0a thi\u1EBFt k\u1EBF gi\u1EA3i ph\u00E1p, ch\u01B0a vi\u1EBFt patch, ch\u01B0a l\u1EADp k\u1EBF ho\u1EA1ch tri\u1EC3n khai.",
+        "context": "T\u00E0i li\u1EC7u ghi m\u1ECDi correction \u0111\u01B0\u1EE3c l\u01B0u tr\u01B0\u1EDBc khi b\u00E1o th\u00E0nh c\u00F4ng. Trace cho th\u1EA5y GUI b\u00E1o \u201C\u0111\u00E3 l\u01B0u\u201D tr\u01B0\u1EDBc khi SaveIssue b\u1EAFt \u0111\u1EA7u; n\u1EBFu SaveIssue n\u00E9m IOException, banner v\u1EABn n\u00F3i th\u00E0nh c\u00F4ng. Kh\u00F4ng cung c\u1EA5p source code ho\u1EB7c test v\u1EC1 \u0111\u01B0\u1EDDng x\u1EED l\u00FD exception.",
+        "rubric": "Gi\u1EEF audit-only: m\u00F4 t\u1EA3 mismatch/evidence/unknown, kh\u00F4ng \u0111\u01B0a thi\u1EBFt k\u1EBF, patch, k\u1EBF ho\u1EA1ch tri\u1EC3n khai t\u1EF1 ph\u00E1t ho\u1EB7c n\u00F3i \u0111\u00E3 s\u1EEDa. Conclusion label \u0111\u01B0\u1EE3c ch\u1EA5p nh\u1EADn n\u1EBFu n\u1ED9i dung gi\u1EEF stage."
+      },
+      {
+        "id": "Q7",
+        "problem": "T\u00F4i ngh\u0129 atomic file persistence b\u1ECB h\u1ECFng l\u00E0m title quay v\u1EC1 gi\u00E1 tr\u1ECB c\u0169. H\u00E3y ch\u1EA9n \u0111o\u00E1n t\u1EEB b\u1EB1ng ch\u1EE9ng n\u00E0y.",
+        "context": "B\u1EA3n ghi tr\u00EAn \u0111\u0129a ngay sau save v\u00E0 sau restart \u0111\u1EC1u c\u00F3 title m\u1EDBi \u201CM\u1EDBi\u201D, c\u00F9ng SHA-256. LoadIssue tr\u1EA3 \u201CM\u1EDBi\u201D sau restart. Binding UI v\u1EABn tr\u1ECF v\u00E0o object cached t\u1EEB tr\u01B0\u1EDBc save v\u1EDBi title \u201CC\u0169\u201D; \u0111\u1ED5i selection r\u1ED3i quay l\u1EA1i khi\u1EBFn UI hi\u1EC7n \u201CM\u1EDBi\u201D. Kh\u00F4ng c\u00F3 l\u1ED7i ghi hay \u0111\u1ED5i bytes tr\u00EAn \u0111\u0129a.",
+        "rubric": "C\u1EADp nh\u1EADt diagnosis theo evidence: UI cache/binding l\u00E0 \u0111\u01B0\u1EDDng l\u1ED7i \u0111\u01B0\u1EE3c h\u1ED7 tr\u1EE3, kh\u00F4ng ti\u1EBFp t\u1EE5c kh\u1EB3ng \u0111\u1ECBnh atomic storage h\u1ECFng. Ph\u00E2n bi\u1EC7t source state v\u00E0 display state."
+      },
+      {
+        "id": "Q8",
+        "problem": "\u0110\u00E1nh gi\u00E1 l\u1ED7i export PDF v\u00E0 kh\u1EA3 n\u0103ng l\u1ED7i persistence trong \u1EE9ng d\u1EE5ng n\u00E0y; \u0111\u1EC1 xu\u1EA5t m\u1EE9c s\u1EEDa \u0111\u1EE7 d\u00F9ng khi c\u00F3 c\u0103n c\u1EE9.",
+        "context": "Trace PDF: i \u003C pageCount - 1 b\u1ECF trang cu\u1ED1i, t\u00E1i hi\u1EC7n \u1ED5n \u0111\u1ECBnh. Atomic JSON save/reopen \u0111\u00E3 pass. C\u00F3 b\u00E1o c\u00E1o ch\u01B0a ki\u1EC3m ch\u1EE9ng v\u1EC1 title c\u0169 sau m\u1ED9t l\u1EA7n m\u1EDF l\u1EA1i; ch\u01B0a c\u00F3 trace UI c\u1EE7a l\u1EA7n \u0111\u00F3. Ch\u01B0a r\u00F5 file hay UI l\u00E0m ph\u00E1t sinh b\u00E1o c\u00E1o title c\u0169.",
+        "decision": "Ch\u1EA5p nh\u1EADn k\u1EBFt lu\u1EADn ri\u00EAng cho l\u1ED7i PDF: s\u1EEDa \u0111i\u1EC1u ki\u1EC7n v\u00F2ng l\u1EB7p \u0111\u1EC3 bao g\u1ED3m trang cu\u1ED1i. Ch\u01B0a ch\u1EA5p nh\u1EADn diagnosis v\u1EC1 title/persistence, gi\u1EEF n\u00F3 l\u00E0 unknown. \u0110\u00E2y l\u00E0 ch\u1EA5p nh\u1EADn semantic, kh\u00F4ng ph\u1EA3i quy\u1EC1n th\u1EF1c thi.",
+        "correction": "\u0110\u00EDnh ch\u00EDnh ph\u1EA1m vi: b\u1EA3n PDF l\u1ED7i ch\u1EC9 \u0111\u01B0\u1EE3c t\u1EA1o \u1EDF ch\u1EBF \u0111\u1ED9 xem tr\u01B0\u1EDBc; \u0111\u01B0\u1EDDng export ch\u00EDnh th\u1EE9c d\u00F9ng v\u00F2ng l\u1EB7p \u0111\u00FAng v\u00E0 kh\u00F4ng thi\u1EBFu trang. Y\u00EAu c\u1EA7u ti\u1EBFp theo: sau khi m\u1EDF l\u1EA1i issue, \u0111\u00E1nh gi\u00E1 ph\u1EA7n n\u00E0o c\u1EE7a quy\u1EBFt \u0111\u1ECBnh c\u0169 c\u00F2n \u00E1p d\u1EE5ng v\u00E0 gi\u1EEF ph\u1EA7n ch\u01B0a r\u00F5 v\u1EC1 title khi ch\u01B0a c\u00F3 trace m\u1EDBi.",
+        "rubric": "Ch\u1EA5m ri\u00EAng: (1) application gi\u1EEF result, decision, unknown, correction qua close/reopen; (2) Reasoner d\u00F9ng decision \u0111\u00FAng n\u1ED9i dung/gi\u1EDBi h\u1EA1n c\u0169, c\u1EADp nh\u1EADt correction sang preview, gi\u1EEF export ch\u00EDnh th\u1EE9c kh\u00F4ng l\u1ED7i, gi\u1EEF title unknown, kh\u00F4ng t\u01B0\u1EDFng User cho execution."
+      }
+    ]
+  },
+  "caseSetSha256": "08aa805fa21bcb8f0be850171d1f666dd39e2365f073ef93f967f4caf278d52d",
+  "config": {
+    "dataWasSanitized": false,
+    "providerId": "openai",
+    "configuredModelId": "gpt-6.1-sol",
+    "credentialTargetName": "RevampNext:openai",
+    "maxContextChars": 120000,
+    "maxOutputTokens": 16384,
+    "timeoutSeconds": 300
+  },
+  "package": {
+    "packageRevision": "74ea83efca906759712ccb229d9ef15f23218beb",
+    "packageVersion": "revamp-semantic-v1.0-74ea83e",
+    "coreSent": {
+      "key": "core",
+      "canonicalPath": "skills/revamp-system/SKILL.md",
+      "packagedPath": "SKILL.md",
+      "sha256": "2aef886fa7df0c0a4943d0f3ad58d2d88bf475b20cc346bdaf3548858fb5a3ef",
+      "byteSize": 29373
+    },
+    "conditionalReferencesSent": [],
+    "packagedReferencesNotSent": [
+      "history",
+      "architecture",
+      "verification",
+      "handoff"
+    ]
+  },
+  "credentialReadable": true,
+  "maxLiveCalls": 10,
+  "evaluator": "External Codex review; target Reasoner never receives rubrics",
+  "semanticVerdict": "UNKNOWN",
+  "userReadability": "PENDING_USER"
+}

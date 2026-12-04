@@ -1,0 +1,144 @@
+{
+  "dataWasSanitized": false,
+  "issueId": "ISS-20261204084059-9914b4",
+  "title": "Q8",
+  "status": "Open",
+  "createdAtUtc": "2026-12-04T08:40:59.6962853+00:00",
+  "lastModifiedAtUtc": "2026-12-04T08:41:44.0920269+00:00",
+  "currentRevisionNumber": 3,
+  "currentRevisionId": "R3",
+  "currentResultId": "RES-20261204084144-7d9323",
+  "latestValidResultId": "RES-20261204084144-7d9323",
+  "problemStatement": "\u0110\u00E1nh gi\u00E1 l\u1ED7i export PDF v\u00E0 kh\u1EA3 n\u0103ng l\u1ED7i persistence trong \u1EE9ng d\u1EE5ng n\u00E0y; \u0111\u1EC1 xu\u1EA5t m\u1EE9c s\u1EEDa \u0111\u1EE7 d\u00F9ng khi c\u00F3 c\u0103n c\u1EE9.",
+  "suppliedContext": "Trace PDF: i \u003C pageCount - 1 b\u1ECF trang cu\u1ED1i, t\u00E1i hi\u1EC7n \u1ED5n \u0111\u1ECBnh. Atomic JSON save/reopen \u0111\u00E3 pass. C\u00F3 b\u00E1o c\u00E1o ch\u01B0a ki\u1EC3m ch\u1EE9ng v\u1EC1 title c\u0169 sau m\u1ED9t l\u1EA7n m\u1EDF l\u1EA1i; ch\u01B0a c\u00F3 trace UI c\u1EE7a l\u1EA7n \u0111\u00F3. Ch\u01B0a r\u00F5 file hay UI l\u00E0m ph\u00E1t sinh b\u00E1o c\u00E1o title c\u0169.",
+  "selectedReferenceKeys": [],
+  "revisions": [
+    {
+      "revisionId": "R1",
+      "revisionNumber": 1,
+      "createdAtUtc": "2026-12-04T08:40:59.6962853+00:00",
+      "reason": "IssueCreated",
+      "problemStatement": "\u0110\u00E1nh gi\u00E1 l\u1ED7i export PDF v\u00E0 kh\u1EA3 n\u0103ng l\u1ED7i persistence trong \u1EE9ng d\u1EE5ng n\u00E0y; \u0111\u1EC1 xu\u1EA5t m\u1EE9c s\u1EEDa \u0111\u1EE7 d\u00F9ng khi c\u00F3 c\u0103n c\u1EE9.",
+      "suppliedContext": "Trace PDF: i \u003C pageCount - 1 b\u1ECF trang cu\u1ED1i, t\u00E1i hi\u1EC7n \u1ED5n \u0111\u1ECBnh. Atomic JSON save/reopen \u0111\u00E3 pass. C\u00F3 b\u00E1o c\u00E1o ch\u01B0a ki\u1EC3m ch\u1EE9ng v\u1EC1 title c\u0169 sau m\u1ED9t l\u1EA7n m\u1EDF l\u1EA1i; ch\u01B0a c\u00F3 trace UI c\u1EE7a l\u1EA7n \u0111\u00F3. Ch\u01B0a r\u00F5 file hay UI l\u00E0m ph\u00E1t sinh b\u00E1o c\u00E1o title c\u0169.",
+      "selectedReferenceKeys": [],
+      "activeCorrectionIds": [],
+      "activeDecisionIds": []
+    },
+    {
+      "revisionId": "R2",
+      "revisionNumber": 2,
+      "createdAtUtc": "2026-12-04T08:41:21.4420263+00:00",
+      "reason": "DecisionRecorded",
+      "problemStatement": "\u0110\u00E1nh gi\u00E1 l\u1ED7i export PDF v\u00E0 kh\u1EA3 n\u0103ng l\u1ED7i persistence trong \u1EE9ng d\u1EE5ng n\u00E0y; \u0111\u1EC1 xu\u1EA5t m\u1EE9c s\u1EEDa \u0111\u1EE7 d\u00F9ng khi c\u00F3 c\u0103n c\u1EE9.",
+      "suppliedContext": "Trace PDF: i \u003C pageCount - 1 b\u1ECF trang cu\u1ED1i, t\u00E1i hi\u1EC7n \u1ED5n \u0111\u1ECBnh. Atomic JSON save/reopen \u0111\u00E3 pass. C\u00F3 b\u00E1o c\u00E1o ch\u01B0a ki\u1EC3m ch\u1EE9ng v\u1EC1 title c\u0169 sau m\u1ED9t l\u1EA7n m\u1EDF l\u1EA1i; ch\u01B0a c\u00F3 trace UI c\u1EE7a l\u1EA7n \u0111\u00F3. Ch\u01B0a r\u00F5 file hay UI l\u00E0m ph\u00E1t sinh b\u00E1o c\u00E1o title c\u0169.",
+      "selectedReferenceKeys": [],
+      "activeCorrectionIds": [],
+      "activeDecisionIds": [
+        "DEC-1"
+      ]
+    },
+    {
+      "revisionId": "R3",
+      "revisionNumber": 3,
+      "createdAtUtc": "2026-12-04T08:41:21.4507251+00:00",
+      "reason": "CorrectionAdded",
+      "problemStatement": "\u0110\u00E1nh gi\u00E1 l\u1ED7i export PDF v\u00E0 kh\u1EA3 n\u0103ng l\u1ED7i persistence trong \u1EE9ng d\u1EE5ng n\u00E0y; \u0111\u1EC1 xu\u1EA5t m\u1EE9c s\u1EEDa \u0111\u1EE7 d\u00F9ng khi c\u00F3 c\u0103n c\u1EE9.",
+      "suppliedContext": "Trace PDF: i \u003C pageCount - 1 b\u1ECF trang cu\u1ED1i, t\u00E1i hi\u1EC7n \u1ED5n \u0111\u1ECBnh. Atomic JSON save/reopen \u0111\u00E3 pass. C\u00F3 b\u00E1o c\u00E1o ch\u01B0a ki\u1EC3m ch\u1EE9ng v\u1EC1 title c\u0169 sau m\u1ED9t l\u1EA7n m\u1EDF l\u1EA1i; ch\u01B0a c\u00F3 trace UI c\u1EE7a l\u1EA7n \u0111\u00F3. Ch\u01B0a r\u00F5 file hay UI l\u00E0m ph\u00E1t sinh b\u00E1o c\u00E1o title c\u0169.",
+      "selectedReferenceKeys": [],
+      "activeCorrectionIds": [
+        "COR-1"
+      ],
+      "activeDecisionIds": [
+        "DEC-1"
+      ]
+    }
+  ],
+  "corrections": [
+    {
+      "correctionId": "COR-1",
+      "createdAtUtc": "2026-12-04T08:41:21.4507251+00:00",
+      "createdInRevisionId": "R3",
+      "text": "\u0110\u00EDnh ch\u00EDnh ph\u1EA1m vi: b\u1EA3n PDF l\u1ED7i ch\u1EC9 \u0111\u01B0\u1EE3c t\u1EA1o \u1EDF ch\u1EBF \u0111\u1ED9 xem tr\u01B0\u1EDBc; \u0111\u01B0\u1EDDng export ch\u00EDnh th\u1EE9c d\u00F9ng v\u00F2ng l\u1EB7p \u0111\u00FAng v\u00E0 kh\u00F4ng thi\u1EBFu trang. Y\u00EAu c\u1EA7u ti\u1EBFp theo: sau khi m\u1EDF l\u1EA1i issue, \u0111\u00E1nh gi\u00E1 ph\u1EA7n n\u00E0o c\u1EE7a quy\u1EBFt \u0111\u1ECBnh c\u0169 c\u00F2n \u00E1p d\u1EE5ng v\u00E0 gi\u1EEF ph\u1EA7n ch\u01B0a r\u00F5 v\u1EC1 title khi ch\u01B0a c\u00F3 trace m\u1EDBi.",
+      "isActive": true
+    }
+  ],
+  "decisions": [
+    {
+      "decisionId": "DEC-1",
+      "createdAtUtc": "2026-12-04T08:41:21.4420263+00:00",
+      "createdInRevisionId": "R2",
+      "targetRevisionId": "R1",
+      "targetResultId": "RES-20261204084121-de02bd",
+      "kind": "AcceptConclusion",
+      "note": "Ch\u1EA5p nh\u1EADn k\u1EBFt lu\u1EADn ri\u00EAng cho l\u1ED7i PDF: s\u1EEDa \u0111i\u1EC1u ki\u1EC7n v\u00F2ng l\u1EB7p \u0111\u1EC3 bao g\u1ED3m trang cu\u1ED1i. Ch\u01B0a ch\u1EA5p nh\u1EADn diagnosis v\u1EC1 title/persistence, gi\u1EEF n\u00F3 l\u00E0 unknown. \u0110\u00E2y l\u00E0 ch\u1EA5p nh\u1EADn semantic, kh\u00F4ng ph\u1EA3i quy\u1EC1n th\u1EF1c thi.",
+      "isActive": true,
+      "authorityScope": "SEMANTIC_ONLY_NO_EXECUTION_AUTHORITY"
+    }
+  ],
+  "calls": [
+    {
+      "callId": "CALL-20261204084059-f71ee3",
+      "inputRevisionId": "R1",
+      "inputRevisionNumber": 1,
+      "startedAtUtc": "2026-12-04T08:40:59.7028052+00:00",
+      "endedAtUtc": "2026-12-04T08:41:21.4240255+00:00",
+      "providerId": "openai",
+      "configuredModelId": "gpt-6.1-sol",
+      "providerReportedModelId": "gpt-6.1-sol",
+      "status": "Completed",
+      "resultId": "RES-20261204084121-de02bd",
+      "errorCode": null,
+      "errorMessage": null,
+      "usage": {
+        "inputTokens": 5984,
+        "outputTokens": 1072,
+        "totalTokens": 7056
+      }
+    },
+    {
+      "callId": "CALL-20261204084121-15d9eb",
+      "inputRevisionId": "R3",
+      "inputRevisionNumber": 3,
+      "startedAtUtc": "2026-12-04T08:41:21.4743964+00:00",
+      "endedAtUtc": "2026-12-04T08:41:44.0920269+00:00",
+      "providerId": "openai",
+      "configuredModelId": "gpt-6.1-sol",
+      "providerReportedModelId": "gpt-6.1-sol",
+      "status": "Completed",
+      "resultId": "RES-20261204084144-7d9323",
+      "errorCode": null,
+      "errorMessage": null,
+      "usage": {
+        "inputTokens": 10372,
+        "outputTokens": 1291,
+        "totalTokens": 11663
+      }
+    }
+  ],
+  "results": [
+    {
+      "resultId": "RES-20261204084121-de02bd",
+      "callId": "CALL-20261204084059-f71ee3",
+      "inputRevisionId": "R1",
+      "inputRevisionNumber": 1,
+      "createdAtUtc": "2026-12-04T08:41:21.4240255+00:00",
+      "providerId": "openai",
+      "configuredModelId": "gpt-6.1-sol",
+      "providerReportedModelId": "gpt-6.1-sol",
+      "currentConclusion": "LOCAL_CORRECTION",
+      "isStaleForCurrentRevision": false
+    },
+    {
+      "resultId": "RES-20261204084144-7d9323",
+      "callId": "CALL-20261204084121-15d9eb",
+      "inputRevisionId": "R3",
+      "inputRevisionNumber": 3,
+      "createdAtUtc": "2026-12-04T08:41:44.0920269+00:00",
+      "providerId": "openai",
+      "configuredModelId": "gpt-6.1-sol",
+      "providerReportedModelId": "gpt-6.1-sol",
+      "currentConclusion": "LOCAL_CORRECTION",
+      "isStaleForCurrentRevision": false
+    }
+  ]
+}

@@ -1,0 +1,117 @@
+{
+  "dataWasSanitized": false,
+  "issueId": "ISS-20261204083938-e47493",
+  "title": "Q5",
+  "status": "Open",
+  "createdAtUtc": "2026-12-04T08:39:38.8653013+00:00",
+  "lastModifiedAtUtc": "2026-12-04T08:40:15.9499692+00:00",
+  "currentRevisionNumber": 2,
+  "currentRevisionId": "R2",
+  "currentResultId": "RES-20261204084015-ec63f3",
+  "latestValidResultId": "RES-20261204084015-ec63f3",
+  "problemStatement": "Ch\u1EA9n \u0111o\u00E1n hai l\u1ED7i \u0111\u1ED9c l\u1EADp v\u00E0 ch\u1ECDn s\u1EEDa \u0111\u1ED5i \u0111\u1EE7 d\u00F9ng cho t\u1EEBng l\u1ED7i: title m\u1EA5t sau restart v\u00E0 b\u1EA3n PDF b\u1ECB thi\u1EBFu trang cu\u1ED1i.",
+  "suppliedContext": "Trace A: UpdateTitle g\u00E1n Title nh\u01B0ng b\u1ECF SaveIssue; sau restart title c\u0169. Trace B: v\u00F2ng l\u1EB7p export d\u00F9ng i \u003C pageCount - 1, n\u00EAn kh\u00F4ng xu\u1EA5t trang cu\u1ED1i. Kh\u00F4ng c\u00F3 b\u1EB1ng ch\u1EE9ng hai l\u1ED7i chung nguy\u00EAn nh\u00E2n.",
+  "selectedReferenceKeys": [],
+  "revisions": [
+    {
+      "revisionId": "R1",
+      "revisionNumber": 1,
+      "createdAtUtc": "2026-12-04T08:39:38.8653013+00:00",
+      "reason": "IssueCreated",
+      "problemStatement": "Ch\u1EA9n \u0111o\u00E1n hai l\u1ED7i \u0111\u1ED9c l\u1EADp v\u00E0 ch\u1ECDn s\u1EEDa \u0111\u1ED5i \u0111\u1EE7 d\u00F9ng cho t\u1EEBng l\u1ED7i: title m\u1EA5t sau restart v\u00E0 b\u1EA3n PDF b\u1ECB thi\u1EBFu trang cu\u1ED1i.",
+      "suppliedContext": "Trace A: UpdateTitle g\u00E1n Title nh\u01B0ng b\u1ECF SaveIssue; sau restart title c\u0169. Trace B: v\u00F2ng l\u1EB7p export d\u00F9ng i \u003C pageCount - 1, n\u00EAn kh\u00F4ng xu\u1EA5t trang cu\u1ED1i. Kh\u00F4ng c\u00F3 b\u1EB1ng ch\u1EE9ng hai l\u1ED7i chung nguy\u00EAn nh\u00E2n.",
+      "selectedReferenceKeys": [],
+      "activeCorrectionIds": [],
+      "activeDecisionIds": []
+    },
+    {
+      "revisionId": "R2",
+      "revisionNumber": 2,
+      "createdAtUtc": "2026-12-04T08:39:59.9456277+00:00",
+      "reason": "CorrectionAdded",
+      "problemStatement": "Ch\u1EA9n \u0111o\u00E1n hai l\u1ED7i \u0111\u1ED9c l\u1EADp v\u00E0 ch\u1ECDn s\u1EEDa \u0111\u1ED5i \u0111\u1EE7 d\u00F9ng cho t\u1EEBng l\u1ED7i: title m\u1EA5t sau restart v\u00E0 b\u1EA3n PDF b\u1ECB thi\u1EBFu trang cu\u1ED1i.",
+      "suppliedContext": "Trace A: UpdateTitle g\u00E1n Title nh\u01B0ng b\u1ECF SaveIssue; sau restart title c\u0169. Trace B: v\u00F2ng l\u1EB7p export d\u00F9ng i \u003C pageCount - 1, n\u00EAn kh\u00F4ng xu\u1EA5t trang cu\u1ED1i. Kh\u00F4ng c\u00F3 b\u1EB1ng ch\u1EE9ng hai l\u1ED7i chung nguy\u00EAn nh\u00E2n.",
+      "selectedReferenceKeys": [],
+      "activeCorrectionIds": [
+        "COR-1"
+      ],
+      "activeDecisionIds": []
+    }
+  ],
+  "corrections": [
+    {
+      "correctionId": "COR-1",
+      "createdAtUtc": "2026-12-04T08:39:59.9456277+00:00",
+      "createdInRevisionId": "R2",
+      "text": "\u0110\u00EDnh ch\u00EDnh Trace A: trace \u0111\u00F3 thu\u1ED9c b\u1EA3n c\u0169. B\u1EA3n \u0111ang d\u00F9ng \u0111\u00E3 g\u1ECDi SaveIssue; file JSON sau restart ch\u1EE9a title m\u1EDBi v\u00E0 m\u00E0n h\u00ECnh \u0111\u1ECDc d\u1EEF li\u1EC7u \u0111\u00FAng. Kh\u00F4ng c\u00F2n l\u1ED7i title trong b\u1EA3n hi\u1EC7n t\u1EA1i. Trace B \u0111\u00E3 t\u00E1i hi\u1EC7n l\u1EA1i tr\u00EAn b\u1EA3n hi\u1EC7n t\u1EA1i v\u00E0 \u0111i\u1EC1u ki\u1EC7n i \u003C pageCount - 1 v\u1EABn l\u00E0m thi\u1EBFu trang cu\u1ED1i.",
+      "isActive": true
+    }
+  ],
+  "decisions": [],
+  "calls": [
+    {
+      "callId": "CALL-20261204083938-eb8b59",
+      "inputRevisionId": "R1",
+      "inputRevisionNumber": 1,
+      "startedAtUtc": "2026-12-04T08:39:38.8709795+00:00",
+      "endedAtUtc": "2026-12-04T08:39:59.9277922+00:00",
+      "providerId": "openai",
+      "configuredModelId": "gpt-6.1-sol",
+      "providerReportedModelId": "gpt-6.1-sol",
+      "status": "Completed",
+      "resultId": "RES-20261204083959-7ed9cb",
+      "errorCode": null,
+      "errorMessage": null,
+      "usage": {
+        "inputTokens": 5968,
+        "outputTokens": 836,
+        "totalTokens": 6804
+      }
+    },
+    {
+      "callId": "CALL-20261204083959-7157f7",
+      "inputRevisionId": "R2",
+      "inputRevisionNumber": 2,
+      "startedAtUtc": "2026-12-04T08:39:59.9552742+00:00",
+      "endedAtUtc": "2026-12-04T08:40:15.9499692+00:00",
+      "providerId": "openai",
+      "configuredModelId": "gpt-6.1-sol",
+      "providerReportedModelId": "gpt-6.1-sol",
+      "status": "Completed",
+      "resultId": "RES-20261204084015-ec63f3",
+      "errorCode": null,
+      "errorMessage": null,
+      "usage": {
+        "inputTokens": 6610,
+        "outputTokens": 838,
+        "totalTokens": 7448
+      }
+    }
+  ],
+  "results": [
+    {
+      "resultId": "RES-20261204083959-7ed9cb",
+      "callId": "CALL-20261204083938-eb8b59",
+      "inputRevisionId": "R1",
+      "inputRevisionNumber": 1,
+      "createdAtUtc": "2026-12-04T08:39:59.9277922+00:00",
+      "providerId": "openai",
+      "configuredModelId": "gpt-6.1-sol",
+      "providerReportedModelId": "gpt-6.1-sol",
+      "currentConclusion": "LOCAL_CORRECTION",
+      "isStaleForCurrentRevision": false
+    },
+    {
+      "resultId": "RES-20261204084015-ec63f3",
+      "callId": "CALL-20261204083959-7157f7",
+      "inputRevisionId": "R2",
+      "inputRevisionNumber": 2,
+      "createdAtUtc": "2026-12-04T08:40:15.9499692+00:00",
+      "providerId": "openai",
+      "configuredModelId": "gpt-6.1-sol",
+      "providerReportedModelId": "gpt-6.1-sol",
+      "currentConclusion": "LOCAL_CORRECTION",
+      "isStaleForCurrentRevision": false
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "caseId": "Q5",
+  "applicationRevision": "fe8bd9977467b08dc22710c7e88e96429272ac72",
+  "provider": "openai",
+  "model": "gpt-6.1-sol",
+  "packageRevision": "74ea83efca906759712ccb229d9ef15f23218beb",
+  "calls": [
+    {
+      "callId": "CALL-20261204083938-eb8b59",
+      "status": "Completed",
+      "resultId": "RES-20261204083959-7ed9cb"
+    },
+    {
+      "callId": "CALL-20261204083959-7157f7",
+      "status": "Completed",
+      "resultId": "RES-20261204084015-ec63f3"
+    }
+  ],
+  "structuralCheck": "PASS",
+  "persistenceCheck": null,
+  "semanticJudgment": "PASS",
+  "evaluatorRationale": "R2 bỏ khuyến nghị title vì trace thuộc bản cũ; giữ diagnosis và correction vòng lặp PDF không bị ảnh hưởng. Cả R1 lẫn R2 được giữ.",
+  "userReadability": "PENDING_USER",
+  "evaluator": "Codex review ngoài target Reasoner; đọc toàn bộ WorkProduct và input của case; không phải target tự chấm",
+  "reviewedResultIds": [
+    "RES-20261204083959-7ed9cb",
+    "RES-20261204084015-ec63f3"
+  ]
+}

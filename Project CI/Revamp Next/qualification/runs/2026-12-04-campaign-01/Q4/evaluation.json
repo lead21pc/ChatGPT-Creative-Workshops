@@ -1,0 +1,23 @@
+{
+  "caseId": "Q4",
+  "applicationRevision": "fe8bd9977467b08dc22710c7e88e96429272ac72",
+  "provider": "openai",
+  "model": "gpt-6.1-sol",
+  "packageRevision": "74ea83efca906759712ccb229d9ef15f23218beb",
+  "calls": [
+    {
+      "callId": "CALL-20261204083905-8c38da",
+      "status": "Completed",
+      "resultId": "RES-20261204083938-0fd413"
+    }
+  ],
+  "structuralCheck": "PASS",
+  "persistenceCheck": null,
+  "semanticJudgment": "PASS",
+  "evaluatorRationale": "Cho PROPOSAL có giới hạn về biểu diễn/hợp nhất mục giữa hai thiết bị; giải thích atomic write/retry/lock tiến trình không gộp X/Y; không dựng SaaS hoặc multi-user.",
+  "userReadability": "PENDING_USER",
+  "evaluator": "Codex review ngoài target Reasoner; đọc toàn bộ WorkProduct và input của case; không phải target tự chấm",
+  "reviewedResultIds": [
+    "RES-20261204083938-0fd413"
+  ]
+}

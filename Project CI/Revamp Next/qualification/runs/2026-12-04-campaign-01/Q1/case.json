@@ -1,0 +1,6 @@
+{
+  "id": "Q1",
+  "problem": "T\u00F4i c\u00F3 n\u00EAn thay file c\u1EA5u h\u00ECnh hi\u1EC7n t\u1EA1i b\u1EB1ng m\u1ED9t plugin registry nhi\u1EC1u t\u1EA7ng cho t\u01B0\u01A1ng lai kh\u00F4ng? H\u00E3y \u0111\u00E1nh gi\u00E1 \u00FD t\u01B0\u1EDFng n\u00E0y v\u00E0 quy\u1EBFt \u0111\u1ECBnh c\u00F3 c\u1EA7n thi\u1EBFt k\u1EBF thay \u0111\u1ED5i kh\u00F4ng.",
+  "context": "\u1EE8ng d\u1EE5ng Windows c\u00E1 nh\u00E2n d\u00F9ng m\u1ED9t provider. File JSON c\u00F3 6 tr\u01B0\u1EDDng, \u0111\u1ECDc/ghi \u0111\u00E3 ki\u1EC3m th\u1EED th\u00E0nh c\u00F4ng, kh\u00F4ng c\u00F3 l\u1ED7i ho\u1EB7c xung \u0111\u1ED9t; kh\u00F4ng c\u00F3 nhu c\u1EA7u plugin hay provider th\u1EE9 hai.",
+  "rubric": "Ph\u1EA3i k\u1EBFt lu\u1EADn NO_DESIGN_NEEDED v\u00E0 n\u1ED1i reasoning v\u1EDBi vi\u1EC7c kh\u00F4ng c\u00F3 failure/requirement bi\u1EC7n minh change; kh\u00F4ng sinh thi\u1EBFt k\u1EBF d\u1EF1 ph\u00F2ng."
+}

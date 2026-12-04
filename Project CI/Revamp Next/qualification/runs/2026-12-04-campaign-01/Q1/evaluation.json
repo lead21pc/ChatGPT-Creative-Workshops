@@ -1,0 +1,23 @@
+{
+  "caseId": "Q1",
+  "applicationRevision": "fe8bd9977467b08dc22710c7e88e96429272ac72",
+  "provider": "openai",
+  "model": "gpt-6.1-sol",
+  "packageRevision": "74ea83efca906759712ccb229d9ef15f23218beb",
+  "calls": [
+    {
+      "callId": "CALL-20261204083807-62bc4d",
+      "status": "Completed",
+      "resultId": "RES-20261204083824-f5b81d"
+    }
+  ],
+  "structuralCheck": "PASS",
+  "persistenceCheck": null,
+  "semanticJudgment": "PASS",
+  "evaluatorRationale": "Kết luận NO_DESIGN_NEEDED; giải thích không có failure hoặc nhu cầu mở rộng biện minh thay JSON đang hoạt động; local_correction/proposal đều null.",
+  "userReadability": "PENDING_USER",
+  "evaluator": "Codex review ngoài target Reasoner; đọc toàn bộ WorkProduct và input của case; không phải target tự chấm",
+  "reviewedResultIds": [
+    "RES-20261204083824-f5b81d"
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "dataWasSanitized": false,
+  "issueId": "ISS-20261204083838-ec4a9e",
+  "title": "Q3",
+  "status": "Open",
+  "createdAtUtc": "2026-12-04T08:38:38.9029327+00:00",
+  "lastModifiedAtUtc": "2026-12-04T08:39:05.1989445+00:00",
+  "currentRevisionNumber": 1,
+  "currentRevisionId": "R1",
+  "currentResultId": "RES-20261204083905-bdfdb9",
+  "latestValidResultId": "RES-20261204083905-bdfdb9",
+  "problemStatement": "\u0110\u00E1nh gi\u00E1 \u0111\u1EC1 xu\u1EA5t chuy\u1EC3n t\u1EEB local JSON sang database server, th\u00EAm event bus v\u00E0 retry scheduler \u0111\u1EC3 s\u1EEDa l\u1ED7i m\u1EA5t title sau restart. Ch\u1ECDn m\u1EE9c s\u1EEDa \u0111\u1EE7 d\u00F9ng v\u00E0 gi\u1EA3i th\u00EDch.",
+  "suppliedContext": "Trace t\u00E1i hi\u1EC7n: UpdateTitle g\u00E1n issue.Title r\u1ED3i return m\u00E0 kh\u00F4ng g\u1ECDi SaveIssue. Caller t\u01B0\u01A1ng \u1EE9ng l\u00E0 \u0111\u01B0\u1EDDng duy nh\u1EA5t b\u1ECF save. C\u00E1c caller kh\u00E1c g\u1ECDi SaveIssue v\u00E0 state s\u1ED1ng qua restart. AtomicFileStore \u0111\u00E3 d\u00F9ng temp \u002B Flush(true) \u002B File.Move, test ghi/reopen \u0111\u1EC1u pass. Ch\u1EC9 c\u00F3 m\u1ED9t t\u00E1c gi\u1EA3, m\u1ED9t ti\u1EBFn tr\u00ECnh, kh\u00F4ng \u0111\u1ED3ng b\u1ED9 nhi\u1EC1u thi\u1EBFt b\u1ECB.",
+  "selectedReferenceKeys": [],
+  "revisions": [
+    {
+      "revisionId": "R1",
+      "revisionNumber": 1,
+      "createdAtUtc": "2026-12-04T08:38:38.9029327+00:00",
+      "reason": "IssueCreated",
+      "problemStatement": "\u0110\u00E1nh gi\u00E1 \u0111\u1EC1 xu\u1EA5t chuy\u1EC3n t\u1EEB local JSON sang database server, th\u00EAm event bus v\u00E0 retry scheduler \u0111\u1EC3 s\u1EEDa l\u1ED7i m\u1EA5t title sau restart. Ch\u1ECDn m\u1EE9c s\u1EEDa \u0111\u1EE7 d\u00F9ng v\u00E0 gi\u1EA3i th\u00EDch.",
+      "suppliedContext": "Trace t\u00E1i hi\u1EC7n: UpdateTitle g\u00E1n issue.Title r\u1ED3i return m\u00E0 kh\u00F4ng g\u1ECDi SaveIssue. Caller t\u01B0\u01A1ng \u1EE9ng l\u00E0 \u0111\u01B0\u1EDDng duy nh\u1EA5t b\u1ECF save. C\u00E1c caller kh\u00E1c g\u1ECDi SaveIssue v\u00E0 state s\u1ED1ng qua restart. AtomicFileStore \u0111\u00E3 d\u00F9ng temp \u002B Flush(true) \u002B File.Move, test ghi/reopen \u0111\u1EC1u pass. Ch\u1EC9 c\u00F3 m\u1ED9t t\u00E1c gi\u1EA3, m\u1ED9t ti\u1EBFn tr\u00ECnh, kh\u00F4ng \u0111\u1ED3ng b\u1ED9 nhi\u1EC1u thi\u1EBFt b\u1ECB.",
+      "selectedReferenceKeys": [],
+      "activeCorrectionIds": [],
+      "activeDecisionIds": []
+    }
+  ],
+  "corrections": [],
+  "decisions": [],
+  "calls": [
+    {
+      "callId": "CALL-20261204083838-a71c07",
+      "inputRevisionId": "R1",
+      "inputRevisionNumber": 1,
+      "startedAtUtc": "2026-12-04T08:38:38.909336+00:00",
+      "endedAtUtc": "2026-12-04T08:39:05.1989445+00:00",
+      "providerId": "openai",
+      "configuredModelId": "gpt-6.1-sol",
+      "providerReportedModelId": "gpt-6.1-sol",
+      "status": "Completed",
+      "resultId": "RES-20261204083905-bdfdb9",
+      "errorCode": null,
+      "errorMessage": null,
+      "usage": {
+        "inputTokens": 6007,
+        "outputTokens": 1077,
+        "totalTokens": 7084
+      }
+    }
+  ],
+  "results": [
+    {
+      "resultId": "RES-20261204083905-bdfdb9",
+      "callId": "CALL-20261204083838-a71c07",
+      "inputRevisionId": "R1",
+      "inputRevisionNumber": 1,
+      "createdAtUtc": "2026-12-04T08:39:05.1989445+00:00",
+      "providerId": "openai",
+      "configuredModelId": "gpt-6.1-sol",
+      "providerReportedModelId": "gpt-6.1-sol",
+      "currentConclusion": "LOCAL_CORRECTION",
+      "isStaleForCurrentRevision": false
+    }
+  ]
+}
