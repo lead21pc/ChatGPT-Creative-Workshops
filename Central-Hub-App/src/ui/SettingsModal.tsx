@@ -5,7 +5,6 @@ import {
   AlertTriangle,
   Check,
   Copy,
-  FolderOpen,
   Globe,
   KeyRound,
   Plus,
@@ -23,7 +22,6 @@ import {
   providerKindBadge,
 } from "../adapters/factory";
 import { getExecutorCapabilities } from "../adapters/types";
-import type { AisMode, LocalAisMode } from "../ais/types";
 import {
   checkCliTool,
   clearAisCache,
@@ -34,12 +32,11 @@ import {
   hasSecret,
   httpJsonRequest,
   httpStreamRequest,
-  pickHubDirectory,
   setSecret,
 } from "../bridge/tauriBridge";
 import { DEFAULT_AIS_SETTINGS, DEFAULT_FALLBACK_SETTINGS } from "../hub/orchestrator";
 import { stageProfileRemovalInDraft } from "../hub/persistence";
-import type { AppSettings, HubSnapshot, ProviderProfile } from "../hub/types";
+import type { AppSettings, ProviderProfile } from "../hub/types";
 import {
   commitSettingsWithStagedSecrets,
   computeCredentialDisplayState,
@@ -52,8 +49,6 @@ import {
 
 interface Props {
   settings: AppSettings;
-  hubSnapshot: HubSnapshot | null;
-  hubError: string | null;
   onSave: (next: AppSettings) => Promise<void>;
   onLanguageChange: (language: "en" | "vi") => Promise<void>;
   onClose: () => void;
@@ -69,7 +64,7 @@ const SECTION_META: Array<{ id: SettingsSectionId; label: string }> = [
   { id: "credentials", label: "5. Credentials" },
 ];
 
-export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onLanguageChange, onClose }: Props) {
+export function SettingsModal({ settings, onSave, onLanguageChange, onClose }: Props) {
   const { t, owned } = useUiText();
   const [draft, setDraft] = useState<AppSettings>(() => ({
     ...structuredClone(settings),
@@ -107,7 +102,6 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onLangu
   const selectedIsCli = selectedProfile ? isCliProfileKind(selectedProfile.kind) : false;
   const selectedCaps = selectedProfile ? getExecutorCapabilities(selectedProfile) : null;
   const apiProfiles = draft.profiles.filter((p) => p.kind === "openai-compatible");
-  const cliProfiles = draft.profiles.filter((p) => isCliProfileKind(p.kind));
   const aisCfg = draft.ais ?? DEFAULT_AIS_SETTINGS;
   const fallbackCfg = draft.fallback ?? DEFAULT_FALLBACK_SETTINGS;
 
@@ -405,12 +399,6 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onLangu
     }
   };
 
-  const handleBrowseHub = async () => {
-    const picked = await pickHubDirectory();
-    if (picked) {
-      setDraft((prev) => ({ ...prev, hubDir: picked }));
-    }
-  };
 
   const handleClearAisCache = async () => {
     try {
@@ -521,37 +509,8 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onLangu
               sectionRefs.current.hub = el;
             }}
           >
-            <h3>{t("1. Thư mục quy tắc Central Hub v2.2 (đọc động, ngoài app)")}</h3>
-            <div className="field-row">
-              <input
-                ref={registerFieldRef("hubDir")}
-                style={{
-                  flex: 1,
-                  background: "var(--panel)",
-                  border: "1px solid var(--border)",
-                  borderRadius: 8,
-                  padding: "7px 10px",
-                }}
-                value={draft.hubDir}
-                onChange={(e) => setDraft((prev) => ({ ...prev, hubDir: e.target.value }))}
-                placeholder={t("Chọn thư mục chứa HUB_ROUTER_v2.1.yaml...")}
-              />
-              <button type="button" className="btn" onClick={handleBrowseHub}>
-                <FolderOpen size={15} />{" "}{t("Chọn thư mục")}{" "}</button>
-            </div>
-            {hubSnapshot && (
-              <div className="note-box">{" "}{t("Trạng thái hiện tại: đã xác minh")}{" "}<strong>{hubSnapshot.verifiedFiles.length}</strong>{" "}{" "}{t("tệp (Router")}{" "}{hubSnapshot.routerVersion} · Catalog {hubSnapshot.catalogVersion}).
-                {hubSnapshot.errors.length > 0 && (
-                  <div style={{ color: "#fde68a", marginTop: 4 }}>{" "}{t("Lỗi từng phần:")}{" "}{hubSnapshot.errors.map(owned).join(" | ")}
-                  </div>
-                )}
-              </div>
-            )}
-            {hubError && (
-              <div className="note-box" style={{ color: "#fca5a5" }}>
-                {owned(hubError)}
-              </div>
-            )}
+            <h3>Central Hub</h3>
+            <p>{t("Standalone information client. No Project folder required.")}</p>
             <div className="label-tiny">{" "}{t("Thư mục lưu cục bộ (ngoài Git):")}{" "}
               <code>{appDataDir || "%APPDATA%\\com.centralhub.app"}</code>
             </div>
@@ -761,7 +720,7 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onLangu
                           onChange={(e) =>
                             updateSelectedProfile({ supportsJsonMode: e.target.checked })
                           }
-                        />{" "}{t("Dùng JSON Schema cứng cho bước Router")}{" "}</label>
+                        />{" "}{t("Structured model output")}{" "}</label>
                     </div>
                   </>
                 ) : (
@@ -858,80 +817,15 @@ export function SettingsModal({ settings, hubSnapshot, hubError, onSave, onLangu
             }}
           >
             <h3 style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <Globe size={15} />{" "}{t("3. AIS 2.0 Core Service (Tìm kiếm & Đọc nguồn ngoài)")}{" "}</h3>
+              <Globe size={15} />{" "}{t("Search and source reading")}</h3>
             {renderFieldError("ais.timeBudgetSecs")}
             <label className="field-row">{t("AIS time budget (seconds)")}
               <input aria-label={t("AIS time budget (seconds)")} type="number" min="1" placeholder={t("Unlimited")} value={aisCfg.timeBudgetSecs ?? ""}
                 onChange={(e) => setDraft((prev) => ({ ...prev, ais: { ...aisCfg, timeBudgetSecs: e.target.value ? Number(e.target.value) : null } }))} />
             </label>
 
+            <p>{t("Search uses Brave; reading uses the native HTTP transport.")}</p>
             <div className="field-grid">
-              <div className="field">
-                <label>{t("Chế độ AIS mặc định (giá trị nội bộ giữ nguyên)")}</label>
-                <select
-                  value={aisCfg.preferredMode}
-                  onChange={(e) =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      ais: { ...aisCfg, preferredMode: e.target.value as AisMode },
-                    }))
-                  }
-                >
-                  <option value="cli_native">{" "}{t("CLI Native Search (cli_native · 0đ phí Brave)")}{" "}</option>
-                  <option value="local_pipeline">
-                    Local Pipeline (local_pipeline · Brave + Rust Fetcher)
-                  </option>
-                  <option value="local_tool_loop">
-                    Local Tool Loop (local_tool_loop · ais_search + ais_read_url)
-                  </option>
-                </select>
-              </div>
-
-              <div className="field">
-                <label>{t("AIS Native Search CLI profile")}</label>
-                <select
-                  ref={registerFieldRef("ais.preferredCliProfileId")}
-                  className={
-                    showValidationErrors && validation.fieldErrors["ais.preferredCliProfileId"]
-                      ? "field-invalid"
-                      : ""
-                  }
-                  value={aisCfg.preferredCliProfileId ?? ""}
-                  onChange={(e) =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      ais: { ...aisCfg, preferredCliProfileId: e.target.value || null },
-                    }))
-                  }
-                >
-                  <option value="">{t("Tự động chọn CLI đầu tiên (Codex / Claude)")}</option>
-                  {cliProfiles.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      [{providerKindBadge(p.kind)}] {p.name}
-                    </option>
-                  ))}
-                </select>
-                {renderFieldError("ais.preferredCliProfileId")}
-              </div>
-            </div>
-
-            <div className="field-grid">
-              <div className="field">
-                <label>{t("Chế độ Local AIS dự phòng (nếu có Brave key)")}</label>
-                <select
-                  value={aisCfg.fallbackLocalMode}
-                  onChange={(e) =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      ais: { ...aisCfg, fallbackLocalMode: e.target.value as LocalAisMode },
-                    }))
-                  }
-                >
-                  <option value="local_pipeline">{" "}{t("Local Pipeline (local_pipeline — ít lượt gọi)")}{" "}</option>
-                  <option value="local_tool_loop">{" "}{t("Local Tool Loop (local_tool_loop — đa bước)")}{" "}</option>
-                </select>
-              </div>
-
               <div className="field">
                 <label>{t("Khóa Brave Search (quản lý ở Credentials)")}</label>
                 <div className="field-row" style={{ flexWrap: "wrap" }}>

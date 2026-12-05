@@ -22,6 +22,7 @@ export type AisReadLevel =
   | "model_self_reported"
   | "cli_observed";
 
+/** Historical trace payload only. The information core never builds this contract. */
 export interface AisSearchContract {
   delegatedOperation: string;
   delegatedStage: string;

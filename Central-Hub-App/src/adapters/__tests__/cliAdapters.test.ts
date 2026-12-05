@@ -1,12 +1,9 @@
-import { describe, expect, it } from "vitest";
-import type { CliProcessRequest, CodexTurnRequest } from "../../bridge/tauriBridge";
-import { createV22FixtureFiles, readerFromMap } from "../../hub/__tests__/fixtures";
-import { runCentralHubTurn } from "../../hub/orchestrator";
+import { describe,expect,it } from "vitest";
+import type { CliProcessRequest,CodexTurnRequest } from "../../bridge/tauriBridge";
 import type { ProviderProfile } from "../../hub/types";
 import { ClaudeCliAdapter } from "../cliClaude";
 import { CodexCliAdapter } from "../cliCodex";
-import { formatMessagesForCli, type CliTransport } from "../cliShared";
-import { createModelAdapter } from "../factory";
+import { formatMessagesForCli,type CliTransport } from "../cliShared";
 import { ExecutionError } from "../types";
 
 function makeCliProfile(kind: "cli-codex" | "cli-claude", model: string): ProviderProfile {
@@ -173,65 +170,5 @@ describe("ClaudeCliAdapter", () => {
       expect(err).toBeInstanceOf(ExecutionError);
       expect((err as ExecutionError).executionState).toBe("execution_unknown");
     }
-  });
-});
-
-describe("Dual-Slot orchestration across different adapters (Codex Router + Claude Main)", () => {
-  it("routes with Codex CLI and synthesizes with Claude CLI while aggregating usage", async () => {
-    const cliTransport: CliTransport = {
-      async checkTool(tool) {
-        return { available: true, path: tool, version: "1.0" };
-      },
-      async runProcess(_req, onLine) {
-        onLine(
-          JSON.stringify({
-            type: "result",
-            is_error: false,
-            result: "Phân tích kỹ thuật từ Claude CLI.",
-            usage: { input_tokens: 1400, output_tokens: 120 },
-          })
-        );
-        return { exitCode: 0, stderr: "" };
-      },
-      async codexTurn() {
-        return {
-          text: '{"hub":{"evidence":{"needed":false,"requirements":[]}},"portions":[{"id":"P1","scope":"CPU throttling","selected_packages":["HUB-PKG-TECHNICAL"],"evidence_requirement_ids":[],"reason":"tech"}]}',
-          usage: { inputTokens: 550, outputTokens: 50, totalTokens: 600 },
-        };
-      },
-    };
-
-    const transports = {
-      http: {
-        async json() {
-          throw new Error("unused");
-        },
-        async stream() {
-          throw new Error("unused");
-        },
-      },
-      cli: cliTransport,
-    };
-
-    const routerAdapter = createModelAdapter(makeCliProfile("cli-codex", "gpt-6.1-sol"), transports);
-    const mainAdapter = createModelAdapter(makeCliProfile("cli-claude", "sonnet"), transports);
-
-    const turn = await runCentralHubTurn({
-      readFile: readerFromMap(createV22FixtureFiles()),
-      history: [],
-      userText: "Máy bị tụt xung CPU khi chạy lâu.",
-      routerAdapter,
-      mainAdapter,
-    });
-
-    expect(turn.answer).toBe("Phân tích kỹ thuật từ Claude CLI.");
-    expect(turn.trace.selectedPackages).toEqual(["HUB-PKG-TECHNICAL"]);
-    expect(turn.trace.routerProfileName).toBe("cli-codex");
-    expect(turn.trace.mainProfileName).toBe("cli-claude");
-    expect(turn.trace.totalUsage).toEqual({
-      inputTokens: 1950,
-      outputTokens: 170,
-      totalTokens: 2120,
-    });
   });
 });

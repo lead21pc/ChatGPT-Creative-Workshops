@@ -3,6 +3,14 @@ import type { UiLanguage } from "../hub/types";
 import { EN } from "./uiCatalog";
 
 export const VI = {
+  "Ask naturally; specialist guidance is applied when useful.": "Hỏi tự nhiên; hướng dẫn chuyên miền được áp dụng khi hữu ích.",
+  "on the first line to construct a prompt.": "ở dòng đầu để dựng prompt.",
+  "Search and source reading": "Tìm kiếm và đọc nguồn",
+  "Structured model output": "Đầu ra model có cấu trúc",
+  "Standalone information client. No Project folder required.": "Ứng dụng thông tin độc lập. Không cần thư mục Project.",
+  "Search uses Brave; reading uses the native HTTP transport.": "Tìm kiếm dùng Brave; đọc nguồn dùng HTTP transport của ứng dụng.",
+  "Tasks and evidence needs": "Task và nhu cầu bằng chứng",
+  "Evaluating request…": "Đang đánh giá yêu cầu…",
   "History context": "Ngữ cảnh lịch sử",
   "Full": "Toàn bộ",
   "Since boundary": "Từ mốc ngữ cảnh",

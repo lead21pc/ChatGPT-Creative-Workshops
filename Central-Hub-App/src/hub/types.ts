@@ -6,8 +6,6 @@ import type {
   FallbackSettings,
 } from "../ais/types";
 
-export type FileReader = (relPath: string) => Promise<string>;
-
 export type ExecutionState =
   | "not_executed"
   | "execution_started"
@@ -23,70 +21,6 @@ export interface ReadEvidence {
   status: string;
   version: string;
   byteLength: number;
-}
-
-export interface CoreContractBinding {
-  file: string;
-  moduleId: string;
-  runtimeRole: string;
-  status: string;
-  version: string;
-}
-
-export interface LoadedControlFile {
-  relPath: string;
-  moduleId: string;
-  packageId?: string;
-  runtimeRole: string;
-  status: string;
-  version: string;
-  content: string;
-}
-
-export interface HubLeafSpec {
-  moduleId: string;
-  role: string;
-  status: string;
-  version: string;
-  source: string;
-  content?: string;
-  readEvidence?: ReadEvidence;
-  error?: string;
-}
-
-export interface HubPackageSpec {
-  packageId: string;
-  entrypointModuleId: string;
-  runtimeRole: string;
-  status: string;
-  version: string;
-  applicability: string;
-  source: string;
-  requires: string[];
-  content?: string;
-  readEvidence?: ReadEvidence;
-  leaves: HubLeafSpec[];
-  error?: string;
-}
-
-export interface HubSnapshot {
-  loadedAt: string;
-  routerVersion: string;
-  architectureVersion: string;
-  catalogVersion: string;
-  ciPath: string;
-  ciContent: string;
-  architecturePath: string;
-  architectureContent: string;
-  aisBinding: CoreContractBinding | null;
-  aisPath: string;
-  aisContent?: string;
-  aisReadEvidence?: ReadEvidence;
-  aisError?: string;
-  packages: HubPackageSpec[];
-  verifiedFiles: string[];
-  readEvidence: ReadEvidence[];
-  errors: string[];
 }
 
 export type AuthoringForm = "/AT" | "/AT P1" | "/AT P2";
@@ -115,27 +49,6 @@ export interface HubEvidenceRequirement {
 export interface HubEvidenceDecision {
   needed: boolean;
   requirements: HubEvidenceRequirement[];
-}
-
-export interface PortionRoute {
-  id: string;
-  scope: string;
-  selectedPackages: string[];
-  evidenceRequirementIds: string[];
-  needsAis: boolean;
-  aisScope: string;
-  evidenceBlockers?: string[];
-  reason: string;
-}
-
-export interface RouteDecision {
-  hubEvidence: HubEvidenceDecision;
-  portions: PortionRoute[];
-  selectedPackages: string[];
-  needsAis: boolean;
-  aisScope: string;
-  evidenceBlockers?: string[];
-  reason: string;
 }
 
 export interface DependencyEdge {
@@ -189,6 +102,10 @@ export type TurnPhase =
   | "error";
 
 export interface TurnTrace {
+  tasks?: import("./taskState").Task[];
+  informationAttempts?: import("./taskState").InformationAttempt[];
+  originalUserMessage?: string;
+  historyMessageIds?: string[];
   turnId?: string;
   historyContextMode?: HistoryContextMode;
   historyMessageCount?: number;

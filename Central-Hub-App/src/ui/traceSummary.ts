@@ -125,8 +125,9 @@ export function buildTraceSummary(trace: TurnTrace): TraceSummaryModel {
     trace.selectedPackages.length > 0
       ? trace.selectedPackages.map((p) => p.replace("HUB-PKG-", "")).join(", ")
       : "Baseline";
-  const packageLabel =
-    trace.selectedLeaves.length > 0
+  const packageLabel = trace.tasks
+    ? `${trace.tasks.length} task · ${trace.tasks.filter((t) => t.status === "complete").length} complete`
+    : trace.selectedLeaves.length > 0
       ? `${pkgBase} [${trace.selectedLeaves.join(", ")}]`
       : pkgBase;
 

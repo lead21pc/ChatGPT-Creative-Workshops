@@ -74,7 +74,6 @@ export function SessionSidebar({
       <div className="brand">
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <h1>Central Hub</h1>
-          <span className="badge-ver">v2.2</span>
         </div>
         <button
           type="button"

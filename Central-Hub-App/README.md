@@ -1,14 +1,20 @@
 # Central Hub Desktop App (Tauri + React)
 
-Ứng dụng desktop chạy bộ quy tắc **Central Hub v2.2** trực tiếp từ ổ đĩa, hỗ trợ song song **OpenAI-compatible API** (OpenAI, OpenRouter, DeepSeek, Ollama…), **CLI Subscription** (`codex`, `claude`) với chế độ **Dual-Slot**, **AIS 2.0 Core Service** (3 chế độ: `CLI Native Search` ưu tiên gói thuê bao, `Local Pipeline` và `Local Tool Loop` dùng Brave Search + Rust SSRF-safe fetcher), và **tự động Fallback CLI → API** minh bạch khi CLI chạm hạn mức phiên 5 giờ.
+Ứng dụng thông tin độc lập để tìm, kiểm tra, tổng hợp và giải thích thông tin. Application Context và hướng dẫn Shopping, Technical, Media, Food được bundle cùng app; không cần thư mục Central Hub Project, CI, Router, Catalog hoặc package bên ngoài.
+
+Lõi trong `src/hub/orchestrator.ts` nhận yêu cầu cùng lịch sử FULL/BOUNDARY, gọi model để resolve Task, rồi tiếp nhận tối đa một bước SEARCH, READ hoặc RESPOND mỗi lần đánh giá. Task giữ objective và constraints đã tiếp nhận; research chỉ cập nhật EvidenceNeed trong phạm vi đó. Specialist được áp dụng qua một lần đánh giá lại trước hành động phụ thuộc. Câu đơn giản có thể trả lời trong một lần gọi model.
+
+SEARCH dùng Brave Search; READ dùng Rust HTTP transport hiện có. Kết quả tìm kiếm, nguồn thực sự đọc, finding và đánh giá support được lưu riêng, scoped theo EvidenceNeed. Code giữ execution truth, giới hạn, cancellation và việc từ chối kết quả đến muộn. Model đánh giá nội dung; kiểm tra schema/tham chiếu không chứng minh source hỗ trợ claim hoặc câu trả lời đúng về ngữ nghĩa.
+
+Giữ provider/model profiles và transport OpenAI-compatible, Codex CLI, Claude CLI; fallback CLI → API chỉ áp dụng lỗi hạn mức phù hợp, không áp dụng cancellation. Các tùy chọn Router/AIS mode cũ vẫn đọc được trong settings để tương thích dữ liệu, nhưng không điều khiển lõi mới. Tìm kiếm cần Brave key; app báo thiếu công cụ nếu chưa có, không tự chuyển sang CLI tự do vì không thể bảo đảm từng hành động và budget.
 
 ## Nguyên tắc bảo mật khi gộp vào Monorepo
 
 - Cài đặt (`settings.json`) và lịch sử hội thoại (`sessions.json`) lưu tại thư mục dữ liệu Windows (`%APPDATA%\com.centralhub.app\`), **nằm hoàn toàn ngoài thư mục Git**.
 - Mọi API key lưu trong **Windows Credential Manager** qua lớp Rust (`keyring`) và chỉ được nạp bên trong Rust khi gửi yêu cầu HTTP.
-- Không hardcode đường dẫn cá nhân trong mã nguồn; ứng dụng tự phát hiện `../Central Hub` nếu nằm chung monorepo hoặc cho chọn thư mục trong **Cài đặt**.
+- `hubDir` cũ được giữ khi đọc settings nhưng không còn là điều kiện chạy. Runtime không phát hiện hoặc đọc thư mục Project.
 
-## Chạy và kiểm thử (M1)
+## Chạy và kiểm thử
 
 ```powershell
 pnpm install
@@ -17,7 +23,13 @@ pnpm build       # Kiểm tra TypeScript + build frontend
 pnpm tauri dev   # Chạy ứng dụng desktop ở chế độ phát triển
 ```
 
-## Điều khiển sản phẩm M6.2
+Giới hạn mới: 12 hành động thông tin ngoài mỗi lượt, 6 mỗi EvidenceNeed; mỗi hành động tối đa 2 technical retries, tính cả retries vào budget; output sai hợp đồng được sửa tối đa một lần. Giữ timeout của transport hiện có: API complete 120 giây, Codex complete 180 giây, Claude 240 giây, READ 12 giây và Brave 20 giây. Giữ giới hạn thời gian AIS tùy chọn; không thêm deadline toàn lượt. Có thêm giới hạn số lần đánh giá chỉ thay đổi trạng thái, để model không lặp vô hạn khi không gọi công cụ.
+
+`src/hub/__tests__/informationCore.test.ts` kiểm hợp đồng mới, giới hạn, cancellation, nguồn không hỗ trợ kết luận, rollback proposal, fallback/usage, FULL/BOUNDARY, /AT và dữ liệu cũ. Test transport, native HTTP/CLI, SSRF, credential, storage, import/export, recovery, Markdown, shortcuts và UI còn áp dụng được giữ. Các test chỉ kiểm CI/Router/AIS/package cũ được thay theo quyền người dùng.
+
+Smoke model thật là opt-in trong `informationLive.test.ts`, dùng profile Codex CLI đang chọn và production adapter qua helper Rust test `live_information_core_request`. Không tạo credential hoặc command sản phẩm. Truyền đường dẫn executable test Rust vào `CENTRAL_HUB_LIVE_BINARY`; `CENTRAL_HUB_LIVE_CASES` cho phép chạy lại các ca riêng. Model là thật; SEARCH/READ trong smoke này là quan sát nguồn kiểm soát và tình huống công cụ không khả dụng, không phải xác nhận web thật.
+
+## Điều khiển sản phẩm
 
 Giao diện mặc định là tiếng Anh. Chọn EN/VI ở thanh trên hoặc trong Cài đặt để đổi ngay và lưu cho lần mở tiếp theo. Nội dung hội thoại đã lưu, tên profile/model, đường dẫn và thông báo thô từ native/provider được giữ nguyên.
 

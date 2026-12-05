@@ -50,7 +50,7 @@ export function wrapUntrustedSource(source: EvidenceSource, nonce: string): stri
   ].join("\n");
 }
 
-function stripCodeBlocksAndSpans(text: string): string {
+export function stripCodeBlocksAndSpans(text: string): string {
   return text.replace(/```[\s\S]*?```/g, " ").replace(/`[^`]*`/g, " ");
 }
 

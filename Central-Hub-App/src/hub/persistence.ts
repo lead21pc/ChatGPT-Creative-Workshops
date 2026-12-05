@@ -409,12 +409,12 @@ export interface InitialAppLoadResult {
 export async function loadInitialAppState(deps: {
   loadSettingsEnvelope: () => Promise<PersistedLoadEnvelope>;
   loadSessionsEnvelope: () => Promise<PersistedLoadEnvelope>;
-  detectHubDir: () => Promise<string | null>;
+  detectHubDir?: () => Promise<string | null>;
 }): Promise<InitialAppLoadResult> {
   const [settingsSettled, sessionsSettled, detectedSettled] = await Promise.allSettled([
     deps.loadSettingsEnvelope(),
     deps.loadSessionsEnvelope(),
-    deps.detectHubDir(),
+    deps.detectHubDir?.() ?? Promise.resolve(null),
   ]);
 
   const detectedDir =

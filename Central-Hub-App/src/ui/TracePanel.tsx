@@ -118,10 +118,10 @@ export function TracePanel({ trace }: Props) {
                   <span className="chip">{trace.mainCapabilities.networkBoundary}</span>
                 )}
               </div>
-              <div>
+              {!trace.tasks && <div>
                 <strong>Router:</strong> {trace.authoringForm ? t("Deterministic parser (0 tokens)") : trace.routerProfileName} ({trace.routerModel})
                 {trace.routerUsage ? ` — ${owned(formatUsage(trace.routerUsage))}` : ""}
-              </div>
+              </div>}
               {trace.ais.status !== "NOT_NEEDED" && (
                 <div>
                   <strong>AIS:</strong> {trace.ais.executor} ({trace.ais.status})
@@ -138,7 +138,7 @@ export function TracePanel({ trace }: Props) {
                 </div>
               )}
 
-              <div>{t("Coverage")}: Router {t(trace.usageCompleteness?.router ?? "unknown")} · AIS {t(trace.usageCompleteness?.ais ?? "unknown")} · Main {t(trace.usageCompleteness?.main ?? "unknown")} · {t(trace.usageCompleteness?.total ?? "unknown")}</div>
+              <div>{t("Coverage")}: {!trace.tasks && <>Router {t(trace.usageCompleteness?.router ?? "unknown")} · AIS {t(trace.usageCompleteness?.ais ?? "unknown")} · </>}Main {t(trace.usageCompleteness?.main ?? "unknown")} · {t(trace.usageCompleteness?.total ?? "unknown")}</div>
               {trace.historyMessageCount !== undefined && <div>
                 {t("History context")}: {trace.authoringForm === "/AT" ? t("Current request only (/AT)")
                   : t(trace.historyContextMode === "boundary" ? "Since boundary" : "Full")}
@@ -201,7 +201,26 @@ export function TracePanel({ trace }: Props) {
             </div>
           </details>
 
-          <details className="trace-section">
+          {trace.tasks && <details className="trace-section">
+            <summary>{t("Tasks and evidence needs")}</summary>
+            <div className="trace-section-body">
+              {trace.tasks.map((task) => <div key={task.id}>
+                <strong>{task.id}: {task.objective}</strong> <span className="chip">{task.status}</span>
+                {task.specialistContributions.length > 0 && <div>{task.specialistContributions.join(", ")}</div>}
+                {task.evidenceNeeds.map((need) => <div key={need.id}>
+                  <span className="chip">{need.id}: {need.status}</span>{need.question}
+                  {need.findings.map((finding, i) => <div key={i}>{finding.text} ({finding.support}) {finding.sourceIds.join(", ")}</div>)}
+                </div>)}
+                {task.unresolved.map((gap, i) => <div key={i}>{gap}</div>)}
+              </div>)}
+              {trace.informationAttempts?.map((attempt) => <div key={attempt.id}>
+                <span className="chip">{attempt.action}: {attempt.state}</span>
+                {attempt.evidenceNeedId} · {attempt.executor} · {attempt.target}
+                {attempt.error && <div>{attempt.error}</div>}
+              </div>)}
+            </div>
+          </details>}
+          {!trace.tasks && <details className="trace-section">
             <summary>{" "}{t("Nguồn &amp; định tuyến (")}{trace.loadedFiles.length}{" "}{t("tệp")}{" "}{trace.portions ? ` · ${trace.portions.length} portion` : ""})
             </summary>
             <div className="trace-section-body">
@@ -276,7 +295,7 @@ export function TracePanel({ trace }: Props) {
                 </div>
               )}
             </div>
-          </details>
+          </details>}
 
           {trace.ais.status !== "NOT_NEEDED" && (
             <details className="trace-section">

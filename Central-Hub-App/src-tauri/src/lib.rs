@@ -1,6 +1,5 @@
 mod cancel_registry;
 mod cli_bridge;
-mod fs_hub;
 mod http_net;
 mod process_tree;
 mod storage;
@@ -72,8 +71,6 @@ pub fn run() {
             cli_bridge::check_cli_tool,
             cli_bridge::cli_run_process,
             cli_bridge::cli_codex_turn,
-            fs_hub::read_hub_file,
-            fs_hub::detect_monorepo_hub_dir,
             storage::get_app_data_dir,
             storage::load_settings,
             storage::save_settings,

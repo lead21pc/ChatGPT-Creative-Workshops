@@ -198,25 +198,8 @@ export interface AisCacheReadResult {
   createdAtSecs?: number | null;
 }
 
-export async function readHubFile(hubDir: string, relPath: string): Promise<string> {
-  return invoke<string>("read_hub_file", { hubDir, relPath });
-}
-
-export async function detectMonorepoHubDir(): Promise<string | null> {
-  return invoke<string | null>("detect_monorepo_hub_dir");
-}
-
 export async function getAppDataDir(): Promise<string> {
   return invoke<string>("get_app_data_dir");
-}
-
-export async function pickHubDirectory(): Promise<string | null> {
-  const selected = await open({
-    directory: true,
-    multiple: false,
-    title: "Chọn thư mục Central Hub (chứa HUB_ROUTER_v2.1.yaml)",
-  });
-  return typeof selected === "string" ? selected : null;
 }
 
 export async function pickImportJsonFile(): Promise<string | null> {

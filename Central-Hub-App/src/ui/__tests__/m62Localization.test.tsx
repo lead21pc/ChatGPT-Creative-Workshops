@@ -33,7 +33,7 @@ describe("M6.2 UI translations", () => {
   it("renders English default and Vietnamese settings with raw identifiers untouched", () => {
     const settings = { ...DEFAULT_APP_SETTINGS, profiles: [{ ...DEFAULT_APP_SETTINGS.profiles[0], name: "CUSTOM_RAW_NAME" }] };
     const render = (language: "en" | "vi") => renderToStaticMarkup(<UiLanguageContext.Provider value={language}>
-      <SettingsModal settings={settings} hubSnapshot={null} hubError={null} onSave={async () => {}} onClose={() => {}} onLanguageChange={async () => {}} />
+      <SettingsModal settings={settings} onSave={async () => {}} onClose={() => {}} onLanguageChange={async () => {}} />
     </UiLanguageContext.Provider>);
     const en = render("en"); const vi = render("vi");
     expect(en).toContain("Central Hub &amp; Provider Settings"); expect(en).toContain("Checking key…");

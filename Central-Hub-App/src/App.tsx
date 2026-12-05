@@ -10,14 +10,13 @@ import {
   Copy,
   CornerUpLeft,
   PanelLeftOpen,
-  RefreshCw,
   RotateCcw,
   Send,
   Settings,
   Square,
   X,
 } from "lucide-react";
-import { createModelAdapter, isCliProfileKind, providerKindBadge } from "./adapters/factory";
+import { createModelAdapter, providerKindBadge } from "./adapters/factory";
 import {
   classifyExecutionError,
   ExecutionError,
@@ -28,7 +27,6 @@ import {
   checkCliTool,
   cliCodexTurn,
   cliRunProcess,
-  detectMonorepoHubDir,
   httpJsonRequest,
   httpStreamRequest,
   loadSessionsEnvelope,
@@ -36,7 +34,6 @@ import {
   openExternalUrl,
   pickExportFile,
   pickImportJsonFile,
-  readHubFile,
   readImportFile,
   saveSessions,
   saveSettings,
@@ -63,7 +60,6 @@ import {
   validateExternalUrl,
   type PendingUserMessage,
 } from "./hub/chatInteraction";
-import { loadHubSnapshot } from "./hub/loader";
 import { eligibleHistory, startNewHistoryContext, useFullHistory } from "./hub/historyContext";
 import {
   DEFAULT_AIS_SETTINGS,
@@ -83,7 +79,7 @@ import {
   renameSessionInList,
   sortSessionsByUpdatedAtDesc,
 } from "./hub/persistence";
-import type { AppSettings, ChatMessage, ChatSession, HubSnapshot, TurnPhase } from "./hub/types";
+import type { AppSettings, ChatMessage, ChatSession, TurnPhase } from "./hub/types";
 import { MarkdownContent } from "./ui/MarkdownContent";
 import { PersistenceBanner, type IoStatusNotice } from "./ui/PersistenceBanner";
 import { SessionSidebar } from "./ui/SessionSidebar";
@@ -141,9 +137,6 @@ export function App() {
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string>("");
   const [initialLoaded, setInitialLoaded] = useState(false);
-  const [hubSnapshot, setHubSnapshot] = useState<HubSnapshot | null>(null);
-  const [hubError, setHubError] = useState<string | null>(null);
-  const [loadingHub, setLoadingHub] = useState(false);
 
   const [draftsBySession, setDraftsBySession] = useState<Record<string, string>>({});
   const [pendingUserMessage, setPendingUserMessage] = useState<PendingUserMessage | null>(null);
@@ -269,24 +262,6 @@ export function App() {
     await commitSessionsState(nextSorted);
   };
 
-  const refreshHub = async (hubDir: string) => {
-    if (!hubDir.trim()) {
-      setHubSnapshot(null);
-      setHubError(t("Chưa cấu hình đường dẫn thư mục Central Hub v2.2 (mở Cài đặt để chọn)."));
-      return;
-    }
-    setLoadingHub(true);
-    setHubError(null);
-    try {
-      const snap = await loadHubSnapshot((rel) => readHubFile(hubDir, rel));
-      setHubSnapshot(snap);
-    } catch (err) {
-      setHubSnapshot(null);
-      setHubError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setLoadingHub(false);
-    }
-  };
 
   useEffect(() => {
     return () => {
@@ -302,7 +277,6 @@ export function App() {
       const loaded = await loadInitialAppState({
         loadSettingsEnvelope,
         loadSessionsEnvelope,
-        detectHubDir: () => detectMonorepoHubDir().catch(() => null),
       });
       if (!active) return;
 
@@ -321,11 +295,6 @@ export function App() {
       setSaveError(saveTrackerRef.current.state.errorMessage);
       setInitialLoaded(true);
 
-      if (loaded.settings.hubDir) {
-        await refreshHub(loaded.settings.hubDir);
-      } else {
-        setHubError(t("Chưa chọn thư mục Central Hub v2.2. Bấm 'Cài đặt' để cấu hình."));
-      }
     })();
     return () => {
       active = false;
@@ -454,7 +423,6 @@ export function App() {
     setSettings(next);
     saveTrackerRef.current.markSettingsSavedExternally(next);
     setSaveError(saveTrackerRef.current.state.errorMessage);
-    await refreshHub(next.hubDir);
   };
 
   const handleQuickProfileChange = async (
@@ -726,18 +694,10 @@ export function App() {
     const rawPrompt = overridePrompt ?? getSessionDraft(draftsRef.current, targetSessionId);
     const trimmed = rawPrompt.trim();
     if (!trimmed) return;
-    if (!settings.hubDir.trim()) {
-      openSettingsModal();
-      return;
-    }
 
     const mainProfile =
       settings.profiles.find((p) => p.id === settings.activeMainProfileId) ??
       settings.profiles[0];
-    const routerProfile =
-      (settings.activeRouterProfileId
-        ? settings.profiles.find((p) => p.id === settings.activeRouterProfileId)
-        : null) ?? mainProfile;
 
     if (!mainProfile) {
       openSettingsModal();
@@ -749,7 +709,6 @@ export function App() {
       cli: { checkTool: checkCliTool, runProcess: cliRunProcess, codexTurn: cliCodexTurn },
     };
     const mainAdapter = createModelAdapter(mainProfile, transports);
-    const routerAdapter = createModelAdapter(routerProfile, transports);
 
     const aisCfg = { ...DEFAULT_AIS_SETTINGS, ...(settings.ais ?? {}) };
     const fallbackCfg = { ...DEFAULT_FALLBACK_SETTINGS, ...(settings.fallback ?? {}) };
@@ -766,15 +725,6 @@ export function App() {
       ? createModelAdapter(fallbackApiProfile, transports)
       : null;
 
-    const aisCliProfile =
-      (aisCfg.preferredCliProfileId
-        ? settings.profiles.find(
-            (p) => p.id === aisCfg.preferredCliProfileId && isCliProfileKind(p.kind)
-          )
-        : null) ??
-      (isCliProfileKind(mainProfile.kind) ? mainProfile : null) ??
-      settings.profiles.find((p) => isCliProfileKind(p.kind)) ??
-      null;
 
     const priorHistory = eligibleHistory(activeSession.messages);
 
@@ -823,22 +773,18 @@ export function App() {
         onAisActivity: (startedAt) => {
           if (turnSequence === activeTurnIdRef.current) setAisActiveAt(startedAt);
         },
-        readFile: (rel) => readHubFile(settings.hubDir, rel),
-        cachedSnapshot: hubSnapshot,
         history: priorHistory,
         historyContext: activeSession,
         userText: rawPrompt,
-        routerAdapter,
         mainAdapter,
         fallbackApiAdapter,
-        aisCliProfile,
         aisSettings: aisCfg,
         fallbackSettings: fallbackCfg,
         aisTransport: createTauriAisTransport(turnId),
         signal: controller.signal,
         onPhase: (_phase: TurnPhase, _detail: string) => {
           if (finalized || turnSequence !== activeTurnIdRef.current || controller.signal.aborted) return;
-          const labels = { loading_hub: "Loading Hub…", parsing_directives: "Parsing directives…", routing: "Routing…", ais_running: "AIS running…", generating: "Generating…", done: "Done", error: "Error" } as const;
+          const labels = { loading_hub: "Loading Hub…", parsing_directives: "Parsing directives…", routing: "Evaluating request…", ais_running: "AIS running…", generating: "Generating…", done: "Done", error: "Error" } as const;
           setPhaseText(labels[_phase]);
         },
         onDelta: (delta: string) => {
@@ -855,10 +801,7 @@ export function App() {
       setPhaseText("");
 
       const wasStoppedBeforeAcceptance = controller.signal.aborted;
-      if (!wasStoppedBeforeAcceptance) {
-        setHubSnapshot(result.snapshot);
-        setHubError(null);
-      } else {
+      if (wasStoppedBeforeAcceptance) {
         updateDrafts((prev) => restoreDraftIfEmpty(prev, targetSessionId, rawPrompt));
       }
 
@@ -926,11 +869,6 @@ export function App() {
     }
   };
 
-  const hubDotClass = hubSnapshot
-    ? hubSnapshot.errors.length === 0
-      ? "dot-ok"
-      : "dot-warn"
-    : "dot-err";
 
   const showPendingHere =
     pendingUserMessage !== null && pendingUserMessage.sessionId === activeSessionId;
@@ -982,26 +920,7 @@ export function App() {
               >
                 <PanelLeftOpen size={14} />{" "}{t("Phiên chat")}{" "}</button>
             )}
-            <div className="hub-pill" title={hubError ?? settings.hubDir}>
-              <span className={`dot ${hubDotClass}`} />
-              {hubSnapshot
-                ? t("Hub v{0}: {1} lõi · {2} gói", hubSnapshot.catalogVersion, hubSnapshot.verifiedFiles.length, hubSnapshot.packages.length)
-                : t("Hub chưa nạp")}
-            </div>
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() => void refreshHub(settings.hubDir)}
-              disabled={loadingHub || busy}
-              title={
-                busy
-                  ? t("Đang chạy lượt hiện tại — bấm Dừng hoặc đợi hoàn tất trước khi nạp lại Hub")
-                  : loadingHub
-                    ? t("Đang đọc bộ quy tắc Hub…")
-                    : t("Đọc lại toàn bộ tệp quy tắc Central Hub từ ổ đĩa")
-              }
-            >
-              <RefreshCw size={13} />{" "}{t("Nạp lại Hub")}{" "}</button>
+            <div className="hub-pill"><span className="dot dot-ok" />Central Hub</div>
           </div>
 
           <div className="topbar-controls">
@@ -1040,37 +959,6 @@ export function App() {
               </select>
             </label>
 
-            <label className="topbar-field">
-              <span className="label-tiny">Router:</span>
-              <select
-                className="select-inline"
-                value={settings.activeRouterProfileId ?? ""}
-                disabled={busy}
-                title={
-                  busy
-                    ? t("Không thể đổi Router profile trong khi lượt hiện tại đang chạy")
-                    : (() => {
-                        if (!settings.activeRouterProfileId) return t("Dùng chung Main");
-                        const p = settings.profiles.find(
-                          (x) => x.id === settings.activeRouterProfileId
-                        );
-                        return p
-                          ? `[${providerKindBadge(p.kind)}] ${p.name} (${p.model || t("mặc định")})`
-                          : t("Dùng chung Main");
-                      })()
-                }
-                onChange={(e) =>
-                  void handleQuickProfileChange("activeRouterProfileId", e.target.value)
-                }
-              >
-                <option value="">{t("Dùng chung Main")}</option>
-                {settings.profiles.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    [{providerKindBadge(p.kind)}] {p.name} ({p.model || t("mặc định")})
-                  </option>
-                ))}
-              </select>
-            </label>
 
             <button
               type="button"
@@ -1127,26 +1015,21 @@ export function App() {
           ref={messagesContainerRef}
           onScroll={handleMessagesScroll}
         >
-          {hubError && (
-            <div className="msg-wrap">
-              <div className="msg-assistant msg-error">{owned(hubError)}</div>
-            </div>
-          )}
 
           {activeSession &&
             activeSession.messages.length === 0 &&
             !busy &&
             !showPendingHere && (
               <div className="empty-state">
-                <h2>Central Hub Desktop (v2.2)</h2>
-                <p>{" "}{t("Đọc động bộ quy tắc từ ổ đĩa, định tuyến gọn theo từng lượt và giữ hành vi trung tính trên các nhà cung cấp OpenAI-compatible API và CLI gói thuê bao (Codex / Claude).")}{" "}</p>
+                <h2>Central Hub Desktop</h2>
+                <p>{t("Standalone information client. No Project folder required.")}</p>
                 <div className="hint-grid">
                   <div className="hint-card">
-                    <strong>{t("Chat thường & chuyên miền")}</strong>{" "}{t("Hỏi tự nhiên — Router tự chọn Technical, Shopping, Food, Media hoặc Baseline.")}{" "}</div>
+                    <strong>{t("Chat thường & chuyên miền")}</strong>{" "}{t("Ask naturally; specialist guidance is applied when useful.")}</div>
                   <div className="hint-card">
-                    <strong>Authoring (/AT)</strong>{" "}{t("Đặt")}{" "}<code>/AT</code>, <code>/AT P1</code>{" "}{t("hoặc")}{" "}<code>/AT P2</code>{" "}{t("ở dòng đầu để viết prompt bàn giao (0 token định tuyến).")}{" "}</div>
+                    <strong>Authoring (/AT)</strong>{" "}{t("Đặt")}{" "}<code>/AT</code>, <code>/AT P1</code>{" "}{t("hoặc")}{" "}<code>/AT P2</code>{" "}{t("on the first line to construct a prompt.")}</div>
                   <div className="hint-card">
-                    <strong>{t("Tìm kiếm (/SEARCH & AIS 2.0)")}</strong>{" "}{t("Ưu tiên gói thuê bao CLI (0đ phí Brave), hỗ trợ Local AIS (Pipeline / Tool Loop) và tự động fallback sang API khi CLI hết hạn mức 5h.")}{" "}</div>
+                    <strong>{t("Search and source reading")}</strong>{" "}{t("Search uses Brave; reading uses the native HTTP transport.")}</div>
                   <div className="hint-card">
                     <strong>{t("An toàn Monorepo")}</strong>{" "}{t("API key lưu trong Windows Credential Manager; lịch sử lưu ngoài thư mục Git.")}{" "}</div>
                 </div>
@@ -1321,8 +1204,6 @@ export function App() {
       {showSettings && (
         <SettingsModal
           settings={settings}
-          hubSnapshot={hubSnapshot}
-          hubError={owned(hubError)}
           onSave={handleSaveSettings}
           onLanguageChange={handleLanguageChange}
           onClose={closeSettingsModal}

@@ -1420,6 +1420,26 @@ setInterval(() => {}, 1000);
         println!("ISOLATED_CODEX version=PASS subscription_turn=PASS usage_observed={}", result.usage.is_some());
     }
 
+    // Opt-in bridge for the TypeScript core smoke: exercises the actual native CLI
+    // transport, with no new product command and no credential setup or disclosure.
+    #[cfg(target_os = "windows")]
+    #[tokio::test]
+    #[ignore = "Bounded core smoke; requires explicit live authorization and a temporary request file"]
+    async fn live_information_core_request() {
+        let input = PathBuf::from(std::env::var("CENTRAL_HUB_SMOKE_REQUEST").expect("temporary request path"));
+        let request_path = input.canonicalize().expect("request file");
+        let temp_root = std::env::temp_dir().canonicalize().expect("temporary root");
+        assert!(request_path.starts_with(temp_root), "smoke input must be temporary");
+        let req: CodexTurnRequest = serde_json::from_slice(&fs::read(&request_path).unwrap()).unwrap();
+        assert_eq!(req.enable_web_search, Some(false), "model must not execute autonomous tools");
+        let result = run_codex_turn(None, &ActiveRequests::new(), "information-smoke".into(), req).await;
+        let output = match result {
+            Ok(value) => json!({"ok": true, "value": value}),
+            Err(error) => json!({"ok": false, "error": error}),
+        };
+        fs::write(request_path.with_extension("result.json"), serde_json::to_vec(&output).unwrap()).unwrap();
+    }
+
     #[cfg(target_os = "windows")]
     #[tokio::test]
     #[ignore = "Environment minimization probe; account type only, no inference or credentials logged"]
