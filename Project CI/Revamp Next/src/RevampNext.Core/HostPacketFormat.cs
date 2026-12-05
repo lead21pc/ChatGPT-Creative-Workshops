@@ -117,13 +117,19 @@ public static class HostPacketFormat
         Status: <{(p.PacketType == HostPacketType.AUDIT ? "NO_MATERIAL_CHALLENGE | CHALLENGE | BLOCKED | INSUFFICIENT_EVIDENCE" : "COMPLETED | PARTIAL | BLOCKED | DEVIATED")}>
         StartingBaseline: <baseline thực sự đã inspect; không đủ quyền truy cập thì ghi rõ>
         EndingState: <bắt buộc với execution, kể cả chưa mutation>
-        MaterialDrift: false
+        MaterialDrift: {(p.UsesThreeStateDriftTemplate ? "false | true | unknown" : "false")}
         Deviation: false
         -->
         <báo cáo findings/challenge/actions/verification/evidence references/NOT RUN/blockers>
         ```
         HostReportedAtUtc là trường ISO-8601 tùy chọn. Xóa dấu hàng rào code khi trả artifact. Host report không phải Revamp acceptance.
-        """;
+        """ + (p.UsesThreeStateDriftTemplate ? "\nChọn đúng một giá trị MaterialDrift: false, true hoặc unknown; unknown nghĩa là Host chưa xác định được drift/baseline, cần dừng và rà soát." : "");
+
+    public static HostMaterialDriftState ParseMaterialDrift(string value) => value.ToLowerInvariant() switch {
+        "false" => HostMaterialDriftState.FALSE,
+        "true" => HostMaterialDriftState.TRUE,
+        "unknown" => HostMaterialDriftState.UNKNOWN,
+        _ => throw new InvalidDataException("MaterialDrift phải là false, true hoặc unknown.") };
 
     public static HostResponseRecord ParseResponse(string markdown)
     {
@@ -157,7 +163,7 @@ public static class HostPacketFormat
             DataWasSanitized = modified, ResponseId = Get("ResponseId"), PacketId = Get("PacketId"),
             PacketDigest = Get("PacketDigest"), IssueId = Get("IssueId"), ResponseType = Enum.Parse<HostResponseType>(typeText),
             HostLabel = Get("HostLabel"), Status = Get("Status"), StartingBaseline = Get("StartingBaseline"),
-            EndingState = fields.GetValueOrDefault("EndingState") ?? "", MaterialDrift = Flag("MaterialDrift"),
+            EndingState = fields.GetValueOrDefault("EndingState") ?? "", MaterialDrift = ParseMaterialDrift(Get("MaterialDrift")),
             Deviation = Flag("Deviation"), ImportedAtUtc = DateTimeOffset.UtcNow, HostReportedAtUtc = reported, Markdown = clean };
         ValidateResponse(response);
         return response;
@@ -165,6 +171,7 @@ public static class HostPacketFormat
 
     public static void ValidateResponse(HostResponseRecord r)
     {
+        if (!Enum.IsDefined(r.MaterialDrift)) throw new InvalidDataException("MaterialDrift không hợp lệ.");
         foreach (var value in new[] { r.ResponseId, r.PacketId, r.PacketDigest, r.IssueId, r.HostLabel, r.StartingBaseline, r.Markdown }) Require(value, "metadata phản hồi");
         var statuses = r.ResponseType switch {
             HostResponseType.AUDIT_RESPONSE => new[] { "NO_MATERIAL_CHALLENGE", "CHALLENGE", "BLOCKED", "INSUFFICIENT_EVIDENCE" },

@@ -32,6 +32,28 @@ public sealed class HostGuiTests(ITestOutputHelper output)
         });
         thread.SetApartmentState(ApartmentState.STA); thread.Start(); return done.Task;
     }
+    [Theory]
+    [InlineData("false", "Host không báo drift material trong phạm vi đã kiểm")]
+    [InlineData("true", "Host báo drift material")]
+    [InlineData("unknown", "Host chưa xác định được drift/baseline")]
+    public Task DriftDisplay_PreservesThreeDistinctMeanings(string drift, string label) => Ui(async () => {
+        using var f = new HostBoundaryTests();
+        var (issue, draft) = await f.Implementation();
+        var packet = (await f.Coordinator.SaveHostPacketAsync(issue.IssueId, draft, true)).Issue.HostPackets.Last();
+        await f.Coordinator.ImportHostResponseAsync(issue.IssueId, HostBoundaryTests.Response(packet, "HR-DISPLAY", "BLOCKED").Replace("MaterialDrift: false", "MaterialDrift: " + drift));
+        var w = new MainWindow(f.Coordinator, f.Root);
+        try {
+            await Open(w, issue.IssueId);
+            C<ComboBox>(w, "HostResponsesList").SelectedIndex = 1;
+            var text = C<TextBlock>(w, "HostStatusText").Text;
+            Assert.Contains(label, text);
+            if (drift == "unknown") {
+                Assert.Contains("dừng thực thi và rà soát", text);
+                Assert.DoesNotContain("Host không báo drift", text);
+                Assert.DoesNotContain("Host báo drift material", text);
+            }
+        } finally { w.Close(); }
+    });
     [Fact]
     public Task FileExportSuccessAndFailure_PreservePacketAndOnlyReportActualSuccess() => Ui(async () => {
         using var f = new HostBoundaryTests();

@@ -33,6 +33,7 @@ public sealed partial class IssueCoordinator
                 }
             }
             var draft = selected with {
+                UsesThreeStateDriftTemplate = true,
                 PacketId = "HP-" + Guid.NewGuid().ToString("N"), IssueId = issueId,
                 PreparedRevisionId = issue.CurrentRevisionId, SourceRevisionId = sourceRevision,
                 SourceStateDigest = HostPacketFormat.SourceState(issue), CreatedAtUtc = DateTimeOffset.UtcNow,
@@ -58,10 +59,10 @@ public sealed partial class IssueCoordinator
         // Inspection may be broader than mutation scope. Coverage of the final scope is
         // explicitly reviewed in ChallengeDisposition and the pinned User confirmation;
         // the Core does not infer semantic containment from free-form scope text.
-        if (response.MaterialDrift || response.Status is "BLOCKED" or "INSUFFICIENT_EVIDENCE")
+        if (response.MaterialDrift != HostMaterialDriftState.FALSE || response.Status is "BLOCKED" or "INSUFFICIENT_EVIDENCE")
             throw new InvalidOperationException("Audit còn drift/blocker hoặc thiếu evidence; cần audit đủ trước triển khai.");
         var relatedPackets = issue.HostPackets.Where(p => p.AuditResponseId == response.ResponseId).Select(p => p.PacketId).ToHashSet();
-        if (issue.HostResponses.Any(r => relatedPackets.Contains(r.PacketId) && (r.MaterialDrift || r.Deviation || r.Status == "DEVIATED")))
+        if (issue.HostResponses.Any(r => relatedPackets.Contains(r.PacketId) && (r.MaterialDrift != HostMaterialDriftState.FALSE || r.Deviation || r.Status == "DEVIATED")))
             throw new InvalidOperationException("Nhánh triển khai của audit này đã báo drift/deviation; cần audit mới cho baseline/phạm vi đã rà soát.");
     }
 
@@ -77,8 +78,10 @@ public sealed partial class IssueCoordinator
             var audit = issue.HostResponses.FirstOrDefault(r => r.ResponseId == packet.AuditResponseId);
             if (audit is not null) branch.Add(audit.PacketId);
         }
-        if (issue.HostResponses.Any(r => branch.Contains(r.PacketId) && r.MaterialDrift))
+        if (issue.HostResponses.Any(r => branch.Contains(r.PacketId) && r.MaterialDrift == HostMaterialDriftState.TRUE))
             return "DRIFT_REPORTED";
+        if (issue.HostResponses.Any(r => branch.Contains(r.PacketId) && r.MaterialDrift == HostMaterialDriftState.UNKNOWN))
+            return "BASELINE_UNVERIFIED";
         if (issue.HostResponses.Any(r => branch.Contains(r.PacketId) && (r.Deviation || r.Status == "DEVIATED")))
             return "DEVIATION_REPORTED";
         return HostPacketFormat.SourceState(issue) == packet.SourceStateDigest ? "CURRENT_SOURCE" : "HISTORICAL_REVIEW_REQUIRED";

@@ -271,3 +271,97 @@ public sealed class HostBoundaryTests : IDisposable
     }
     public void Dispose() { Coordinator.Dispose(); if (Directory.Exists(Root)) Directory.Delete(Root, true); }
 }
+
+public sealed class HostMaterialDriftTests
+{
+    [Theory]
+    [InlineData("false", HostMaterialDriftState.FALSE)]
+    [InlineData("true", HostMaterialDriftState.TRUE)]
+    [InlineData("unknown", HostMaterialDriftState.UNKNOWN)]
+    [InlineData("UNKNOWN", HostMaterialDriftState.UNKNOWN)]
+    public void Parser_AcceptsOnlyThreeDriftMeanings(string text, HostMaterialDriftState expected)
+    {
+        var packet = new HostPacketRecord { PacketId = "HP-DRIFT", Digest = "digest", IssueId = "ISS-DRIFT" };
+        var response = HostPacketFormat.ParseResponse(HostBoundaryTests.Response(packet).Replace("MaterialDrift: false", "MaterialDrift: " + text));
+        Assert.Equal(expected, response.MaterialDrift);
+        var json = JsonSerializer.Serialize(response, JsonDefaults.Options);
+        Assert.Contains("\"materialDrift\": \"" + expected.ToString().ToLowerInvariant() + "\"", json);
+    }
+
+    [Theory]
+    [InlineData("maybe")][InlineData("n/a")][InlineData("unclear")][InlineData("unsure")][InlineData("0")][InlineData("")]
+    public void Parser_RejectsOtherDriftValues(string text)
+    {
+        var packet = new HostPacketRecord { PacketId = "HP-DRIFT", Digest = "digest", IssueId = "ISS-DRIFT" };
+        Assert.Throws<InvalidDataException>(() => HostPacketFormat.ParseResponse(HostBoundaryTests.Response(packet).Replace("MaterialDrift: false", "MaterialDrift: " + text)));
+    }
+
+    [Theory]
+    [InlineData("false", HostMaterialDriftState.FALSE, "CURRENT_SOURCE", false)]
+    [InlineData("true", HostMaterialDriftState.TRUE, "DRIFT_REPORTED", true)]
+    [InlineData("unknown", HostMaterialDriftState.UNKNOWN, "BASELINE_UNVERIFIED", true)]
+    public async Task BlockedResponse_ImportsAndReloadsWithoutSemanticPromotion(string drift, HostMaterialDriftState expected, string relationship, bool exportBlocked)
+    {
+        using var f = new HostBoundaryTests();
+        var (issue, draft) = await f.Implementation();
+        var packet = (await f.Coordinator.SaveHostPacketAsync(issue.IssueId, draft, true)).Issue.HostPackets.Last();
+        var sibling = (await f.Coordinator.SaveHostPacketAsync(issue.IssueId, draft, true)).Issue.HostPackets.Last();
+        var before = f.Store.LoadIssue(issue.IssueId);
+        var package = new SemanticPackageLoader().Load();
+        var targets = (await f.Coordinator.OpenIssueAsync(issue.IssueId)).ResultRecords.ToDictionary(r => r.ResultId);
+        var context = ContextAssembler.Build(before, package, targets[draft.SourceResultId!], 120000, targets);
+        var text = HostBoundaryTests.Response(packet, "HR-DRIFT", "BLOCKED", "Drift inspection evidence, no mutation").Replace("MaterialDrift: false", "MaterialDrift: " + drift);
+        await f.Coordinator.ImportHostResponseAsync(issue.IssueId, text);
+        // Emulate the exact former persisted JSON boolean shape for false/true.
+        var path = Path.Combine(f.Root, "issues", issue.IssueId, "issue.json");
+        if (expected != HostMaterialDriftState.UNKNOWN)
+            File.WriteAllText(path, File.ReadAllText(path).Replace("\"materialDrift\": \"" + drift + "\"", "\"materialDrift\": " + drift));
+        var reopened = new IssueStore(f.Root).LoadIssue(issue.IssueId);
+        Assert.Equal(expected, reopened.HostResponses.Last().MaterialDrift);
+        Assert.Equal(relationship, IssueCoordinator.HostPacketRelationship(reopened, packet));
+        Assert.Equal(before.Results.Count, reopened.Results.Count); Assert.Equal(before.Decisions.Count, reopened.Decisions.Count);
+        Assert.Equal(before.CurrentResultId, reopened.CurrentResultId); Assert.Equal(before.Status, reopened.Status);
+        var afterContext = ContextAssembler.Build(reopened, package, targets[draft.SourceResultId!], 120000, targets);
+        Assert.Equal(context.UserPayload, afterContext.UserPayload); Assert.Equal(context.Instructions, afterContext.Instructions);
+        Assert.Equal(context.Snapshot.ContextSegments, afterContext.Snapshot.ContextSegments);
+        if (exportBlocked) {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => f.Coordinator.ExportHostPacketAsync(issue.IssueId, packet.PacketId));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => f.Coordinator.ExportHostPacketAsync(issue.IssueId, sibling.PacketId));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => f.Coordinator.PrepareHostPacketAsync(issue.IssueId, draft));
+        }
+        else Assert.Contains(packet.Digest, await f.Coordinator.ExportHostPacketAsync(issue.IssueId, packet.PacketId));
+    }
+
+    [Fact]
+    public async Task Unknown_AlsoBlocksAuditReuseAndCompletedReport()
+    {
+        using var f = new HostBoundaryTests();
+        var (issue, draft) = await f.Implementation();
+        var p = (await f.Coordinator.SaveHostPacketAsync(issue.IssueId, draft, true)).Issue.HostPackets.Last();
+        var view = await f.Coordinator.ImportHostResponseAsync(issue.IssueId, HostBoundaryTests.Response(p, "HR-UNKNOWN", "COMPLETED").Replace("MaterialDrift: false", "MaterialDrift: unknown"));
+        Assert.Equal("BASELINE_UNVERIFIED", IssueCoordinator.HostPacketRelationship(view.Issue, p));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => f.Coordinator.ExportHostPacketAsync(issue.IssueId, p.PacketId));
+        var audit = await f.Coordinator.PrepareHostPacketAsync(issue.IssueId, HostBoundaryTests.AuditFields());
+        await f.Coordinator.SaveHostPacketAsync(issue.IssueId, audit);
+        await f.Coordinator.ImportHostResponseAsync(issue.IssueId, HostBoundaryTests.Response(audit, "HR-AUDIT-UNKNOWN", "NO_MATERIAL_CHALLENGE").Replace("MaterialDrift: false", "MaterialDrift: unknown"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => f.Coordinator.PrepareHostPacketAsync(issue.IssueId, draft with { AuditResponseId = "HR-AUDIT-UNKNOWN" }));
+    }
+
+    [Fact]
+    public async Task NewTemplateExposesUnknown_WhileLegacyPacketDigestAndRenderingStayReadable()
+    {
+        using var f = new HostBoundaryTests();
+        var (issue, current) = await f.Audit();
+        Assert.Contains("MaterialDrift: false | true | unknown", HostPacketFormat.Render(current));
+        var old = current with { UsesThreeStateDriftTemplate = false, PacketId = "HP-LEGACY-TEMPLATE" };
+        old = old with { Digest = HostPacketFormat.Digest(old) };
+        var legacyJson = JsonSerializer.Serialize(old, JsonDefaults.Options).Replace("\"usesThreeStateDriftTemplate\": false,", "");
+        var legacy = JsonSerializer.Deserialize<HostPacketRecord>(legacyJson, JsonDefaults.Options)!;
+        await f.Coordinator.SaveHostPacketAsync(issue.IssueId, legacy);
+        var exported = await f.Coordinator.ExportHostPacketAsync(issue.IssueId, legacy.PacketId);
+        Assert.DoesNotContain("false | true | unknown", exported);
+        Assert.Equal(old.Digest, HostPacketFormat.Hash(exported.Replace(old.Digest, "")));
+        Assert.Equal(exported, HostPacketFormat.Render(new IssueStore(f.Root).LoadIssue(issue.IssueId).HostPackets.Last()));
+        Assert.Equal("MaterialDrift phải là false, true hoặc unknown.", Assert.Throws<InvalidDataException>(() => HostPacketFormat.ParseMaterialDrift("maybe")).Message);
+    }
+}

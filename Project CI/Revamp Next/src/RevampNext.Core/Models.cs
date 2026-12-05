@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using System.Text.Json;
 
 namespace RevampNext.Core;
 
@@ -299,10 +300,28 @@ public sealed class Issue
 
 public enum HostPacketType { AUDIT, IMPLEMENTATION }
 public enum HostResponseType { AUDIT_RESPONSE, EXECUTION_RESULT }
+public enum HostMaterialDriftState { UNKNOWN, FALSE, TRUE }
+
+// Scoped compatibility for the former JSON boolean field; new writes use one canonical string.
+public sealed class HostMaterialDriftStateConverter : JsonConverter<HostMaterialDriftState>
+{
+    public override HostMaterialDriftState Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) => reader.TokenType switch {
+        JsonTokenType.False => HostMaterialDriftState.FALSE,
+        JsonTokenType.True => HostMaterialDriftState.TRUE,
+        JsonTokenType.String => HostPacketFormat.ParseMaterialDrift(reader.GetString()!),
+        _ => throw new JsonException("MaterialDrift phải là false, true hoặc unknown.") };
+    public override void Write(Utf8JsonWriter writer, HostMaterialDriftState value, JsonSerializerOptions options)
+    {
+        if (!Enum.IsDefined(value)) throw new JsonException("MaterialDrift không hợp lệ.");
+        writer.WriteStringValue(value.ToString().ToLowerInvariant());
+    }
+}
 
 // An identified snapshot is append-only. Authorization creates a NEW snapshot/ID.
 public sealed record HostPacketRecord
 {
+    // Missing on old packets: retain their exact boolean response template and digest.
+    public bool UsesThreeStateDriftTemplate { get; init; }
     public bool DataWasSanitized { get; init; }
     public string PacketId { get; init; } = "";
     public HostPacketType PacketType { get; init; }
@@ -348,7 +367,8 @@ public sealed record HostResponseRecord
     public string Status { get; init; } = "";
     public string StartingBaseline { get; init; } = "";
     public string EndingState { get; init; } = "";
-    public bool MaterialDrift { get; init; }
+    [JsonConverter(typeof(HostMaterialDriftStateConverter))]
+    public HostMaterialDriftState MaterialDrift { get; init; } = HostMaterialDriftState.UNKNOWN;
     public bool Deviation { get; init; }
     public DateTimeOffset ImportedAtUtc { get; init; }
     public DateTimeOffset? HostReportedAtUtc { get; init; }

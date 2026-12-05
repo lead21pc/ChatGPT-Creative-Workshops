@@ -107,7 +107,7 @@ public partial class MainWindow
                 _hostResponseText.Text = r.Markdown;
                 var packet = _currentView?.Issue.HostPackets.FirstOrDefault(p => p.PacketId == r.PacketId);
                 var relation = packet is null || _currentView is null ? "chưa xác định" : HostRelationshipLabel(IssueCoordinator.HostPacketRelationship(_currentView.Issue, packet));
-                _hostStatus.Text = $"HOST-REPORTED RESULT: {r.Status}; PacketId={r.PacketId}; {relation}; drift={r.MaterialDrift}; deviation={r.Deviation}; {(r.DataWasSanitized ? "đã lọc bí mật" : "artifact đã lưu")}. Tham chiếu tệp chưa được app kiểm; tệp thiếu/không truy cập được là evidence chưa có, không phải đã xác minh.";
+                _hostStatus.Text = $"HOST-REPORTED RESULT: {r.Status}; PacketId={r.PacketId}; {relation}; {HostDriftLabel(r.MaterialDrift)}; deviation={r.Deviation}; {(r.DataWasSanitized ? "đã lọc bí mật" : "artifact đã lưu")}. Tham chiếu tệp chưa được app kiểm; tệp thiếu/không truy cập được là evidence chưa có, không phải đã xác minh.";
             }
         };
         var useAudit = new Button { Content = "Dùng ResponseId đang chọn làm nguồn audit của bản nháp" };
@@ -251,8 +251,13 @@ public partial class MainWindow
     private static string HostRelationshipLabel(string relationship) => relationship switch {
         "CURRENT_SOURCE" => "khớp nguồn semantic đã lưu",
         "DRIFT_REPORTED" => "Host báo drift material — dừng nhánh thực thi",
+        "BASELINE_UNVERIFIED" => "chưa xác định drift/baseline — dừng thực thi và rà soát",
         "DEVIATION_REPORTED" => "Host báo sai lệch — cần rà soát trước thực thi",
         _ => "packet/phản hồi lịch sử — cần rà soát lại nguồn" };
+    private static string HostDriftLabel(HostMaterialDriftState drift) => drift switch {
+        HostMaterialDriftState.FALSE => "Host không báo drift material trong phạm vi đã kiểm",
+        HostMaterialDriftState.TRUE => "Host báo drift material",
+        _ => "Host chưa xác định được drift/baseline" };
     private void RenderHostState()
     {
         if (_currentView is null) return;
