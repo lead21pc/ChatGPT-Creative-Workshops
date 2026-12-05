@@ -20,7 +20,7 @@ public sealed record CallExecutionReport(
 /// Application Core coordinator owning issue persistence, revision invariants,
 /// single-active-call enforcement, stale-result safety, and credential status reporting.
 /// </summary>
-public sealed class IssueCoordinator : IDisposable
+public sealed partial class IssueCoordinator : IDisposable
 {
     private readonly IssueStore _store;
     private readonly SemanticPackageLoader _packageLoader;

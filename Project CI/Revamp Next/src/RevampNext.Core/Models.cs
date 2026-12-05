@@ -293,6 +293,66 @@ public sealed class Issue
     public List<UserDecision> Decisions { get; set; } = [];
     public List<ReasonerCallSummary> Calls { get; set; } = [];
     public List<ReasonerResultSummary> Results { get; set; } = [];
+    public List<HostPacketRecord> HostPackets { get; set; } = [];
+    public List<HostResponseRecord> HostResponses { get; set; } = [];
+}
+
+public enum HostPacketType { AUDIT, IMPLEMENTATION }
+public enum HostResponseType { AUDIT_RESPONSE, EXECUTION_RESULT }
+
+// An identified snapshot is append-only. Authorization creates a NEW snapshot/ID.
+public sealed record HostPacketRecord
+{
+    public bool DataWasSanitized { get; init; }
+    public string PacketId { get; init; } = "";
+    public HostPacketType PacketType { get; init; }
+    public string IssueId { get; init; } = "";
+    public string PreparedRevisionId { get; init; } = "";
+    public string SourceRevisionId { get; init; } = "";
+    public string? SourceResultId { get; init; }
+    public string SourceStateDigest { get; init; } = "";
+    public DateTimeOffset CreatedAtUtc { get; init; }
+    public string Target { get; init; } = "";
+    public string Scope { get; init; } = "";
+    public string Baseline { get; init; } = "";
+    public string Plan { get; init; } = "";
+    public string BasisAndUnknowns { get; init; } = "";
+    public string AcceptanceCriteria { get; init; } = "";
+    public string VerificationRequirements { get; init; } = "";
+    public string Constraints { get; init; } = "";
+    public string ReturnRequirements { get; init; } = "";
+    public string? AuditResponseId { get; init; }
+    public string ChallengeDisposition { get; init; } = "";
+    public string AllowedOperations { get; init; } = "";
+    public string ForbiddenOperations { get; init; } = "";
+    public string SourceEditPermission { get; init; } = "NOT AUTHORIZED";
+    public string TestPermission { get; init; } = "NOT AUTHORIZED";
+    public string StagePermission { get; init; } = "NOT AUTHORIZED";
+    public string CommitPermission { get; init; } = "NOT AUTHORIZED";
+    public string PushPermission { get; init; } = "NOT AUTHORIZED";
+    public string DeployPermission { get; init; } = "NOT AUTHORIZED";
+    public string AuthoritySource { get; init; } = "";
+    public DateTimeOffset? AuthorizedAtUtc { get; init; }
+    public string Digest { get; init; } = "";
+}
+
+public sealed record HostResponseRecord
+{
+    public bool DataWasSanitized { get; init; }
+    public string ResponseId { get; init; } = "";
+    public string PacketId { get; init; } = "";
+    public string PacketDigest { get; init; } = "";
+    public string IssueId { get; init; } = "";
+    public HostResponseType ResponseType { get; init; }
+    public string HostLabel { get; init; } = "";
+    public string Status { get; init; } = "";
+    public string StartingBaseline { get; init; } = "";
+    public string EndingState { get; init; } = "";
+    public bool MaterialDrift { get; init; }
+    public bool Deviation { get; init; }
+    public DateTimeOffset ImportedAtUtc { get; init; }
+    public DateTimeOffset? HostReportedAtUtc { get; init; }
+    public string Markdown { get; init; } = "";
 }
 
 public sealed record IssueSummary(

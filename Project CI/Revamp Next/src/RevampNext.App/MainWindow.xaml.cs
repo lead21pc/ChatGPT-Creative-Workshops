@@ -30,6 +30,7 @@ public partial class MainWindow : Window
         DataRootText.Text = $"Thư mục dữ liệu cục bộ:\n{dataRoot}";
         ApplyWorkAreaSizing();
         InitializeSections();
+        InitializeHostSurface();
         AttachDraftIndicators();
         RefreshCredentialStatusUi();
         RefreshIssuesList();
@@ -295,11 +296,12 @@ public partial class MainWindow : Window
         var version = switching ? ++_selectionVersion : _selectionVersion;
         var view = await _coordinator.OpenIssueAsync(issueId);
         if (version != _selectionVersion || (!switching && _currentView?.Issue.IssueId != issueId)) return;
-        if (switching) { RememberDraft(); CancelDecisionSelection(); SelectSection("Overview"); }
+        if (switching) { RememberDraft(); RememberHostDraft(); CancelDecisionSelection(); SelectSection("Overview"); }
         _currentView = view;
         if (switching) { _inspectedHistoricalResultId = null; CorrectionInputBox.Clear(); DecisionNoteBox.Clear(); }
         RenderCurrentView(switching);
         if (switching && _drafts.TryGetValue(issueId, out var draft)) RestoreDraft(draft);
+        if (switching) RestoreHostDraft(issueId);
         RenderInteractionState();
     }
 
@@ -376,6 +378,7 @@ public partial class MainWindow : Window
         RenderWorkProductSection();
         RenderCorrectionsAndDecisions(issue);
         RenderHistoryAndTechnicalDetails();
+        RenderHostState();
     }
 
     private void RenderWorkProductSection()

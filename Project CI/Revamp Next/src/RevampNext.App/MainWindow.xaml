@@ -75,6 +75,7 @@
                             </ListBoxItem>
                             <ListBoxItem Tag="Corrections" Content="Chỉnh sửa của tôi" Padding="10,2" />
                             <ListBoxItem Tag="Decisions" Content="Quyết định" Padding="10,2" />
+                            <ListBoxItem Tag="Host" Content="Trao đổi với Host" Padding="10,2" />
                             <ListBoxItem IsEnabled="False" Focusable="False" Padding="2,0">
                                 <TextBlock Text="HỒ SƠ" FontSize="12" FontWeight="Bold" Foreground="#667085" Margin="0,6,0,2" LineHeight="14" />
                             </ListBoxItem>
@@ -266,6 +267,7 @@
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
                             </StackPanel>
+                            <StackPanel x:Name="HostPage" Visibility="Collapsed" />
                             <StackPanel x:Name="HistoryPage" Visibility="Collapsed">
                                 <TextBlock Text="Lịch sử" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,20" />
                                 <TextBlock Text="Revision đầu vào" FontWeight="Bold" />
@@ -321,6 +323,7 @@
                         <TextBlock x:Name="CurrentResultStateText" TextWrapping="Wrap" Margin="0,14,0,0" />
                         <TextBlock x:Name="CurrentConclusionText" TextWrapping="Wrap" FontWeight="Bold" Margin="0,8" />
                         <TextBlock x:Name="CurrentUnknownsText" TextWrapping="Wrap" />
+                        <TextBlock x:Name="HostRailText" TextWrapping="Wrap" Margin="0,8" FontSize="13" />
                         <TextBlock x:Name="InputDraftText" TextWrapping="Wrap" Foreground="#93370D" Margin="0,14,0,0" />
                         <TextBlock x:Name="InteractionDraftText" TextWrapping="Wrap" Foreground="#93370D" Margin="0,8" />
                         <Button x:Name="SaveRevisionButton" Content="Lưu thành Revision mới" Click="SaveRevisionButton_Click" />

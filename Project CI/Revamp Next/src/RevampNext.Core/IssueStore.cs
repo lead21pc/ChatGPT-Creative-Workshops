@@ -95,6 +95,7 @@ public sealed partial class IssueStore
 
         var issue = AtomicFileStore.ReadJson<Issue>(path);
         ValidateCurrentPointer(issue);
+        HostPacketFormat.ValidateCollections(issue);
         return issue;
     }
 
@@ -102,8 +103,20 @@ public sealed partial class IssueStore
     {
         ArgumentNullException.ThrowIfNull(issue);
         ValidateSafeId(issue.IssueId, nameof(issue.IssueId));
-
+        issue = SecretSanitizer.Protect(issue);
         ValidateCurrentPointer(issue);
+        HostPacketFormat.ValidateCollections(issue);
+        var path = GetIssueFilePath(issue.IssueId);
+        if (File.Exists(path))
+        {
+            var previous = AtomicFileStore.ReadJson<Issue>(path);
+            foreach (var old in previous.HostPackets)
+                if (!issue.HostPackets.Any(p => p == old))
+                    throw new InvalidDataException("Không được xóa/ghi đè packet đã có định danh.");
+            foreach (var old in previous.HostResponses)
+                if (!issue.HostResponses.Any(r => r == old))
+                    throw new InvalidDataException("Không được xóa/ghi đè phản hồi Host đã lưu.");
+        }
 
         return Write(GetIssueFilePath(issue.IssueId), issue);
     }

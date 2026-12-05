@@ -178,7 +178,8 @@ public sealed class GuiHardeningTests(ITestOutputHelper output)
             var before = File.ReadAllText(Path.Combine(root, "issues", a.IssueId, "issue.json"));
             var nav = Control<ListBox>(w, "SectionNavigation");
             var sections = nav.Items.OfType<ListBoxItem>().Where(i => i.Tag is string).ToArray();
-            Assert.Equal(14, sections.Length);
+            Assert.Equal(15, sections.Length);
+            Assert.Contains(sections, s => (string)s.Tag == "Host");
             foreach (var item in sections)
             {
                 nav.SelectedItem = item;
