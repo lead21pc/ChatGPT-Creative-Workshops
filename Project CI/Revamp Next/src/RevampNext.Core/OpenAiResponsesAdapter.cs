@@ -13,7 +13,8 @@ public sealed record ReasonerInvocationRequest(
     string UserPayload,
     int MaxOutputTokens,
     int TimeoutSeconds,
-    string? PreparedRequestBody = null);
+    string? PreparedRequestBody = null,
+    IReadOnlyList<RequestContentPart>? AttachmentParts = null);
 
 public enum AdapterOutcomeKind
 {
@@ -293,7 +294,7 @@ public sealed class OpenAiResponsesAdapter : IReasonerAdapter, IDisposable
         }
     }
 
-    public static string BuildRequestBody(ReasonerInvocationRequest request)
+    public static string BuildRequestBody(ReasonerInvocationRequest request, bool auditCapture = false)
     {
         var payloadNode = new JsonObject
         {
@@ -304,7 +305,13 @@ public sealed class OpenAiResponsesAdapter : IReasonerAdapter, IDisposable
                 new JsonObject
                 {
                     ["role"] = "user",
-                    ["content"] = request.UserPayload
+                    ["content"] = request.AttachmentParts is not { Count: > 0 } ? JsonValue.Create(request.UserPayload) :
+                        new JsonArray(new[] { new RequestContentPart("input_text", request.UserPayload) }
+                            .Concat(request.AttachmentParts).Select(p => (JsonNode)new JsonObject {
+                                ["type"] = p.Type,
+                                [p.Type == "input_text" ? "text" : "image_url"] = p.Type == "input_image" && auditCapture
+                                    ? $"[IMAGE AttachmentId={p.AttachmentId}; SnapshotSha256={p.SnapshotSha256}; ByteSize={p.ByteSize}]" : p.Content
+                            }).ToArray())
                 }
             },
             ["tools"] = new JsonArray(),

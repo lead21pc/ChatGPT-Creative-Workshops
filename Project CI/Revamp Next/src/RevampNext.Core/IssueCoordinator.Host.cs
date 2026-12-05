@@ -25,6 +25,7 @@ public sealed partial class IssueCoordinator
                     var revision = issue.Revisions.Single(r => r.RevisionId == sourceRevision);
                     // Acceptance itself advances the revision. A changed request/correction must be reasoned about again.
                     if (revision.ProblemStatement != issue.ProblemStatement || revision.SuppliedContext != issue.SuppliedContext
+                        || HostPacketFormat.AttachmentManifest(issue, revision) != HostPacketFormat.AttachmentManifest(issue)
                         || !revision.SelectedReferenceKeys.SequenceEqual(issue.SelectedReferenceKeys)
                         || !revision.ActiveCorrectionIds.SequenceEqual(issue.Corrections.Where(c => c.IsActive).Select(c => c.CorrectionId))
                         || issue.Decisions.Any(d => d.IsActive && d.Kind == UserDecisionKind.RejectConclusion && d.TargetResultId == result.ResultId)
@@ -34,6 +35,7 @@ public sealed partial class IssueCoordinator
             }
             var draft = selected with {
                 UsesThreeStateDriftTemplate = true,
+                AttachmentManifestDigest = HostPacketFormat.AttachmentManifest(issue),
                 PacketId = "HP-" + Guid.NewGuid().ToString("N"), IssueId = issueId,
                 PreparedRevisionId = issue.CurrentRevisionId, SourceRevisionId = sourceRevision,
                 SourceStateDigest = HostPacketFormat.SourceState(issue), CreatedAtUtc = DateTimeOffset.UtcNow,
@@ -84,7 +86,8 @@ public sealed partial class IssueCoordinator
             return "BASELINE_UNVERIFIED";
         if (issue.HostResponses.Any(r => branch.Contains(r.PacketId) && (r.Deviation || r.Status == "DEVIATED")))
             return "DEVIATION_REPORTED";
-        return HostPacketFormat.SourceState(issue) == packet.SourceStateDigest ? "CURRENT_SOURCE" : "HISTORICAL_REVIEW_REQUIRED";
+        return HostPacketFormat.SourceState(issue) == packet.SourceStateDigest
+            && HostPacketFormat.AttachmentManifest(issue) == (packet.AttachmentManifestDigest ?? HostPacketFormat.EmptyAttachmentManifest) ? "CURRENT_SOURCE" : "HISTORICAL_REVIEW_REQUIRED";
     }
 
     public async Task<HydratedIssueView> SaveHostPacketAsync(string issueId, HostPacketRecord reviewed, bool authorizeExecution = false)

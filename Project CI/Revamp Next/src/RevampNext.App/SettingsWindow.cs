@@ -9,7 +9,7 @@ public sealed class SettingsWindow : Window
 {
     private readonly IssueCoordinator _coordinator;
     private readonly Action _saved;
-    private readonly TextBox _model, _target, _timeout, _output, _context;
+    private readonly TextBox _model, _target, _timeout, _output, _context, _workspace;
     private readonly TextBlock _message = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0) };
     private readonly string _provider;
     private bool _ownerClosing;
@@ -29,16 +29,25 @@ public sealed class SettingsWindow : Window
         Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         panel.Children.Add(new TextBlock { Text = $"Provider: {_provider}", FontWeight = FontWeights.Bold });
         _model = Editor("Model cho lần gọi tiếp", "ModelIdBox", config.ConfiguredModelId);
-        _target = Editor("Credential target (không phải API key)", "CredentialTargetBox", config.CredentialTargetName);
+        _workspace = Editor("Thư mục làm việc", "WorkspaceRootBox", config.WorkspaceRoot ?? "");
+        var chooseFolder = new Button { Content = "Chọn thư mục" };
+        chooseFolder.Click += (_, _) => { var picker = new Microsoft.Win32.OpenFolderDialog(); if (picker.ShowDialog(this) == true) _workspace.Text = picker.FolderName; };
+        panel.Children.Add(chooseFolder);
+        panel.Children.Add(new TextBlock { Text = "Trạng thái kết nối OpenAI", FontWeight = FontWeights.Bold, Margin = new Thickness(0, 12, 0, 0) });
+        panel.Children.Add(_message);
+        var primary = panel;
+        panel = new StackPanel();
+        primary.Children.Add(new Expander { Header = "Nâng cao", Content = panel, Margin = new Thickness(0, 16, 0, 0) });
+        _target = Editor("Tên mục khóa API (không phải khóa API)", "CredentialTargetBox", config.CredentialTargetName);
         _timeout = Editor("Thời gian chờ (giây)", "TimeoutBox", config.TimeoutSeconds.ToString());
-        _output = Editor("Giới hạn output (token)", "MaxOutputBox", config.MaxOutputTokens.ToString());
-        _context = Editor("Giới hạn ngữ cảnh (ký tự)", "MaxContextBox", config.MaxContextChars.ToString());
+        _output = Editor("Giới hạn đầu ra (token)", "MaxOutputBox", config.MaxOutputTokens.ToString());
+        _context = Editor("Giới hạn đầu vào (ký tự)", "MaxContextBox", config.MaxContextChars.ToString());
+        panel = primary;
         var actions = new WrapPanel { Margin = new Thickness(0, 20, 0, 0) };
         panel.Children.Add(actions);
         AddButton("Lưu cấu hình", "SaveConfigButton", (_, _) => Save());
         AddButton("Kiểm tra credential", "RecheckCredButton", (_, _) => CheckCredential(_coordinator.LoadConfig()));
         AddButton("Đóng", "CloseSettingsButton", (_, _) => Close(), true);
-        panel.Children.Add(_message);
         panel.Children.Add(new TextBlock { Text = "API key chỉ đọc từ Windows Credential Manager. Đọc được credential không có nghĩa provider đã chấp nhận key.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0) });
         CheckCredential(config);
         var subscribed = false;
@@ -66,7 +75,7 @@ public sealed class SettingsWindow : Window
     private void CheckCredential(AppConfig config)
     {
         var status = _coordinator.GetCredentialStatus(config);
-        _message.Text = status.IsReadableFromStore ? "Credential đã lưu: đọc được (không xác nhận provider chấp nhận)." : "Credential đã lưu: không đọc được.";
+        _message.Text = status.IsReadableFromStore ? "Khóa API đã lưu: đọc được (không xác nhận provider chấp nhận)." : "Khóa API đã lưu: không đọc được.";
     }
     private void Save()
     {
@@ -75,12 +84,13 @@ public sealed class SettingsWindow : Window
             || !int.TryParse(_output.Text, out var output) || output <= 0
             || !int.TryParse(_context.Text, out var context) || context <= 0)
         {
-            _message.Text = "Model và credential target phải có giá trị; các giới hạn phải là số nguyên dương.";
+            _message.Text = "Model và tên mục khóa API phải có giá trị; các giới hạn phải là số nguyên dương.";
             return;
         }
         try
         {
             _coordinator.SaveConfig(new AppConfig { ProviderId = _provider, ConfiguredModelId = _model.Text.Trim(),
+                WorkspaceRoot = string.IsNullOrWhiteSpace(_workspace.Text) ? null : SourceResolver.Normalize(_workspace.Text),
                 CredentialTargetName = _target.Text.Trim(), TimeoutSeconds = timeout, MaxOutputTokens = output, MaxContextChars = context });
             _saved();
             _message.Text = "Đã lưu cấu hình. Có hiệu lực cho lần gọi tiếp theo.";

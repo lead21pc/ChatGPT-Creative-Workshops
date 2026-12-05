@@ -57,6 +57,8 @@ public sealed partial class IssueCoordinator : IDisposable
     public void SaveConfig(AppConfig config)
     {
         ArgumentNullException.ThrowIfNull(config);
+        config = SecretSanitizer.Protect(config);
+        config.WorkspaceRoot = string.IsNullOrWhiteSpace(config.WorkspaceRoot) ? null : SourceResolver.Normalize(config.WorkspaceRoot);
         _store.SaveConfig(config);
     }
 
@@ -325,7 +327,8 @@ public sealed partial class IssueCoordinator : IDisposable
     public async Task<CallExecutionReport> SubmitReasonerCallAsync(
         string issueId,
         AppConfig config,
-        CancellationToken externalCancellationToken = default)
+        CancellationToken externalCancellationToken = default,
+        RunSourceResolution? sourceResolution = null)
     {
         ArgumentNullException.ThrowIfNull(config);
         config = SecretSanitizer.Protect(config); // Freeze configuration for the entire call.
@@ -349,6 +352,13 @@ public sealed partial class IssueCoordinator : IDisposable
             var issue = _store.LoadIssue(issueId);
             _store.RecoverInterruptedCalls(issue);
 
+            var sourceChanges = CheckSources(issue);
+            var mentions = CheckMentions(issue, config);
+            if ((sourceChanges.Count > 0 || mentions.Count > 0) && (sourceResolution is null
+                || sourceResolution.RevisionId != issue.CurrentRevisionId
+                || sourceChanges.Any(c => !sourceResolution.KeepStoredAttachmentIds.Contains(c.AttachmentId))
+                || mentions.Any(m => !sourceResolution.ExplicitlySkippedSourceMentions.Contains(m.Mention))))
+                throw new InvalidOperationException("Cần xử lý nguồn đã đổi hoặc tệp được nhắc trước khi chạy.");
             var package = _packageLoader.Load(issue.SelectedReferenceKeys);
             var latestResult = string.IsNullOrWhiteSpace(issue.LatestValidResultId)
                 ? null
@@ -368,9 +378,16 @@ public sealed partial class IssueCoordinator : IDisposable
             var now = DateTimeOffset.UtcNow;
             invocation = new ReasonerInvocationRequest(callId, config.ConfiguredModelId, config.CredentialTargetName,
                 assembled.Instructions, assembled.UserPayload, config.MaxOutputTokens, config.TimeoutSeconds);
+            var attachmentParts = PrepareAttachments(issue, assembled.Snapshot);
+            invocation = invocation with { AttachmentParts = attachmentParts };
+            assembled.Snapshot.TotalCharCount = assembled.Instructions.Length + assembled.UserPayload.Length
+                + attachmentParts.Where(p => p.Type == "input_text").Sum(p => p.Content.Length);
+            if (assembled.Snapshot.TotalCharCount > config.MaxContextChars)
+                throw new ContextTooLargeException(assembled.Snapshot.TotalCharCount, config.MaxContextChars);
+            assembled.Snapshot.ExplicitlySkippedSourceMentions = mentions.Select(m => m.Mention).ToList();
             var body = OpenAiResponsesAdapter.BuildRequestBody(invocation);
             invocation = invocation with { PreparedRequestBody = body };
-            assembled.Snapshot.RequestBodyJson = body;
+            assembled.Snapshot.RequestBodyJson = OpenAiResponsesAdapter.BuildRequestBody(invocation, auditCapture: true);
             assembled.Snapshot.Endpoint = OpenAiResponsesAdapter.ProductionEndpoint;
             assembled.Snapshot.TimeoutSeconds = config.TimeoutSeconds;
             assembled.Snapshot.MaxContextChars = config.MaxContextChars;
@@ -640,6 +657,7 @@ public sealed partial class IssueCoordinator : IDisposable
             ProblemStatement = issue.ProblemStatement,
             SuppliedContext = issue.SuppliedContext,
             SelectedReferenceKeys = [.. issue.SelectedReferenceKeys],
+            ActiveAttachmentIds = issue.Revisions.LastOrDefault()?.ActiveAttachmentIds.ToList() ?? [],
             ActiveCorrectionIds = issue.Corrections.Where(c => c.IsActive).Select(c => c.CorrectionId).ToList(),
             ActiveDecisionIds = issue.Decisions.Where(d => d.IsActive).Select(d => d.DecisionId).ToList()
         };

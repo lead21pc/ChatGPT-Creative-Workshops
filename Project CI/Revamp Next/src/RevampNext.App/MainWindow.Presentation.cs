@@ -15,12 +15,28 @@ public partial class MainWindow
     {
         foreach (var page in IssueDocumentPanel.Children.OfType<FrameworkElement>())
             _sections.Add(page.Name[..^4], page);
+        OverviewText.Visibility = Visibility.Collapsed;
+        foreach (var key in new[] { "Conclusion", "Diagnosis", "Understanding", "Unknowns", "LocalCorrection", "Proposal", "EvidenceNeeded", "Claims", "Decisions" })
+        {
+            var section = _sections[key]; IssueDocumentPanel.Children.Remove(section);
+            OverviewPage.Children.Add(section); section.Visibility = Visibility.Visible; _sections.Remove(key);
+        }
+        var technical = _sections["Technical"]; IssueDocumentPanel.Children.Remove(technical);
+        technical.Visibility = Visibility.Visible;
+        OverviewPage.Children.Add(new Expander { Header = "Chi tiết kỹ thuật", Content = technical, Margin = new Thickness(0, 18, 0, 0) });
+        _sections.Remove("Technical");
+        var corrections = _sections["Corrections"]; IssueDocumentPanel.Children.Remove(corrections);
+        ProblemPage.Children.Add(corrections); corrections.Visibility = Visibility.Visible; _sections.Remove("Corrections");
+        MoveControl(ConclusionExplanationText, DiagnosisPage);
+        OverviewPage.Children.Insert(OverviewPage.Children.IndexOf(LocalCorrectionPage),
+            new TextBlock { Text = "Bước tiếp theo", FontSize = 24, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 16, 0, 12) });
+        InitializeSourceInput();
         SelectSection("Overview");
     }
 
     private void SelectSection(string key)
     {
-        if (!_sections.ContainsKey(key)) return;
+        if (!_sections.ContainsKey(key)) key = "Overview";
         _selectedSection = key;
         foreach (var section in _sections) section.Value.Visibility = section.Key == key ? Visibility.Visible : Visibility.Collapsed;
         foreach (var item in SectionNavigation.Items.OfType<ListBoxItem>())
@@ -49,8 +65,8 @@ public partial class MainWindow
         var issue = _currentView.Issue;
         var result = GetCurrentResultForActiveRevision();
         RailTitleText.Text = issue.Title;
-        CurrentResultStateText.Text = result is null ? "Revision hiện tại chưa có kết quả khớp." : "Có kết quả hiện hành khớp revision.";
-        CurrentConclusionText.Text = result is null ? "Chưa có kết luận cho revision hiện tại" : $"Kết luận hiện hành: {result.WorkProduct.CurrentConclusion}";
+        CurrentResultStateText.Text = result is null ? "Bản đầu vào hiện tại chưa có kết quả khớp." : "Có kết quả hiện hành khớp bản đầu vào.";
+        CurrentConclusionText.Text = result is null ? "Chưa có kết luận cho bản đầu vào hiện tại" : $"Kết luận hiện hành: {ConclusionLabel(result.WorkProduct.CurrentConclusion)}";
         CurrentUnknownsText.Text = result is null ? "" : $"Điểm chưa rõ hiện hành: {result.WorkProduct.Unknowns.Count}";
         HistoricalRailText.Text = _inspectedHistoricalResultId is not null || (result is null && _currentView.LatestValidResult is not null)
             ? "Phần giữa đang xem kết quả lịch sử; thanh này vẫn là trạng thái hiện tại." : "";
@@ -70,7 +86,7 @@ public partial class MainWindow
     private void RenderDraftIndicators()
     {
         var dirty = _currentView is not null && HasUnsavedEditorChanges(_currentView.Issue);
-        InputDraftText.Text = dirty ? "Đầu vào có thay đổi chưa tạo revision. Chạy Revamp sẽ lưu đầu vào trước." : "";
+        InputDraftText.Text = dirty ? "Đầu vào có thay đổi chưa tạo bản đầu vào. Chạy Revamp sẽ lưu đầu vào trước." : "";
         InputDraftText.Visibility = dirty ? Visibility.Visible : Visibility.Collapsed;
         SaveRevisionButton.Visibility = dirty ? Visibility.Visible : Visibility.Collapsed;
         InteractionDraftText.Text = !string.IsNullOrEmpty(CorrectionInputBox.Text) || !string.IsNullOrEmpty(DecisionNoteBox.Text)
@@ -78,6 +94,9 @@ public partial class MainWindow
         InteractionDraftText.Visibility = string.IsNullOrEmpty(InteractionDraftText.Text) ? Visibility.Collapsed : Visibility.Visible;
     }
 
+    private static string ConclusionLabel(ConclusionType type) => type switch {
+        ConclusionType.NO_DESIGN_NEEDED => "Không cần thiết kế mới", ConclusionType.LOCAL_CORRECTION => "Nên sửa cục bộ",
+        ConclusionType.UNKNOWN => "Chưa đủ căn cứ", ConclusionType.PROPOSAL => "Có phương án đề xuất", _ => type.ToString() };
     private static string EmptyText(string? text) => string.IsNullOrWhiteSpace(text) ? "Chưa có nội dung trong kết quả đang xem." : text;
     private static string Preview(string text) => text.Length > 450 ? text[..450] + "…" : EmptyText(text);
     private static string Presence(string? text) => string.IsNullOrWhiteSpace(text) ? "Chưa có" : "Có";
@@ -85,10 +104,10 @@ public partial class MainWindow
     {
         foreach (var text in new[] { OverviewText, UnderstandingText, DiagnosisText, ConclusionValueText,
             ConclusionExplanationText, LocalCorrectionOutputText, ProposalOutputText, EvidenceNeededOutputText })
-            text.Text = "Chưa có kết quả Reasoner hợp lệ cho Issue này.";
+            text.Text = "Chưa có kết quả phân tích hợp lệ cho vấn đề này.";
         ClaimsItemsControl.ItemsSource = UnknownsItemsControl.ItemsSource = null;
         EmptyClaimsText.Visibility = EmptyUnknownsText.Visibility = Visibility.Visible;
-        ResultModelProvenanceText.Text = "Chưa có provenance kết quả.";
+        ResultModelProvenanceText.Text = "Chưa có dữ liệu nguồn của lần phân tích.";
     }
 
     private void RenderDecisionTarget()

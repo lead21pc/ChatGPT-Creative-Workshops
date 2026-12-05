@@ -126,7 +126,7 @@ public sealed class HostGuiTests(ITestOutputHelper output)
             await (Task)Call(w, "PrepareHostContextFromUiAsync")!;
             Assert.Equal(before, f.Store.LoadIssue(a.IssueId).CurrentRevisionId);
             Assert.Contains("Một bằng chứng được chọn", C<TextBox>(w, "ContextBox").Text);
-            Assert.Contains("chưa tạo revision", C<TextBlock>(w, "InputDraftText").Text);
+            Assert.Contains("chưa tạo bản đầu vào", C<TextBlock>(w, "InputDraftText").Text);
         }
         finally { w.Close(); }
     });

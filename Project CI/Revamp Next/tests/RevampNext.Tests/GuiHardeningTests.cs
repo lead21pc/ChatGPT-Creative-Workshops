@@ -123,6 +123,8 @@ public sealed class GuiHardeningTests(ITestOutputHelper output)
                 await w.Dispatcher.InvokeAsync(() => w.UpdateLayout(), DispatcherPriority.ApplicationIdle);
                 output.WriteLine($"Window {w.ActualWidth} x {w.ActualHeight}; center width: {Control<ScrollViewer>(w, "PageScrollViewer").ActualWidth}");
                 Assert.True(Control<ScrollViewer>(w, "PageScrollViewer").ActualWidth > 300);
+                Select(w, "Problem");
+                w.UpdateLayout();
                 Assert.True(Control<Button>(w, "SubmitReasonerButton").ActualWidth > 60);
                 Assert.True(Control<TextBlock>(w, "CurrentConclusionText").ActualWidth > 100);
                 Select(w, "Problem");
@@ -178,7 +180,7 @@ public sealed class GuiHardeningTests(ITestOutputHelper output)
             var before = File.ReadAllText(Path.Combine(root, "issues", a.IssueId, "issue.json"));
             var nav = Control<ListBox>(w, "SectionNavigation");
             var sections = nav.Items.OfType<ListBoxItem>().Where(i => i.Tag is string).ToArray();
-            Assert.Equal(15, sections.Length);
+            Assert.Equal(4, sections.Length);
             Assert.Contains(sections, s => (string)s.Tag == "Host");
             foreach (var item in sections)
             {
@@ -260,7 +262,7 @@ public sealed class GuiHardeningTests(ITestOutputHelper output)
             Assert.Contains("ĐANG XEM KẾT QUẢ LỊCH SỬ", Control<TextBlock>(w, "ResultRevisionStateText").Text);
             Assert.Contains("Chưa có kết luận", Control<TextBlock>(w, "CurrentConclusionText").Text);
             Assert.Equal("", Control<TextBlock>(w, "CurrentUnknownsText").Text);
-            Assert.Equal("Quay về tổng quan Issue", Control<Button>(w, "BackToLatestResultButton").Content);
+            Assert.Equal("Quay về phân tích vấn đề", Control<Button>(w, "BackToLatestResultButton").Content);
             w.Close();
         }
         finally { Directory.Delete(root, true); }
@@ -346,7 +348,7 @@ public sealed class GuiHardeningTests(ITestOutputHelper output)
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         while (!condition()) await Task.Delay(10, timeout.Token);
     }
-    private static Task OnUi(Func<Task> action)
+    internal static Task OnUi(Func<Task> action)
     {
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new Thread(() =>

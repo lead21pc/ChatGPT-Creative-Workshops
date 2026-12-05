@@ -20,6 +20,15 @@ public static class HostPacketFormat
         issue.LatestValidResultId
     }));
 
+    public static string AttachmentManifest(Issue issue, InputRevision? revision = null)
+    {
+        revision ??= issue.Revisions.Single(r => r.RevisionId == issue.CurrentRevisionId);
+        return Hash(Json(revision.ActiveAttachmentIds.Select(id => new {
+            AttachmentId = id, issue.Attachments.Single(a => a.AttachmentId == id).SnapshotSha256
+        }).ToList()));
+    }
+    public static string EmptyAttachmentManifest => Hash(Json(new object[0]));
+
     public static void ValidatePacket(HostPacketRecord p)
     {
         foreach (var (name, value) in new[] {
@@ -79,6 +88,7 @@ public static class HostPacketFormat
         b.AppendLine(implementation ? "[REVAMP TRANSFER | IMPLEMENTATION]" : "[REVAMP TRANSFER | AUDIT]");
         b.AppendLine("<!-- REVAMP_PACKET");
         b.AppendLine($"PacketId: {p.PacketId}\nPacketType: {p.PacketType}\nIssueId: {p.IssueId}\nPacketDigest: {p.Digest}\nSourceRevisionId: {p.SourceRevisionId}\nSourceResultId: {p.SourceResultId ?? "NONE"}\nPreparedRevisionId: {p.PreparedRevisionId}\nSourceStateDigest: {p.SourceStateDigest}");
+        if (p.AttachmentManifestDigest is not null) b.AppendLine($"AttachmentManifestDigest: {p.AttachmentManifestDigest}");
         b.AppendLine("-->");
         b.AppendLine(implementation && p.AuthorizedAtUtc is null ? "# NOT AUTHORIZED FOR EXECUTION" : "# Gói công việc cho Host bên ngoài");
         void Section(string title, string value) { b.AppendLine($"\n## {title}\n{value}"); }

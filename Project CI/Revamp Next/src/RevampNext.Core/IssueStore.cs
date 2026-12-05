@@ -95,6 +95,7 @@ public sealed partial class IssueStore
 
         var issue = AtomicFileStore.ReadJson<Issue>(path);
         ValidateCurrentPointer(issue);
+        ValidateAttachments(issue);
         HostPacketFormat.ValidateCollections(issue);
         return issue;
     }
@@ -105,11 +106,18 @@ public sealed partial class IssueStore
         ValidateSafeId(issue.IssueId, nameof(issue.IssueId));
         issue = SecretSanitizer.Protect(issue);
         ValidateCurrentPointer(issue);
+        ValidateAttachments(issue);
         HostPacketFormat.ValidateCollections(issue);
         var path = GetIssueFilePath(issue.IssueId);
         if (File.Exists(path))
         {
             var previous = AtomicFileStore.ReadJson<Issue>(path);
+            foreach (var old in previous.Attachments)
+                if (!issue.Attachments.Contains(old))
+                    throw new InvalidDataException("Không được xóa/ghi đè thông tin của bản lưu tệp đã commit.");
+            foreach (var old in previous.Revisions)
+                if (!old.ActiveAttachmentIds.SequenceEqual(issue.Revisions.Single(r => r.RevisionId == old.RevisionId).ActiveAttachmentIds))
+                    throw new InvalidDataException("Không được đổi lựa chọn tệp của bản đầu vào đã commit.");
             foreach (var old in previous.HostPackets)
                 if (!issue.HostPackets.Any(p => p == old))
                     throw new InvalidDataException("Không được xóa/ghi đè packet đã có định danh.");

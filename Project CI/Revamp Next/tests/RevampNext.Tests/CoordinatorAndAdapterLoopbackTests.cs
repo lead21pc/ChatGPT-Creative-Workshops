@@ -433,6 +433,33 @@ public sealed class CoordinatorAndAdapterLoopbackTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task StandaloneMixedAttachments_ProductionHttpUsesCommittedSnapshotWhileAuditOmitsImageBytes()
+    {
+        using var files = new StandaloneAttachmentTests();
+        string? received = null;
+        _handler = (ctx, body) => { received = body; return WriteResponseAsync(ctx, 200, BuildResponsesEnvelope()); };
+        var store = new IssueStore(_dataRoot); var cred = new InMemoryCredStore(SentinelSecret);
+        using var adapter = OpenAiResponsesAdapter.CreateForLoopbackTest(cred, _loopbackUri);
+        using var coord = new IssueCoordinator(store, new(), cred, adapter);
+        var issue = await coord.CreateIssueAsync("Mixed HTTP", "Analyze", "");
+        var text = AttachmentCapture.TextFile(issue.IssueId, files.Source("{\"token\":\"identifier\"}"));
+        text.ApproveSanitized(text.Record.SnapshotSha256);
+        var image = AttachmentCapture.Image(issue.IssueId, "clipboard.png", null, StandaloneAttachmentTests.Png(), "");
+        await coord.SaveInputAsync(issue.IssueId, issue.Title, issue.ProblemStatement, "", [],
+            [text.Record.AttachmentId, image.Record.AttachmentId], [text, image]);
+        var report = await coord.SubmitReasonerCallAsync(issue.IssueId, new());
+        Assert.Equal(CallStatus.Completed, report.CallRecord.Status); Assert.NotNull(received);
+        using var body = JsonDocument.Parse(received);
+        var parts = body.RootElement.GetProperty("input")[0].GetProperty("content");
+        Assert.EndsWith(text.Text, parts[1].GetProperty("text").GetString());
+        var actualImage = parts[3].GetProperty("image_url").GetString()!;
+        Assert.Equal(image.CopyBytes(), Convert.FromBase64String(actualImage[(actualImage.IndexOf(',') + 1)..]));
+        Assert.DoesNotContain(actualImage, report.CallRecord.EffectiveInput.RequestBodyJson);
+        Assert.Contains(image.Record.SnapshotSha256, report.CallRecord.EffectiveInput.RequestBodyJson);
+        AssertNoSecretOnDisk(_dataRoot, SentinelSecret);
+    }
+
     public void Dispose()
     {
         _serverCts.Cancel();

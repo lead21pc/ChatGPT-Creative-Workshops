@@ -25,7 +25,7 @@
             <Border Background="White" Padding="12" BorderBrush="#D9DDE3" BorderThickness="0,0,1,0">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel>
-                        <Button x:Name="NewIssueButton" Content="+ Tạo Issue mới" Click="NewIssueButton_Click" Background="#1F6FEB" Foreground="White" BorderThickness="0" Padding="10,7" Margin="0,0,0,6" />
+                        <Button x:Name="NewIssueButton" Content="+ Tạo vấn đề mới" Click="NewIssueButton_Click" Background="#1F6FEB" Foreground="White" BorderThickness="0" Padding="10,7" Margin="0,0,0,6" />
                         <ListBox x:Name="IssuesListBox" SelectionChanged="IssuesListBox_SelectionChanged" BorderBrush="#E4E7EC" MaxHeight="165" MinHeight="80">
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
@@ -48,39 +48,10 @@
                                     <Setter Property="LineHeight" Value="20" />
                                 </Style>
                             </ListBox.Resources>
-                            <ListBoxItem IsEnabled="False" Focusable="False" Padding="2,0">
-                                <TextBlock Text="ĐỊNH HƯỚNG" FontSize="12" FontWeight="Bold" Foreground="#667085" Margin="0,6,0,2" LineHeight="14" />
-                            </ListBoxItem>
-                            <ListBoxItem Tag="Overview" Content="Tổng quan" Padding="10,2" />
-                            <ListBoxItem IsEnabled="False" Focusable="False" Padding="2,0">
-                                <TextBlock Text="ĐẦU VÀO" FontSize="12" FontWeight="Bold" Foreground="#667085" Margin="0,6,0,2" LineHeight="14" />
-                            </ListBoxItem>
-                            <ListBoxItem Tag="Problem" Content="Vấn đề" Padding="10,2" />
-                            <ListBoxItem IsEnabled="False" Focusable="False" Padding="2,0">
-                                <TextBlock Text="PHÂN TÍCH" FontSize="12" FontWeight="Bold" Foreground="#667085" Margin="0,6,0,2" LineHeight="14" />
-                            </ListBoxItem>
-                            <ListBoxItem Tag="Understanding" Content="Hiểu biết" Padding="10,2" />
-                            <ListBoxItem Tag="Diagnosis" Content="Chẩn đoán" Padding="10,2" />
-                            <ListBoxItem Tag="Claims" Content="Mệnh đề" Padding="10,2" />
-                            <ListBoxItem Tag="Unknowns" Content="Điểm chưa rõ" Padding="10,2" />
-                            <ListBoxItem Tag="Conclusion" Content="Kết luận" Padding="10,2" />
-                            <ListBoxItem IsEnabled="False" Focusable="False" Padding="2,0">
-                                <TextBlock Text="HƯỚNG XỬ LÝ" FontSize="12" FontWeight="Bold" Foreground="#667085" Margin="0,6,0,2" LineHeight="14" />
-                            </ListBoxItem>
-                            <ListBoxItem Tag="LocalCorrection" Content="Chỉnh sửa cục bộ" Padding="10,2" />
-                            <ListBoxItem Tag="Proposal" Content="Đề xuất" Padding="10,2" />
-                            <ListBoxItem Tag="EvidenceNeeded" Content="Bằng chứng cần thêm" Padding="10,2" />
-                            <ListBoxItem IsEnabled="False" Focusable="False" Padding="2,0">
-                                <TextBlock Text="TƯƠNG TÁC" FontSize="12" FontWeight="Bold" Foreground="#667085" Margin="0,6,0,2" LineHeight="14" />
-                            </ListBoxItem>
-                            <ListBoxItem Tag="Corrections" Content="Chỉnh sửa của tôi" Padding="10,2" />
-                            <ListBoxItem Tag="Decisions" Content="Quyết định" Padding="10,2" />
-                            <ListBoxItem Tag="Host" Content="Trao đổi với Host" Padding="10,2" />
-                            <ListBoxItem IsEnabled="False" Focusable="False" Padding="2,0">
-                                <TextBlock Text="HỒ SƠ" FontSize="12" FontWeight="Bold" Foreground="#667085" Margin="0,6,0,2" LineHeight="14" />
-                            </ListBoxItem>
-                            <ListBoxItem Tag="History" Content="Lịch sử" Padding="10,2" />
-                            <ListBoxItem Tag="Technical" Content="Kỹ thuật" Padding="10,2" />
+                            <ListBoxItem Tag="Overview" Content="Phân tích" Padding="10,6" />
+                            <ListBoxItem Tag="Problem" Content="Đầu vào" Padding="10,6" />
+                            <ListBoxItem Tag="History" Content="Lịch sử" Padding="10,6" />
+                            <ListBoxItem Tag="Host" Content="Bàn giao" Padding="10,6" />
                         </ListBox>
                     </StackPanel>
                 </ScrollViewer>
@@ -101,11 +72,11 @@
                 <ScrollViewer x:Name="PageScrollViewer" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalContentAlignment="Stretch">
                     <Grid x:Name="WorkspacePanel">
                         <Border x:Name="NoIssuePlaceholder" Padding="20">
-                            <TextBlock Text="Chọn Issue bên trái hoặc tạo Issue mới để bắt đầu." TextWrapping="Wrap" />
+                            <TextBlock Text="Chọn vấn đề bên trái hoặc tạo vấn đề mới để bắt đầu." TextWrapping="Wrap" />
                         </Border>
                         <StackPanel x:Name="IssueDocumentPanel" MaxWidth="850" HorizontalAlignment="Stretch" Visibility="Collapsed">
                             <StackPanel x:Name="OverviewPage" Visibility="Collapsed">
-                                <TextBlock Text="Tổng quan" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,20" />
+                                <TextBlock Text="Phân tích" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,20" />
                                 <TextBlock x:Name="OverviewText" TextWrapping="Wrap" />
                                 <WrapPanel Margin="0,20">
                                     <Button Content="Đọc chẩn đoán" Tag="Diagnosis" Click="NavigateButton_Click" />
@@ -113,13 +84,13 @@
                                 </WrapPanel>
                             </StackPanel>
                             <StackPanel x:Name="ProblemPage" Visibility="Collapsed">
-                                <TextBlock Text="Vấn đề và đầu vào" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,20" />
+                                <TextBlock Text="Đầu vào" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,20" />
                                 <TextBox x:Name="IssueTitleBox" FontSize="17" FontWeight="SemiBold" Margin="0,0,10,0" />
                                 <Border Background="#FFFFFF" BorderBrush="#D9DDE3" BorderThickness="1" CornerRadius="6" Padding="14" Margin="0,0,0,12">
                                     <StackPanel>
-                                        <TextBlock Text="Vấn đề / Yêu cầu hiện tại" FontSize="15" FontWeight="Bold" Margin="0,0,0,6" />
+                                        <TextBlock Text="Bạn muốn Revamp xem xét gì?" FontSize="15" FontWeight="Bold" Margin="0,0,0,6" />
                                         <TextBox x:Name="ProblemBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="90" MaxHeight="220" VerticalScrollBarVisibility="Auto" Margin="0,0,0,10" />
-                                        <TextBlock Text="Ngữ cảnh / Bằng chứng người dùng cung cấp (tùy chọn)" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                        <TextBlock Text="Ghi chú / bằng chứng bổ sung" FontWeight="SemiBold" Margin="0,0,0,4" />
                                         <TextBox x:Name="ContextBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="70" MaxHeight="180" VerticalScrollBarVisibility="Auto" Margin="0,0,0,10" />
                                         <TextBlock Text="Tài liệu tham chiếu cho lần chạy (SKILL.md luôn được gửi; chỉ tài liệu được chọn mới được nạp):" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,0,4" />
                                         <WrapPanel Margin="0,0,0,10">
@@ -132,15 +103,15 @@
                                 </Border>
                             </StackPanel>
                             <StackPanel x:Name="UnderstandingPage" Visibility="Collapsed">
-                                <TextBlock Text="Hiểu biết" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,20" />
+                                <TextBlock Text="Hiểu biết hiện tại" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,20" />
                                 <TextBlock x:Name="UnderstandingText" TextWrapping="Wrap" Margin="0,0,0,8" />
                             </StackPanel>
                             <StackPanel x:Name="DiagnosisPage" Visibility="Collapsed">
-                                <TextBlock Text="Chẩn đoán" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,20" />
+                                <TextBlock Text="Vì sao" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,20" />
                                 <TextBlock x:Name="DiagnosisText" TextWrapping="Wrap" Margin="0,0,0,8" />
                             </StackPanel>
                             <StackPanel x:Name="ClaimsPage" Visibility="Collapsed">
-                                <TextBlock Text="Mệnh đề" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,20" />
+                                <TextBlock Text="Nhận định &amp; căn cứ" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,20" />
                                 <TextBlock Text="Phân loại của Reasoner KHÔNG phải kiểm chứng độc lập." TextWrapping="Wrap" Margin="0,0,0,12" />
                                 <TextBlock x:Name="EmptyClaimsText" Text="(Không có mệnh đề nào được ghi nhận)" Foreground="#667085" Margin="0,0,0,8" Visibility="Collapsed" />
                                 <ItemsControl x:Name="ClaimsItemsControl" Margin="0,0,0,8">
@@ -189,11 +160,11 @@
                                 <TextBlock x:Name="ConclusionExplanationText" TextWrapping="Wrap" />
                             </StackPanel>
                             <StackPanel x:Name="LocalCorrectionPage" Visibility="Collapsed">
-                                <TextBlock Text="Chỉnh sửa cục bộ" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,20" />
+                                <TextBlock Text="Nên sửa cục bộ" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,20" />
                                 <TextBlock x:Name="LocalCorrectionOutputText" TextWrapping="Wrap" Margin="0,0,0,8" />
                             </StackPanel>
                             <StackPanel x:Name="ProposalPage" Visibility="Collapsed">
-                                <TextBlock Text="Đề xuất" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,20" />
+                                <TextBlock Text="Phương án đề xuất" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,20" />
                                 <TextBlock x:Name="ProposalOutputText" TextWrapping="Wrap" Margin="0,0,0,8" />
                             </StackPanel>
                             <StackPanel x:Name="EvidenceNeededPage" Visibility="Collapsed">
@@ -317,7 +288,7 @@
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel>
                         <TextBlock Text="Trạng thái hiện tại" FontSize="20" FontWeight="Bold" Margin="0,0,0,14" />
-                        <TextBlock x:Name="RailTitleText" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" Text="Chưa chọn Issue" />
+                        <TextBlock x:Name="RailTitleText" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" Text="Chưa chọn vấn đề" />
                         <TextBlock x:Name="RevisionBadgeText" FontWeight="Bold" Foreground="#175CD3" TextWrapping="Wrap" />
                         <TextBlock x:Name="IssueMetaText" FontSize="12" Foreground="#475467" TextWrapping="Wrap" LineHeight="18" />
                         <TextBlock x:Name="CurrentResultStateText" TextWrapping="Wrap" Margin="0,14,0,0" />
@@ -326,7 +297,7 @@
                         <TextBlock x:Name="HostRailText" TextWrapping="Wrap" Margin="0,8" FontSize="13" />
                         <TextBlock x:Name="InputDraftText" TextWrapping="Wrap" Foreground="#93370D" Margin="0,14,0,0" />
                         <TextBlock x:Name="InteractionDraftText" TextWrapping="Wrap" Foreground="#93370D" Margin="0,8" />
-                        <Button x:Name="SaveRevisionButton" Content="Lưu thành Revision mới" Click="SaveRevisionButton_Click" />
+                        <Button x:Name="SaveRevisionButton" Content="Lưu" Click="SaveRevisionButton_Click" />
                         <Border x:Name="RevisionMismatchBanner" Background="#FFFAEB" BorderBrush="#FEC84B" BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,0,0,12" Visibility="Collapsed">
                             <TextBlock x:Name="RevisionMismatchText" Foreground="#93370D" FontWeight="SemiBold" TextWrapping="Wrap" />
                         </Border>
@@ -340,8 +311,8 @@
                         <TextBlock x:Name="RailModelText" TextWrapping="Wrap" FontSize="13" Margin="0,12,0,0" LineHeight="18" />
                         <TextBlock x:Name="CredReadableText" TextWrapping="Wrap" FontSize="13" Margin="0,12" LineHeight="18" />
                         <Menu Margin="0,8">
-                            <MenuItem Header="Issue ▾">
-                                <MenuItem x:Name="ToggleIssueStatusButton" Click="ToggleIssueStatusButton_Click" Margin="0" Header="Đóng / Mở lại Issue" />
+                            <MenuItem Header="Vấn đề ▾">
+                                <MenuItem x:Name="ToggleIssueStatusButton" Click="ToggleIssueStatusButton_Click" Margin="0" Header="Đóng / Mở lại vấn đề" />
                             </MenuItem>
                         </Menu>
                         <Border x:Name="ErrorBanner" Background="#FEF3F2" BorderBrush="#FDA29B" BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,0,0,12" Visibility="Collapsed">

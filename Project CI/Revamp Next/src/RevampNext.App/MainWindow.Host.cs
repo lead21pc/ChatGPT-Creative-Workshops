@@ -32,7 +32,7 @@ public partial class MainWindow
         HostName(_hostEvidence, "HostEvidenceBox"); HostName(_hostPackets, "HostPacketsList");
         HostName(_hostResponses, "HostResponsesList"); HostName(_hostStatus, "HostStatusText");
         HostName(_hostConfirm, "ConfirmHostAuthorityButton");
-        HostPage.Children.Add(new TextBlock { Text = "Trao đổi với Host bên ngoài", FontSize = 24, FontWeight = FontWeights.SemiBold });
+        HostPage.Children.Add(new TextBlock { Text = "Bàn giao thực thi", FontSize = 24, FontWeight = FontWeights.SemiBold });
         HostPage.Children.Add(new TextBlock { Text = "Ứng dụng chỉ lưu/xuất/nhập tệp Markdown. Host tự kiểm target và quyền thực tế. Chấp nhận kết luận không cấp quyền thực thi.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 12) });
         var editor = new StackPanel();
         void Field(Panel parent, string key, string label, string initial = "", bool multiline = true)

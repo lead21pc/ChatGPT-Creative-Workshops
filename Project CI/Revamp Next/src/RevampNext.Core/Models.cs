@@ -69,6 +69,7 @@ public enum CredentialLastCallStatus
 /// </summary>
 public sealed class AppConfig
 {
+    public string? WorkspaceRoot { get; set; }
     public bool DataWasSanitized { get; set; }
     public string ProviderId { get; set; } = "openai";
     public string ConfiguredModelId { get; set; } = "gpt-6.1-sol";
@@ -94,6 +95,7 @@ public sealed record SentPackageProvenance(
 
 public sealed class InputRevision
 {
+    public List<string> ActiveAttachmentIds { get; set; } = [];
     public string RevisionId { get; set; } = string.Empty;
     public int RevisionNumber { get; set; }
     public DateTimeOffset CreatedAtUtc { get; set; }
@@ -191,6 +193,8 @@ public sealed class ReasonerResult
 
 public sealed class EffectiveInputSnapshot
 {
+    public List<IncludedAttachment>? IncludedAttachments { get; set; }
+    public List<string> ExplicitlySkippedSourceMentions { get; set; } = [];
     // Null means legacy snapshot: attribution was not measured, not an empty input.
     public List<ContextSegmentMeasurement>? ContextSegments { get; set; }
     public bool DataWasSanitized { get; set; }
@@ -267,6 +271,8 @@ public sealed class ReasonerResultSummary
 
 public sealed class Issue
 {
+    public string? ActiveScopePath { get; set; }
+    public List<AttachmentRecord> Attachments { get; set; } = [];
     public bool DataWasSanitized { get; set; }
     public string IssueId { get; set; } = string.Empty;
     public string Title { get; set; } = string.Empty;
@@ -320,6 +326,7 @@ public sealed class HostMaterialDriftStateConverter : JsonConverter<HostMaterial
 // An identified snapshot is append-only. Authorization creates a NEW snapshot/ID.
 public sealed record HostPacketRecord
 {
+    public string? AttachmentManifestDigest { get; init; }
     // Missing on old packets: retain their exact boolean response template and digest.
     public bool UsesThreeStateDriftTemplate { get; init; }
     public bool DataWasSanitized { get; init; }
