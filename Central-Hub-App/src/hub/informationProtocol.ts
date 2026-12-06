@@ -16,6 +16,45 @@ RESPOND: {"action":"RESPOND","answer":"final synthesis","sourceIds":[],"currentC
 At most one nextStep. Use task evaluation sufficient only when all requirements, not merely tool execution, are satisfied. Do not restart a sufficient need. Do not open unrelated objectives. If tools unavailable or budgets exhausted, RESPOND partially with explicit gaps.`;
 
 type Obj = Record<string, unknown>;
+// Native schemas constrain structure only. parseProposal/applyEvaluations still
+// own semantic acceptance, references, evidence support and execution truth.
+const textSchema = { type: "string" };
+const stringsSchema = { type: "array", items: textSchema };
+function protocolObject<T extends Record<string, unknown>>(properties: T) {
+  return { type: "object", properties, required: Object.keys(properties), additionalProperties: false };
+}
+const needProperties = { id: textSchema, question: textSchema, constraints: stringsSchema };
+const resultSchema = protocolObject({ text: textSchema, sourceIds: stringsSchema, currentCheckSourceIds: stringsSchema });
+const evaluationSchema = protocolObject({
+  taskId: textSchema,
+  evidenceNeeds: { type: "array", items: protocolObject({
+    ...needProperties, sufficient: { type: "boolean" },
+    findings: { type: "array", items: protocolObject({
+      text: textSchema, sourceIds: stringsSchema, conditions: stringsSchema,
+      conflicts: stringsSchema, gaps: stringsSchema,
+      support: { type: "string", enum: ["supported", "partial", "unsupported"] },
+    }) },
+  }) },
+  sufficient: { type: "boolean" }, result: { anyOf: [resultSchema, { type: "null" }] }, unresolved: stringsSchema,
+});
+const proposalProperties = {
+  evaluations: { type: "array", items: evaluationSchema },
+  nextStep: { anyOf: [
+    protocolObject({ action: { type: "string", enum: ["SEARCH"] }, taskId: textSchema, evidenceNeedId: textSchema, query: textSchema, reason: textSchema }),
+    protocolObject({ action: { type: "string", enum: ["READ"] }, taskId: textSchema, evidenceNeedId: textSchema, url: textSchema, reason: textSchema }),
+    protocolObject({ action: { type: "string", enum: ["RESPOND"] }, answer: textSchema, sourceIds: stringsSchema, currentCheckSourceIds: stringsSchema, complete: { type: "boolean" } }),
+  ] },
+};
+export const INITIAL_PROPOSAL_SCHEMA = protocolObject({
+  tasks: { type: "array", items: protocolObject({
+    id: textSchema, objective: textSchema, constraints: stringsSchema, dependencies: stringsSchema,
+    specialistContributions: { type: "array", items: { type: "string", enum: Object.keys(SPECIALISTS) } },
+    evidenceNeeds: { type: "array", items: protocolObject(needProperties) },
+  }) },
+  ...proposalProperties,
+});
+export const RESEARCH_PROPOSAL_SCHEMA = protocolObject(proposalProperties);
+
 function object(v: unknown): Obj {
   if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error("Contract: expected object");
   return v as Obj;

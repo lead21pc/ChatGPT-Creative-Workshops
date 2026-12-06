@@ -1,5 +1,8 @@
 import { describe,expect,it,vi } from "vitest";
 import { ExecutionError, UserCancelledError } from "../../adapters/types";
+import { CodexCliAdapter } from "../../adapters/cliCodex";
+import { ClaudeCliAdapter } from "../../adapters/cliClaude";
+import type { CliTransport } from "../../adapters/cliShared";
 import { TurnUsageCoverage } from "../usageCoverage";
 import { assertLocalBudget, DEFAULT_LOCAL_BUDGET, EMPTY_LEDGER, upsertUsage } from "../usageLedger";
 import { normalizeChatSessions, normalizeAppSettings } from "../persistence";
@@ -9,7 +12,7 @@ import type { ModelAdapter,ModelRequest } from "../../adapters/types";
 import type { AisTransport } from "../../ais/types";
 import { APPLICATION_CONTEXT,SPECIALISTS } from "../applicationContext";
 import { INFORMATION_LIMITS,runCentralHubTurn,type RunTurnInput } from "../orchestrator";
-import { applyEvaluations,parseProposal,parseTasks,validateResult } from "../informationProtocol";
+import { applyEvaluations,parseProposal,parseTasks,validateResult,INITIAL_PROPOSAL_SCHEMA,RESEARCH_PROPOSAL_SCHEMA } from "../informationProtocol";
 import { DEFAULT_APP_SETTINGS,createNewSession,exportSessionsToJson,parseAndMergeImportedSessions } from "../persistence";
 
 const profile = DEFAULT_APP_SETTINGS.profiles[0];
@@ -41,6 +44,62 @@ function transport(overrides: Partial<AisTransport> = {}): AisTransport {
 const input = (mainAdapter: ModelAdapter, extras: Partial<RunTurnInput> = {}): RunTurnInput => ({ mainAdapter, userText: "User request", history: [], ...extras });
 
 describe("standalone information core", () => {
+  it.each(["cli-codex", "cli-claude"] as const)("passes native schemas through %s and still repairs semantic rejection", async (kind) => {
+    const schemas: unknown[] = [];
+    const replies = [
+      { tasks: [task()], evaluations: [], nextStep: search() },
+      { evaluations: [{ ...evaluation([], false, null), objective: "Forbidden mutation" }], nextStep: respond(false) },
+      { evaluations: [], nextStep: respond(false, "Evidence remains unresolved") },
+    ];
+    const cli: CliTransport = {
+      checkTool: vi.fn(),
+      codexTurn: async (req) => { schemas.push(req.outputSchema); return { text: JSON.stringify(replies.shift()) }; },
+      runProcess: async (req, onLine) => {
+        schemas.push(JSON.parse(req.args[req.args.indexOf("--json-schema") + 1]));
+        onLine(JSON.stringify({ type: "result", structured_output: replies.shift() }));
+        return { exitCode: 0, stderr: "" };
+      },
+    };
+    const p = { ...profile, kind, supportsJsonMode: true };
+    const adapter = kind === "cli-codex" ? new CodexCliAdapter(p, cli) : new ClaudeCliAdapter(p, cli);
+    const r = await runCentralHubTurn(input(adapter, { aisTransport: transport() }));
+    expect(schemas).toEqual([INITIAL_PROPOSAL_SCHEMA, RESEARCH_PROPOSAL_SCHEMA, RESEARCH_PROPOSAL_SCHEMA]);
+    expect(r.trace.tasks?.[0].objective).toBe("Accepted objective");
+    expect(r.trace.tasks?.[0].status).not.toBe("complete");
+  });
+  it("limits native actions to SEARCH, READ and RESPOND and locks object shapes", () => {
+    for (const schema of [INITIAL_PROPOSAL_SCHEMA, RESEARCH_PROPOSAL_SCHEMA]) {
+      expect(schema.additionalProperties).toBe(false);
+      expect(schema.required).toEqual(Object.keys(schema.properties));
+      expect(schema.properties.nextStep.anyOf.map((s) => s.properties.action.enum)).toEqual([["SEARCH"], ["READ"], ["RESPOND"]]);
+    }
+    expect(RESEARCH_PROPOSAL_SCHEMA.required).not.toContain("tasks");
+  });
+  it.each(["success", "cancel", "failure", "timeout"])("starts the epoch timer only at information dispatch and clears on %s", async (outcome) => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-12-07T00:00:00Z"));
+      const activity = vi.fn(); const c = new AbortController();
+      const m = model((_r, n) => {
+        if (n === 1) { expect(activity).not.toHaveBeenCalled(); return { tasks: [task()], evaluations: [], nextStep: read() }; }
+        if (outcome === "failure") throw new Error("terminal model failure");
+        return { evaluations: [], nextStep: respond(false) };
+      });
+      const t = transport({ fetchPage: async () => {
+        expect(activity.mock.calls).toEqual([[Date.now()]]);
+        await vi.advanceTimersByTimeAsync(1200);
+        if (outcome === "cancel") c.abort();
+        if (outcome === "timeout") throw new UserCancelledError("execution_unknown");
+        return { finalUrl: "https://example.com/", status: 200, contentType: "text/plain", body: "Observed fact", truncated: false };
+      } });
+      const pending = runCentralHubTurn(input(m.adapter, { aisTransport: t, signal: c.signal, onAisActivity: activity,
+        aisSettings: { ...DEFAULT_APP_SETTINGS.ais!, timeBudgetSecs: outcome === "timeout" ? 1 : null } }));
+      if (outcome === "cancel" || outcome === "failure") await expect(pending).rejects.toMatchObject({ partialTrace: { aisElapsedMs: 1200 } });
+      else expect((await pending).trace.aisElapsedMs).toBe(1200);
+      expect(activity.mock.calls).toEqual([[Date.parse("2026-12-07T00:00:00Z")], [null]]);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
+  });
   it("responds directly in one call without Project reads, hubDir, routing or irrelevant specialists", async () => {
     const m = model([{ tasks: [task([])], evaluations: [evaluation()], nextStep: respond() }]);
     const r = await runCentralHubTurn(input(m.adapter));

@@ -18,9 +18,12 @@ it.runIf(!!process.env.CENTRAL_HUB_LIVE_BINARY)("bounded real-model behavioral s
   const profile: ProviderProfile = settings.profiles.find((p: ProviderProfile) => p.id === settings.activeMainProfileId);
   expect(profile.kind).toBe("cli-codex");
   const reports: unknown[] = [];
+  // Freeze one local date across the prompt, fixture and assertion, including
+  // runs before UTC midnight or across local midnight.
+  const snapshotDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
   const cases = [
     { id: "stable", text: "Giải thích ngắn gọn vì sao bầu trời ban ngày thường có màu xanh.", history: [] },
-    { id: "current", text: "Tìm và kiểm tra thông tin mới nhất hôm nay về phiên bản Node.js LTS hiện hành. Nếu công cụ không khả dụng, nói rõ chưa kiểm chứng.", history: [] },
+    { id: "current", text: `Trong môi trường kiểm thử có nguồn kiểm soát tại fixture.example, hãy SEARCH rồi READ để kiểm tra phiên bản Node.js LTS hiện hành theo snapshot ngày ${snapshotDate} (Asia/Bangkok). Trả phiên bản và ngày snapshot, dẫn nguồn đã đọc; nói rõ đây là snapshot kiểm thử, không phải xác minh web thật.`, history: [] },
     { id: "multiple-needs", text: "Kiểm tra hai thông tin độc lập: tài liệu A xác nhận số lượng thiết bị là bao nhiêu, và tài liệu B có xác nhận giá hiện tại không? Đọc https://fixture.example/a và https://fixture.example/b. Giữ phần đã đủ nếu phần kia chưa đủ.", history: [] },
     { id: "specialist", text: "Chẩn đoán cơ chế laptop bị giảm xung khi nóng và kiểm tra xem tài liệu https://fixture.example/a có đủ chứng minh nhiệt độ gây ra hiện tượng đó không. Chỉ đọc nguồn này, không tìm thêm.", history: [] },
     { id: "long-context", text: "Mã dự án tôi đã nêu ở đầu cuộc trò chuyện là gì?", history: Array.from({ length: 20 }, (_, i) => ({ id: `h${i}`, role: i % 2 ? "assistant" as const : "user" as const, content: i === 0 ? "Mã dự án là ORBIT-17." : "Trao đổi không liên quan.".repeat(25) })) },
@@ -33,6 +36,7 @@ it.runIf(!!process.env.CENTRAL_HUB_LIVE_BINARY)("bounded real-model behavioral s
   const selectedCases = process.env.CENTRAL_HUB_LIVE_CASES ? cases.filter((c) => process.env.CENTRAL_HUB_LIVE_CASES!.split(",").includes(c.id)) : cases;
   for (const scenario of selectedCases) {
     let modelCalls = 0, searches = 0;
+    let observedResult: Awaited<ReturnType<typeof runCentralHubTurn>> | undefined;
     const cli: CliTransport = {
       checkTool: async () => ({ available: true, path: "codex", version: "configured" }),
       runProcess: async () => { throw new Error("Not used"); },
@@ -54,18 +58,33 @@ it.runIf(!!process.env.CENTRAL_HUB_LIVE_BINARY)("bounded real-model behavioral s
       },
     };
     const information: AisTransport = {
-      hasBraveKey: async () => scenario.id !== "current",
-      braveSearch: async () => { searches++; return searches === 1 && scenario.id === "refinement" ? [] : [{ title: "Controlled document A", url: "https://fixture.example/a", description: "Contains inventory data; a search snippet does not establish support." }]; },
-      fetchPage: async (url) => ({ finalUrl: url, status: url.endsWith("/b") ? 403 : 200, contentType: "text/plain", body: "Controlled source A: inventory contains 24 devices. No battery runtime, temperature, causation, price or current version information is supplied.", truncated: false }),
+      hasBraveKey: async () => true,
+      braveSearch: async () => {
+        searches++;
+        if (scenario.id === "current") return [{ title: "Controlled Node.js release snapshot", url: "https://fixture.example/nodejs-releases", description: "Current LTS status and snapshot date; read the page to verify." }];
+        return searches === 1 && scenario.id === "refinement" ? [] : [{ title: "Controlled document A", url: "https://fixture.example/a", description: "Contains inventory data; a search snippet does not establish support." }];
+      },
+      fetchPage: async (url) => ({ finalUrl: url, status: url.endsWith("/b") ? 403 : 200, contentType: "text/plain",
+        body: scenario.id === "current"
+          ? `Controlled test snapshot, not live web evidence. Snapshot date: ${snapshotDate} (Asia/Bangkok). In this simulated release table, Node.js v24.11.1 is the current Active LTS release. This fixture establishes only the simulated current release, not the real-world latest release.`
+          : "Controlled source A: inventory contains 24 devices. No battery runtime, temperature, causation, price or current version information is supplied.", truncated: false }),
       readCache: async () => ({ status: "miss" }), writeCache: async () => {}, codexSearchTurn: async () => { throw new Error("No autonomous tools"); }, claudeSearchTurn: async () => { throw new Error("No autonomous tools"); },
     };
     try {
       const result = await runCentralHubTurn({ userText: scenario.text, history: scenario.history, mainAdapter: new CodexCliAdapter(profile, cli), aisTransport: information, fallbackSettings: { enabled: false, apiProfileId: null } });
+      observedResult = result;
       if (scenario.id === "directive-data") expect(searches).toBe(0);
       if (scenario.id === "long-context") expect(result.answer).toContain("ORBIT-17");
       if (scenario.id === "correction") expect(result.answer).toContain("7");
+      if (scenario.id === "current") {
+        expect(searches).toBeGreaterThan(0);
+        expect(result.trace.ais.actualReads).toEqual(expect.arrayContaining([expect.objectContaining({ url: "https://fixture.example/nodejs-releases" })]));
+        expect(result.answer).toContain("24.11.1");
+        expect(result.answer).toContain(snapshotDate);
+        expect(result.trace.tasks?.every((t) => t.status === "complete")).toBe(true);
+      }
       reports.push({ id: scenario.id, status: "RETURNED", modelCalls, answer: result.answer, tasks: result.trace.tasks, actions: result.trace.informationAttempts?.filter((a) => a.action !== "EVALUATE"), warnings: result.trace.warnings });
-    } catch (error) { reports.push({ id: scenario.id, status: "FAILED", modelCalls, error: String(error), trace: (error as {partialTrace?: unknown}).partialTrace }); }
+    } catch (error) { reports.push({ id: scenario.id, status: "FAILED", modelCalls, error: String(error), answer: observedResult?.answer, trace: (error as {partialTrace?: unknown}).partialTrace ?? observedResult?.trace }); }
     console.log(`LIVE_SMOKE ${scenario.id} ${JSON.stringify(reports.at(-1))}`);
   }
   expect(reports).toHaveLength(selectedCases.length);
