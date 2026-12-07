@@ -10,8 +10,31 @@ public sealed record AttachmentRecord(string AttachmentId, string DisplayName, s
 public sealed record IncludedAttachment(string AttachmentId, string DisplayName, AttachmentSourceKind SourceKind,
     string MediaType, long SnapshotByteSize, string? SourceSha256, string SnapshotSha256,
     bool DataWasSanitized, string DeliveryKind, int PartIndex);
-public sealed record RequestContentPart(string Type, string Content, string? AttachmentId = null,
-    string? SnapshotSha256 = null, long ByteSize = 0);
+public enum RequestContentKind { Text, Image }
+
+// Transport-neutral immutable content. Image bytes are copied in and out, never serialized.
+public sealed class RequestContentPart
+{
+    private readonly byte[]? _imageBytes;
+    public RequestContentKind Kind { get; }
+    public string Content { get; }
+    public string? MediaType { get; }
+    public string? AttachmentId { get; }
+    public string? SnapshotSha256 { get; }
+    public long ByteSize { get; }
+    private RequestContentPart(RequestContentKind kind, string content, string? mediaType, byte[]? imageBytes,
+        string? attachmentId, string? snapshotSha256, long byteSize)
+    {
+        Kind = kind; Content = content; MediaType = mediaType; _imageBytes = imageBytes?.ToArray();
+        AttachmentId = attachmentId; SnapshotSha256 = snapshotSha256; ByteSize = byteSize;
+    }
+    public static RequestContentPart Text(string content, string? attachmentId = null,
+        string? snapshotSha256 = null, long byteSize = 0) =>
+        new(RequestContentKind.Text, content, null, null, attachmentId, snapshotSha256, byteSize);
+    public static RequestContentPart Image(string mediaType, byte[] bytes, string attachmentId, string snapshotSha256) =>
+        new(RequestContentKind.Image, string.Empty, mediaType, bytes, attachmentId, snapshotSha256, bytes.LongLength);
+    public byte[] CopyImageBytes() => _imageBytes?.ToArray() ?? throw new InvalidOperationException("Phần nội dung không phải ảnh.");
+}
 public sealed record AttachmentLimits(long MaxTextBytes = 2 * 1024 * 1024, long MaxImageBytes = 8 * 1024 * 1024,
     long MaxTotalImageBytes = 20 * 1024 * 1024, int MaxImageCount = 6,
     long MaxImagePixelCount = 24_000_000, long MaxDraftAttachmentBytes = 24 * 1024 * 1024);

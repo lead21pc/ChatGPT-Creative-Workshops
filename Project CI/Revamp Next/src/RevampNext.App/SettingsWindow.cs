@@ -11,14 +11,18 @@ public sealed class SettingsWindow : Window
     private readonly Action _saved;
     private readonly TextBox _model, _target, _timeout, _output, _context, _workspace;
     private readonly TextBlock _message = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0) };
-    private readonly string _provider;
+    private readonly ComboBox _provider;
+    private readonly Dictionary<string, string> _credentialTargets;
     private bool _ownerClosing;
 
     public SettingsWindow(IssueCoordinator coordinator, AppConfig config, Action saved)
     {
         _coordinator = coordinator;
         _saved = saved;
-        _provider = config.ProviderId;
+        _credentialTargets = new(config.ProviderCredentialTargets ?? new(), StringComparer.Ordinal);
+        _provider = new ComboBox { Name = "ProviderBox", IsEditable = false };
+        _provider.Items.Add("openai"); // Only installed production provider in Phase 1.
+        if (config.ProviderId == "openai") _provider.SelectedItem = "openai";
         Title = "Cài đặt Revamp Next";
         Width = Math.Min(620, SystemParameters.WorkArea.Width);
         Height = Math.Min(720, SystemParameters.WorkArea.Height);
@@ -27,13 +31,15 @@ public sealed class SettingsWindow : Window
         NameScope.SetNameScope(this, new NameScope());
         var panel = new StackPanel { Margin = new Thickness(24) };
         Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        panel.Children.Add(new TextBlock { Text = $"Provider: {_provider}", FontWeight = FontWeights.Bold });
+        panel.Children.Add(new TextBlock { Text = "Provider", Margin = new Thickness(0, 12, 0, 4) });
+        RegisterName("ProviderBox", _provider);
+        panel.Children.Add(_provider);
         _model = Editor("Model cho lần gọi tiếp", "ModelIdBox", config.ConfiguredModelId);
         _workspace = Editor("Thư mục làm việc", "WorkspaceRootBox", config.WorkspaceRoot ?? "");
         var chooseFolder = new Button { Content = "Chọn thư mục" };
         chooseFolder.Click += (_, _) => { var picker = new Microsoft.Win32.OpenFolderDialog(); if (picker.ShowDialog(this) == true) _workspace.Text = picker.FolderName; };
         panel.Children.Add(chooseFolder);
-        panel.Children.Add(new TextBlock { Text = "Trạng thái kết nối OpenAI", FontWeight = FontWeights.Bold, Margin = new Thickness(0, 12, 0, 0) });
+        panel.Children.Add(new TextBlock { Text = "Trạng thái credential của provider đang chọn", FontWeight = FontWeights.Bold, Margin = new Thickness(0, 12, 0, 0) });
         panel.Children.Add(_message);
         var primary = panel;
         panel = new StackPanel();
@@ -46,10 +52,17 @@ public sealed class SettingsWindow : Window
         var actions = new WrapPanel { Margin = new Thickness(0, 20, 0, 0) };
         panel.Children.Add(actions);
         AddButton("Lưu cấu hình", "SaveConfigButton", (_, _) => Save());
-        AddButton("Kiểm tra credential", "RecheckCredButton", (_, _) => CheckCredential(_coordinator.LoadConfig()));
+        AddButton("Kiểm tra credential", "RecheckCredButton", (_, _) => CheckCredential(CurrentCredentialConfig()));
         AddButton("Đóng", "CloseSettingsButton", (_, _) => Close(), true);
         panel.Children.Add(new TextBlock { Text = "API key chỉ đọc từ Windows Credential Manager. Đọc được credential không có nghĩa provider đã chấp nhận key.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0) });
-        CheckCredential(config);
+        _provider.SelectionChanged += (_, _) =>
+        {
+            _model.Clear();
+            var provider = _provider.SelectedItem as string ?? string.Empty;
+            _target.Text = _credentialTargets.GetValueOrDefault(provider, $"RevampNext:{provider}");
+            CheckCredential(CurrentCredentialConfig());
+        };
+        CheckCredential(CurrentCredentialConfig());
         var subscribed = false;
         Loaded += (_, _) => { if (!subscribed && Owner is not null) { Owner.Closing += OwnerClosing; subscribed = true; } };
         Closing += (_, e) => { if (!_ownerClosing) { e.Cancel = true; Hide(); } };
@@ -72,6 +85,13 @@ public sealed class SettingsWindow : Window
     }
     private void OwnerClosing(object? sender, CancelEventArgs e) => _ownerClosing = true;
 
+    private AppConfig CurrentCredentialConfig() => new()
+    {
+        ProviderId = _provider.SelectedItem as string ?? string.Empty,
+        CredentialTargetName = _target.Text.Trim(),
+        ProviderCredentialTargets = new(_credentialTargets, StringComparer.Ordinal)
+    };
+
     private void CheckCredential(AppConfig config)
     {
         var status = _coordinator.GetCredentialStatus(config);
@@ -79,7 +99,7 @@ public sealed class SettingsWindow : Window
     }
     private void Save()
     {
-        if (string.IsNullOrWhiteSpace(_model.Text) || string.IsNullOrWhiteSpace(_target.Text)
+        if (_provider.SelectedItem is not string || string.IsNullOrWhiteSpace(_model.Text) || string.IsNullOrWhiteSpace(_target.Text)
             || !int.TryParse(_timeout.Text, out var timeout) || timeout <= 0
             || !int.TryParse(_output.Text, out var output) || output <= 0
             || !int.TryParse(_context.Text, out var context) || context <= 0)
@@ -89,7 +109,7 @@ public sealed class SettingsWindow : Window
         }
         try
         {
-            _coordinator.SaveConfig(new AppConfig { ProviderId = _provider, ConfiguredModelId = _model.Text.Trim(),
+            _coordinator.SaveConfig(new AppConfig { ProviderId = (string)_provider.SelectedItem, ProviderCredentialTargets = new(_credentialTargets), ConfiguredModelId = _model.Text.Trim(),
                 WorkspaceRoot = string.IsNullOrWhiteSpace(_workspace.Text) ? null : SourceResolver.Normalize(_workspace.Text),
                 CredentialTargetName = _target.Text.Trim(), TimeoutSeconds = timeout, MaxOutputTokens = output, MaxContextChars = context });
             _saved();

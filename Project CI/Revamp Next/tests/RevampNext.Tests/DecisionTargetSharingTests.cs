@@ -179,6 +179,8 @@ public sealed class DecisionTargetSharingTests(ITestOutputHelper output) : IDisp
     private sealed class RecordingAdapter : IReasonerAdapter
     {
         public string ProviderId => "openai";
+        public (string Endpoint, string RequestBodyJson) PrepareAuditCapture(ReasonerInvocationRequest request) =>
+            ("https://fixture.invalid/", OpenAiResponsesAdapter.BuildRequestBody(request, auditCapture: true));
         public int Calls { get; private set; }
         public Task<AdapterCallOutcome> InvokeAsync(ReasonerInvocationRequest request, CancellationToken cancellationToken)
         {

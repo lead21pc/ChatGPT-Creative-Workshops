@@ -73,7 +73,14 @@ public sealed class AppConfig
     public bool DataWasSanitized { get; set; }
     public string ProviderId { get; set; } = "openai";
     public string ConfiguredModelId { get; set; } = "gpt-6.1-sol";
-    public string CredentialTargetName { get; set; } = "RevampNext:openai";
+    private string? _credentialTargetName;
+    internal bool HasExplicitCredentialTarget => _credentialTargetName is not null;
+    public string CredentialTargetName
+    {
+        get => _credentialTargetName ?? $"RevampNext:{ProviderId}";
+        set => _credentialTargetName = value;
+    }
+    public Dictionary<string, string>? ProviderCredentialTargets { get; set; }
     public int MaxContextChars { get; set; } = 120_000;
     public int MaxOutputTokens { get; set; } = 16_384;
     public int TimeoutSeconds { get; set; } = 300;
@@ -202,6 +209,7 @@ public sealed class EffectiveInputSnapshot
     public string InputRevisionId { get; set; } = string.Empty;
     public SentPackageProvenance PackageProvenance { get; set; } = null!;
     public string InstructionsText { get; set; } = string.Empty;
+    // Sanitized provider-specific audit capture; not a universal invocation format. Legacy bodies stay unchanged.
     public string RequestBodyJson { get; set; } = string.Empty;
     public string Endpoint { get; set; } = string.Empty;
     public int TimeoutSeconds { get; set; }

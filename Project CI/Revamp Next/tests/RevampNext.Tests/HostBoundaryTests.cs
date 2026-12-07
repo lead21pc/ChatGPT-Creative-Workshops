@@ -11,7 +11,9 @@ public sealed class HostBoundaryTests : IDisposable
     internal readonly IssueCoordinator Coordinator;
     internal sealed class Adapter : IReasonerAdapter
     {
-        public string ProviderId => "fixture";
+        public string ProviderId => "openai";
+        public (string Endpoint, string RequestBodyJson) PrepareAuditCapture(ReasonerInvocationRequest request) =>
+            ("https://fixture.invalid/", OpenAiResponsesAdapter.BuildRequestBody(request, auditCapture: true));
         public Task<AdapterCallOutcome> InvokeAsync(ReasonerInvocationRequest request, CancellationToken token) =>
             Task.FromResult(HardeningTests.Success("Nội dung semantic fixture"));
     }

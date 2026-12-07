@@ -150,7 +150,9 @@ public sealed class StandaloneRequestTests : IDisposable
     private readonly StandaloneAttachmentTests _files = new();
     internal sealed class Adapter : IReasonerAdapter
     {
-        public string ProviderId => "fixture";
+        public string ProviderId => "openai";
+        public (string Endpoint, string RequestBodyJson) PrepareAuditCapture(ReasonerInvocationRequest request) =>
+            ("https://fixture.invalid/", OpenAiResponsesAdapter.BuildRequestBody(request, auditCapture: true));
         public List<ReasonerInvocationRequest> Requests { get; } = [];
         public AdapterCallOutcome Outcome { get; set; } = HardeningTests.Success();
         public Action<ReasonerInvocationRequest>? BeforeReturn;
@@ -195,7 +197,7 @@ public sealed class StandaloneRequestTests : IDisposable
         };
         var report = await coord.SubmitReasonerCallAsync(issue.IssueId, new());
         var request = Assert.Single(adapter.Requests); var snapshot = report.CallRecord.EffectiveInput;
-        using var body = JsonDocument.Parse(request.PreparedRequestBody!);
+        using var body = JsonDocument.Parse(OpenAiResponsesAdapter.BuildRequestBody(request));
         var parts = body.RootElement.GetProperty("input")[0].GetProperty("content");
         Assert.Equal(new[] { "input_text", "input_text", "input_image", "input_text" }, parts.EnumerateArray().Select(p => p.GetProperty("type").GetString()));
         var actualChars = request.Instructions.Length + parts.EnumerateArray().Where(p => p.GetProperty("type").GetString() == "input_text").Sum(p => p.GetProperty("text").GetString()!.Length);

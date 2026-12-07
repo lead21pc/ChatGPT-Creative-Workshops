@@ -16,6 +16,8 @@ public sealed class HardeningTests : IDisposable
     internal sealed class ControlledAdapter : IReasonerAdapter
     {
         public string ProviderId => "openai";
+        public (string Endpoint, string RequestBodyJson) PrepareAuditCapture(ReasonerInvocationRequest request) =>
+            ("https://fixture.invalid/", OpenAiResponsesAdapter.BuildRequestBody(request, auditCapture: true));
         public TaskCompletionSource<AdapterCallOutcome> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource Arrived { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public Task<AdapterCallOutcome> InvokeAsync(ReasonerInvocationRequest request, CancellationToken token)

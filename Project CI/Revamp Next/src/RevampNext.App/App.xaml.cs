@@ -26,7 +26,8 @@ public partial class App : Application
         var packageLoader = new SemanticPackageLoader();
         var credentialStore = new WindowsCredentialManagerStore();
         _adapter = new OpenAiResponsesAdapter(credentialStore);
-        _coordinator = new IssueCoordinator(store, packageLoader, credentialStore, _adapter);
+        _coordinator = new IssueCoordinator(store, packageLoader, credentialStore,
+            providerId => providerId == _adapter.ProviderId ? _adapter : null);
 
         var window = new MainWindow(_coordinator, store.DataRoot);
         MainWindow = window;

@@ -25,7 +25,7 @@ public sealed partial class IssueCoordinator : IDisposable
     private readonly IssueStore _store;
     private readonly SemanticPackageLoader _packageLoader;
     private readonly ICredentialStore _credentialStore;
-    private readonly IReasonerAdapter _adapter;
+    private readonly Func<string, IReasonerAdapter?> _resolveAdapter;
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _issueLocks = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, ActiveCall> _activeCalls = new(StringComparer.Ordinal);
 
@@ -37,27 +37,59 @@ public sealed partial class IssueCoordinator : IDisposable
         public bool TerminalCommitted { get; set; }
     }
 
-    private CredentialLastCallStatus _lastCredentialCallStatus = CredentialLastCallStatus.NotTested;
-    private string? _lastCredentialCallDetail;
+    private readonly ConcurrentDictionary<(string Provider, string Target),
+        (CredentialLastCallStatus Status, string? Detail)> _credentialCallStatuses = new();
 
     public IssueCoordinator(
         IssueStore store,
         SemanticPackageLoader packageLoader,
         ICredentialStore credentialStore,
         IReasonerAdapter adapter)
+        : this(store, packageLoader, credentialStore, _ => adapter)
+    {
+        ArgumentNullException.ThrowIfNull(adapter);
+    }
+
+    public IssueCoordinator(
+        IssueStore store,
+        SemanticPackageLoader packageLoader,
+        ICredentialStore credentialStore,
+        Func<string, IReasonerAdapter?> resolveAdapter)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _packageLoader = packageLoader ?? throw new ArgumentNullException(nameof(packageLoader));
         _credentialStore = credentialStore ?? throw new ArgumentNullException(nameof(credentialStore));
-        _adapter = adapter ?? throw new ArgumentNullException(nameof(adapter));
+        _resolveAdapter = resolveAdapter ?? throw new ArgumentNullException(nameof(resolveAdapter));
     }
 
-    public AppConfig LoadConfig() => _store.LoadConfig();
+    public AppConfig LoadConfig() => NormalizeConfig(_store.LoadConfig(), useStoredBinding: true);
+
+    // Single owner of legacy scalar ↔ per-provider target normalization. Never touches secrets.
+    private AppConfig NormalizeConfig(AppConfig config, bool useStoredBinding = false)
+    {
+        var current = SecretSanitizer.Protect(config);
+        var previous = _store.LoadConfig();
+        current.ProviderId = (current.ProviderId ?? string.Empty).Trim();
+        var targets = new Dictionary<string, string>(previous.ProviderCredentialTargets ?? new(), StringComparer.Ordinal);
+        if (!string.IsNullOrWhiteSpace(previous.ProviderId))
+            targets[previous.ProviderId] = previous.CredentialTargetName;
+        if (current.ProviderCredentialTargets is not null)
+            foreach (var pair in current.ProviderCredentialTargets) targets[pair.Key] = pair.Value;
+        var providerChangedWithOldTarget = current.ProviderId != previous.ProviderId
+            && current.CredentialTargetName == previous.CredentialTargetName;
+        if (!config.HasExplicitCredentialTarget || providerChangedWithOldTarget
+            || useStoredBinding && current.ProviderCredentialTargets is not null)
+            current.CredentialTargetName = targets.TryGetValue(current.ProviderId, out var target)
+                ? target : $"RevampNext:{current.ProviderId}";
+        targets[current.ProviderId] = current.CredentialTargetName;
+        current.ProviderCredentialTargets = targets;
+        return current;
+    }
 
     public void SaveConfig(AppConfig config)
     {
         ArgumentNullException.ThrowIfNull(config);
-        config = SecretSanitizer.Protect(config);
+        config = NormalizeConfig(config);
         config.WorkspaceRoot = string.IsNullOrWhiteSpace(config.WorkspaceRoot) ? null : SourceResolver.Normalize(config.WorkspaceRoot);
         _store.SaveConfig(config);
     }
@@ -65,14 +97,17 @@ public sealed partial class IssueCoordinator : IDisposable
     public CredentialStatus GetCredentialStatus(AppConfig config)
     {
         ArgumentNullException.ThrowIfNull(config);
+        config = NormalizeConfig(config);
+        var last = _credentialCallStatuses.GetValueOrDefault((config.ProviderId, config.CredentialTargetName),
+            (CredentialLastCallStatus.NotTested, null));
         var configured = !string.IsNullOrWhiteSpace(config.CredentialTargetName);
         var readable = configured && _credentialStore.IsReadable(config.CredentialTargetName);
         return new CredentialStatus(
             TargetName: config.CredentialTargetName,
             IsReferenceConfigured: configured,
             IsReadableFromStore: readable,
-            LastCallStatus: _lastCredentialCallStatus,
-            LastCallDetail: _lastCredentialCallDetail);
+            LastCallStatus: last.Item1,
+            LastCallDetail: last.Item2);
     }
 
     public List<IssueSummary> ListIssues() => _store.ListIssues();
@@ -331,7 +366,13 @@ public sealed partial class IssueCoordinator : IDisposable
         RunSourceResolution? sourceResolution = null)
     {
         ArgumentNullException.ThrowIfNull(config);
-        config = SecretSanitizer.Protect(config); // Freeze configuration for the entire call.
+        config = NormalizeConfig(config); // Freeze configuration and credential binding for the entire call.
+        var adapter = _resolveAdapter(config.ProviderId)
+            ?? throw new InvalidOperationException($"PROVIDER_NOT_INSTALLED: Provider '{config.ProviderId}' chưa được hỗ trợ.");
+        if (!string.Equals(adapter.ProviderId, config.ProviderId, StringComparison.Ordinal))
+            throw new InvalidOperationException("ADAPTER_PROVIDER_MISMATCH: Adapter không khớp provider đã chọn.");
+        if (string.IsNullOrWhiteSpace(config.ConfiguredModelId))
+            throw new InvalidOperationException("MODEL_NOT_CONFIGURED: Model ID chưa được cấu hình.");
 
         var gate = GetLock(issueId);
         string callId;
@@ -376,19 +417,17 @@ public sealed partial class IssueCoordinator : IDisposable
 
             callId = $"CALL-{DateTimeOffset.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid().ToString("N")[..6]}";
             var now = DateTimeOffset.UtcNow;
-            invocation = new ReasonerInvocationRequest(callId, config.ConfiguredModelId, config.CredentialTargetName,
-                assembled.Instructions, assembled.UserPayload, config.MaxOutputTokens, config.TimeoutSeconds);
             var attachmentParts = PrepareAttachments(issue, assembled.Snapshot);
-            invocation = invocation with { AttachmentParts = attachmentParts };
+            invocation = new ReasonerInvocationRequest(callId, config.ConfiguredModelId, config.CredentialTargetName,
+                assembled.Instructions, assembled.UserPayload, config.MaxOutputTokens, config.TimeoutSeconds, attachmentParts);
             assembled.Snapshot.TotalCharCount = assembled.Instructions.Length + assembled.UserPayload.Length
-                + attachmentParts.Where(p => p.Type == "input_text").Sum(p => p.Content.Length);
+                + attachmentParts.Where(p => p.Kind == RequestContentKind.Text).Sum(p => p.Content.Length);
             if (assembled.Snapshot.TotalCharCount > config.MaxContextChars)
                 throw new ContextTooLargeException(assembled.Snapshot.TotalCharCount, config.MaxContextChars);
             assembled.Snapshot.ExplicitlySkippedSourceMentions = mentions.Select(m => m.Mention).ToList();
-            var body = OpenAiResponsesAdapter.BuildRequestBody(invocation);
-            invocation = invocation with { PreparedRequestBody = body };
-            assembled.Snapshot.RequestBodyJson = OpenAiResponsesAdapter.BuildRequestBody(invocation, auditCapture: true);
-            assembled.Snapshot.Endpoint = OpenAiResponsesAdapter.ProductionEndpoint;
+            var capture = adapter.PrepareAuditCapture(invocation);
+            assembled.Snapshot.RequestBodyJson = capture.RequestBodyJson;
+            assembled.Snapshot.Endpoint = capture.Endpoint;
             assembled.Snapshot.TimeoutSeconds = config.TimeoutSeconds;
             assembled.Snapshot.MaxContextChars = config.MaxContextChars;
 
@@ -399,7 +438,7 @@ public sealed partial class IssueCoordinator : IDisposable
                 InputRevisionId = issue.CurrentRevisionId,
                 InputRevisionNumber = issue.CurrentRevisionNumber,
                 StartedAtUtc = now,
-                ProviderId = _adapter.ProviderId,
+                ProviderId = adapter.ProviderId,
                 ConfiguredModelId = config.ConfiguredModelId,
                 PackageRevision = package.Provenance.PackageRevision,
                 Status = CallStatus.Pending,
@@ -407,6 +446,13 @@ public sealed partial class IssueCoordinator : IDisposable
                 CaptureState = CaptureState.None
             };
 
+            // Cover the entire capture/provenance, including non-pattern credentials echoed in input.
+            // Lookup failure is reported by the adapter, never persisted as a raw store exception.
+            string? captureSecret = null;
+            try { captureSecret = _credentialStore.ReadSecret(config.CredentialTargetName); }
+            catch { }
+            callRecord.EffectiveInput = SecretSanitizer.Protect(callRecord.EffectiveInput, [captureSecret]);
+            callRecord = SecretSanitizer.Protect(callRecord, [captureSecret]);
             _store.SaveCall(issue.IssueId, callRecord);
             issue.Calls.Add(ToSummary(callRecord));
             issue.LastModifiedAtUtc = now;
@@ -428,7 +474,7 @@ public sealed partial class IssueCoordinator : IDisposable
         AdapterCallOutcome outcome;
         try
         {
-            outcome = await _adapter.InvokeAsync(invocation, callCts.Token).ConfigureAwait(false);
+            outcome = await adapter.InvokeAsync(invocation, callCts.Token).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -436,7 +482,7 @@ public sealed partial class IssueCoordinator : IDisposable
                 "ADAPTER_ERROR", SecretSanitizer.Sanitize(ex.Message).SanitizedText, "", "");
         }
 
-        UpdateCredentialStatusFromOutcome(outcome);
+        UpdateCredentialStatusFromOutcome(outcome, config);
 
         await gate.WaitAsync().ConfigureAwait(false);
         try
@@ -609,24 +655,20 @@ public sealed partial class IssueCoordinator : IDisposable
         return new HydratedIssueView(issue, currentResult, latestValidResult, calls, results);
     }
 
-    private void UpdateCredentialStatusFromOutcome(AdapterCallOutcome outcome)
+    private void UpdateCredentialStatusFromOutcome(AdapterCallOutcome outcome, AppConfig config)
     {
-        switch (outcome.Kind)
+        var status = outcome.Kind switch
         {
-            case AdapterOutcomeKind.Success:
-            case AdapterOutcomeKind.InvalidResponse:
-                _lastCredentialCallStatus = CredentialLastCallStatus.Accepted;
-                _lastCredentialCallDetail = "Provider đã chấp nhận credential ở lần gọi gần nhất.";
-                break;
-            case AdapterOutcomeKind.CredentialRejected:
-                _lastCredentialCallStatus = CredentialLastCallStatus.Rejected;
-                _lastCredentialCallDetail = "Provider từ chối credential (HTTP 401/403).";
-                break;
-            case AdapterOutcomeKind.CredentialMissing:
-                _lastCredentialCallStatus = CredentialLastCallStatus.Error;
-                _lastCredentialCallDetail = outcome.SanitizedErrorMessage;
-                break;
-        }
+            AdapterOutcomeKind.Success or AdapterOutcomeKind.InvalidResponse =>
+                (CredentialLastCallStatus.Accepted, "Provider đã chấp nhận credential ở lần gọi gần nhất."),
+            AdapterOutcomeKind.CredentialRejected =>
+                (CredentialLastCallStatus.Rejected, "Provider từ chối credential (HTTP 401/403)."),
+            AdapterOutcomeKind.CredentialMissing =>
+                (CredentialLastCallStatus.Error, outcome.SanitizedErrorMessage),
+            _ => ((CredentialLastCallStatus, string?)?)null
+        };
+        if (status is { } value)
+            _credentialCallStatuses[(config.ProviderId, config.CredentialTargetName)] = value;
     }
 
     private SemaphoreSlim GetLock(string issueId) =>

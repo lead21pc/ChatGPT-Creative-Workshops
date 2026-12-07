@@ -2,46 +2,14 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json.Nodes;
+using System.Text.Json;
 
 namespace RevampNext.Core;
 
-public sealed record ReasonerInvocationRequest(
-    string CallId,
-    string ConfiguredModelId,
-    string CredentialTargetName,
-    string Instructions,
-    string UserPayload,
-    int MaxOutputTokens,
-    int TimeoutSeconds,
-    string? PreparedRequestBody = null,
-    IReadOnlyList<RequestContentPart>? AttachmentParts = null);
-
-public enum AdapterOutcomeKind
-{
-    Success,
-    CredentialMissing,
-    CredentialRejected,
-    InvalidResponse,
-    TimedOut,
-    Cancelled,
-    TransportError
-}
-
-public sealed record AdapterCallOutcome(
-    AdapterOutcomeKind Kind,
-    SemanticWorkProduct? WorkProduct,
+public sealed record ParsedResponsesEnvelope(
+    SemanticWorkProduct WorkProduct,
     string? ProviderReportedModelId,
-    ProviderUsage? Usage,
-    string? ErrorCode,
-    string? SanitizedErrorMessage,
-    string SanitizedRequestSummary,
-    string SanitizedResponseSummary);
-
-public interface IReasonerAdapter
-{
-    string ProviderId { get; }
-    Task<AdapterCallOutcome> InvokeAsync(ReasonerInvocationRequest request, CancellationToken cancellationToken);
-}
+    ProviderUsage? Usage);
 
 /// <summary>
 /// Single direct OpenAI Responses API adapter.
@@ -161,7 +129,7 @@ public sealed class OpenAiResponsesAdapter : IReasonerAdapter, IDisposable
                 string.Empty);
         }
 
-        var payloadJson = request.PreparedRequestBody ?? BuildRequestBody(request);
+        var payloadJson = BuildRequestBody(request);
         var (sanitizedRequestSummary, _) = SecretSanitizer.Sanitize(
             $"POST {_endpoint} | model={request.ConfiguredModelId} | tools=[] | tool_choice=none | store=false | stream=false | instructionsChars={request.Instructions.Length} | userChars={request.UserPayload.Length}",
             [secret]);
@@ -216,7 +184,7 @@ public sealed class OpenAiResponsesAdapter : IReasonerAdapter, IDisposable
 
             try
             {
-                var parsed = WorkProductValidator.ParseResponsesApiEnvelope(rawBody, ProviderId, request.ConfiguredModelId);
+                var parsed = ParseResponsesApiEnvelope(rawBody, ProviderId, request.ConfiguredModelId);
                 linkedCts.Token.ThrowIfCancellationRequested();
                 return new AdapterCallOutcome(
                     AdapterOutcomeKind.Success,
@@ -294,6 +262,16 @@ public sealed class OpenAiResponsesAdapter : IReasonerAdapter, IDisposable
         }
     }
 
+    public (string Endpoint, string RequestBodyJson) PrepareAuditCapture(ReasonerInvocationRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        // Local lookup only. Never include auth or binary image data in the durable capture.
+        string? secret = null;
+        try { secret = _credentialStore.ReadSecret(request.CredentialTargetName); }
+        catch { /* InvokeAsync reports credential-read failures without sending HTTP. */ }
+        return (_endpoint.AbsoluteUri, SecretSanitizer.SanitizeCapture(BuildRequestBody(request, auditCapture: true), [secret]));
+    }
+
     public static string BuildRequestBody(ReasonerInvocationRequest request, bool auditCapture = false)
     {
         var payloadNode = new JsonObject
@@ -306,11 +284,12 @@ public sealed class OpenAiResponsesAdapter : IReasonerAdapter, IDisposable
                 {
                     ["role"] = "user",
                     ["content"] = request.AttachmentParts is not { Count: > 0 } ? JsonValue.Create(request.UserPayload) :
-                        new JsonArray(new[] { new RequestContentPart("input_text", request.UserPayload) }
+                        new JsonArray(new[] { RequestContentPart.Text(request.UserPayload) }
                             .Concat(request.AttachmentParts).Select(p => (JsonNode)new JsonObject {
-                                ["type"] = p.Type,
-                                [p.Type == "input_text" ? "text" : "image_url"] = p.Type == "input_image" && auditCapture
-                                    ? $"[IMAGE AttachmentId={p.AttachmentId}; SnapshotSha256={p.SnapshotSha256}; ByteSize={p.ByteSize}]" : p.Content
+                                ["type"] = p.Kind == RequestContentKind.Text ? "input_text" : "input_image",
+                                [p.Kind == RequestContentKind.Text ? "text" : "image_url"] = p.Kind == RequestContentKind.Text ? p.Content : auditCapture
+                                    ? $"[IMAGE AttachmentId={p.AttachmentId}; SnapshotSha256={p.SnapshotSha256}; ByteSize={p.ByteSize}]"
+                                    : $"data:{p.MediaType};base64,{Convert.ToBase64String(p.CopyImageBytes())}"
                             }).ToArray())
                 }
             },
@@ -332,6 +311,168 @@ public sealed class OpenAiResponsesAdapter : IReasonerAdapter, IDisposable
         };
 
         return payloadNode.ToJsonString();
+    }
+
+    public static ParsedResponsesEnvelope ParseResponsesApiEnvelope(
+        string responseJson,
+        string providerId,
+        string configuredModelId)
+    {
+        JsonDocument doc;
+        try
+        {
+            doc = JsonDocument.Parse(responseJson);
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidWorkProductException("Phản hồi từ provider không phải JSON hợp lệ.", ex);
+        }
+
+        using (doc)
+        {
+            var root = doc.RootElement;
+            WorkProductValidator.RejectDuplicateFields(root);
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                throw new InvalidWorkProductException("JSON gốc của provider không phải object.");
+            }
+
+            if (!TryGetNonEmptyString(root, "status", out var status) || status != "completed")
+            {
+                throw new InvalidWorkProductException($"Response chưa hoàn tất (status = '{GetStringOrNull(root, "status") ?? "missing"}').");
+            }
+
+            if (HasNonNullProperty(root, "error") || HasNonNullProperty(root, "incomplete_details"))
+            {
+                throw new InvalidWorkProductException("Response chứa error hoặc incomplete_details (có thể bị cắt cụt).");
+            }
+
+            if (root.TryGetProperty("tools", out var toolsEl)
+                && toolsEl.ValueKind == JsonValueKind.Array
+                && toolsEl.GetArrayLength() > 0)
+            {
+                throw new InvalidWorkProductException("Response chứa tools ngoài contract (phải rỗng).");
+            }
+
+            if (root.TryGetProperty("tool_choice", out var tcEl)
+                && tcEl.ValueKind == JsonValueKind.String
+                && !string.Equals(tcEl.GetString(), "none", StringComparison.Ordinal))
+            {
+                throw new InvalidWorkProductException($"tool_choice ngoài contract: '{tcEl.GetString()}'.");
+            }
+
+            var reportedModel = GetStringOrNull(root, "model");
+            var usage = ParseUsage(root);
+
+            if (!root.TryGetProperty("output", out var outputEl) || outputEl.ValueKind != JsonValueKind.Array)
+            {
+                throw new InvalidWorkProductException("Response thiếu mảng 'output'.");
+            }
+
+            var assistantTexts = new List<string>();
+            foreach (var item in outputEl.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object)
+                {
+                    throw new InvalidWorkProductException("Phần tử trong 'output' không phải object.");
+                }
+
+                var itemType = GetStringOrNull(item, "type");
+                if (itemType == "reasoning")
+                {
+                    continue;
+                }
+
+                if (itemType != "message"
+                    || GetStringOrNull(item, "role") != "assistant"
+                    || GetStringOrNull(item, "status") != "completed"
+                    || !item.TryGetProperty("content", out var contentEl)
+                    || contentEl.ValueKind != JsonValueKind.Array)
+                {
+                    throw new InvalidWorkProductException($"Output item nằm ngoài contract (type='{itemType}').");
+                }
+
+                if (contentEl.GetArrayLength() != 1)
+                {
+                    throw new InvalidWorkProductException("Message output phải có đúng 1 content item.");
+                }
+
+                var contentItem = contentEl[0];
+                if (contentItem.ValueKind != JsonValueKind.Object
+                    || GetStringOrNull(contentItem, "type") != "output_text"
+                    || !TryGetNonEmptyString(contentItem, "text", out var text))
+                {
+                    throw new InvalidWorkProductException("Content item không phải output_text hợp lệ (có thể là refusal hoặc rỗng).");
+                }
+
+                assistantTexts.Add(text);
+            }
+
+            if (assistantTexts.Count != 1)
+            {
+                throw new InvalidWorkProductException($"Response phải chứa đúng 1 assistant message, nhưng nhận được {assistantTexts.Count}.");
+            }
+
+            var effectiveModelForSource = string.IsNullOrWhiteSpace(reportedModel) ? configuredModelId : reportedModel;
+            var classificationSource = $"Reasoner ({providerId} / {effectiveModelForSource})";
+            var workProduct = WorkProductValidator.ParseWorkProductJson(assistantTexts[0], classificationSource);
+
+            return new ParsedResponsesEnvelope(workProduct, reportedModel, usage);
+        }
+    }
+
+    private static ProviderUsage? ParseUsage(JsonElement root)
+    {
+        if (!root.TryGetProperty("usage", out var usageEl) || usageEl.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        int? input = usageEl.TryGetProperty("input_tokens", out var iEl) && iEl.TryGetInt32(out var iv) ? iv : null;
+        int? output = usageEl.TryGetProperty("output_tokens", out var oEl) && oEl.TryGetInt32(out var ov) ? ov : null;
+        int? total = usageEl.TryGetProperty("total_tokens", out var tEl) && tEl.TryGetInt32(out var tv) ? tv : null;
+
+        int? cached = usageEl.TryGetProperty("input_tokens_details", out var details)
+            && details.ValueKind == JsonValueKind.Object
+            && details.TryGetProperty("cached_tokens", out var cachedEl)
+            && cachedEl.ValueKind == JsonValueKind.Number && cachedEl.TryGetInt32(out var cv) ? cv : null;
+
+        if (input is null && output is null && total is null && cached is null)
+        {
+            return null;
+        }
+
+        return new ProviderUsage(input, output, total, cached);
+    }
+
+    private static bool TryGetNonEmptyString(JsonElement obj, string propName, out string value)
+    {
+        value = string.Empty;
+        if (!obj.TryGetProperty(propName, out var el) || el.ValueKind != JsonValueKind.String)
+        {
+            return false;
+        }
+
+        var str = el.GetString();
+        if (string.IsNullOrWhiteSpace(str))
+        {
+            return false;
+        }
+
+        value = str;
+        return true;
+    }
+
+    private static string? GetStringOrNull(JsonElement obj, string propName)
+    {
+        return obj.TryGetProperty(propName, out var el) && el.ValueKind == JsonValueKind.String
+            ? el.GetString()
+            : null;
+    }
+
+    private static bool HasNonNullProperty(JsonElement obj, string propName)
+    {
+        return obj.TryGetProperty(propName, out var el) && el.ValueKind != JsonValueKind.Null;
     }
 
     private static async Task<byte[]> ReadBoundedBytesAsync(HttpContent content, CancellationToken ct)

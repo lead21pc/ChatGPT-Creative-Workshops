@@ -104,12 +104,12 @@ public sealed partial class IssueCoordinator
             var text = $"AttachmentId: {record.AttachmentId}\nDisplayName: {record.DisplayName}\nSnapshotSha256: {record.SnapshotSha256}\n";
             if (!image) text += $"DataWasSanitized: {record.DataWasSanitized}\n\n{AttachmentCapture.StrictUtf8.GetString(bytes)}";
             var index = parts.Count + 1;
-            parts.Add(new("input_text", text, record.AttachmentId, record.SnapshotSha256, record.ByteSize));
+            parts.Add(RequestContentPart.Text(text, record.AttachmentId, record.SnapshotSha256, record.ByteSize));
             var encoded = Encoding.UTF8.GetBytes(text);
             snapshot.ContextSegments!.Add(new($"attachment:{record.AttachmentId}" + (image ? ":label" : ""), true, text.Length, encoded.Length, AttachmentCapture.Hash(encoded).ToLowerInvariant()));
-            if (image) parts.Add(new("input_image", $"data:{record.MediaType};base64,{Convert.ToBase64String(bytes)}", record.AttachmentId, record.SnapshotSha256, record.ByteSize));
+            if (image) parts.Add(RequestContentPart.Image(record.MediaType, bytes, record.AttachmentId, record.SnapshotSha256));
             snapshot.IncludedAttachments.Add(new(record.AttachmentId, record.DisplayName, record.SourceKind, record.MediaType,
-                record.ByteSize, record.SourceSha256, record.SnapshotSha256, record.DataWasSanitized, image ? "input_image" : "input_text", image ? index + 1 : index));
+                record.ByteSize, record.SourceSha256, record.SnapshotSha256, record.DataWasSanitized, image ? "Image" : "Text", image ? index + 1 : index));
         }
         return parts;
     }

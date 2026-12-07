@@ -189,7 +189,7 @@ public sealed class TokenAttributionTests(ITestOutputHelper output)
             """)!;
         envelope["usage"]!["input_tokens_details"] = System.Text.Json.Nodes.JsonNode.Parse(details);
         envelope["output"]![0]!["content"]![0]!["text"] = WorkProductJson;
-        var usage = WorkProductValidator.ParseResponsesApiEnvelope(envelope.ToJsonString(), "openai", "fixture-model").Usage!;
+        var usage = OpenAiResponsesAdapter.ParseResponsesApiEnvelope(envelope.ToJsonString(), "openai", "fixture-model").Usage!;
         Assert.Equal(100, usage.InputTokens); Assert.Equal(20, usage.OutputTokens); Assert.Equal(120, usage.TotalTokens);
         Assert.Equal(expected, usage.CachedInputTokens);
         Assert.Equal(expected.HasValue ? 100 - expected : null, usage.NonCachedInputTokens);
@@ -208,6 +208,8 @@ public sealed class TokenAttributionTests(ITestOutputHelper output)
     private sealed class RecordingAdapter : IReasonerAdapter
     {
         public string ProviderId => "openai";
+        public (string Endpoint, string RequestBodyJson) PrepareAuditCapture(ReasonerInvocationRequest request) =>
+            ("https://fixture.invalid/", OpenAiResponsesAdapter.BuildRequestBody(request, auditCapture: true));
         public ReasonerInvocationRequest? LastRequest { get; private set; }
         public Task<AdapterCallOutcome> InvokeAsync(ReasonerInvocationRequest request, CancellationToken cancellationToken)
         {
@@ -230,7 +232,7 @@ public sealed class TokenAttributionTests(ITestOutputHelper output)
         var persisted = new IssueStore(root).TryLoadCall(issue.IssueId, second.CallRecord.CallId)!;
         Assert.Equal(adapter.LastRequest!.Instructions, persisted.EffectiveInput.InstructionsText);
         Assert.Equal(adapter.LastRequest.UserPayload, persisted.EffectiveInput.UserPayloadText);
-        Assert.Equal(adapter.LastRequest.PreparedRequestBody, persisted.EffectiveInput.RequestBodyJson);
+        Assert.Equal(adapter.PrepareAuditCapture(adapter.LastRequest).RequestBodyJson, persisted.EffectiveInput.RequestBodyJson);
         Assert.DoesNotContain("contextSegments", persisted.EffectiveInput.RequestBodyJson);
         Assert.Equal(second.CallRecord.EffectiveInput.ContextSegments, persisted.EffectiveInput.ContextSegments);
         Assert.Equal(80, persisted.Usage!.CachedInputTokens);
@@ -289,11 +291,11 @@ public sealed class TokenAttributionTests(ITestOutputHelper output)
         using var adapter = OpenAiResponsesAdapter.CreateForLoopbackTest(new FixtureCredential(), new Uri($"http://127.0.0.1:{port}/v1/responses"));
         var context = Scenarios().Last().Context;
         var request = new ReasonerInvocationRequest("CALL-TCP", "fixture-model", "unused", context.Instructions, context.UserPayload, 16_384, 5);
-        request = request with { PreparedRequestBody = OpenAiResponsesAdapter.BuildRequestBody(request) };
+        var expectedBody = OpenAiResponsesAdapter.BuildRequestBody(request);
         var outcome = await adapter.InvokeAsync(request, timeout.Token);
         Assert.Equal(AdapterOutcomeKind.Success, outcome.Kind);
         Assert.Equal(new ProviderUsage(100, 20, 120, 80), outcome.Usage);
-        Assert.Equal(request.PreparedRequestBody, await served);
+        Assert.Equal(expectedBody, await served);
         Assert.Equal("Hiểu", outcome.WorkProduct!.CurrentUnderstanding);
     }
 }

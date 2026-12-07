@@ -18,6 +18,8 @@ public sealed class PersistenceAndRevisionTests : IDisposable
     private sealed class DummyAdapter : IReasonerAdapter
     {
         public string ProviderId => "openai";
+        public (string Endpoint, string RequestBodyJson) PrepareAuditCapture(ReasonerInvocationRequest request) =>
+            ("https://fixture.invalid/", OpenAiResponsesAdapter.BuildRequestBody(request, auditCapture: true));
         public Task<AdapterCallOutcome> InvokeAsync(ReasonerInvocationRequest request, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
     }

@@ -460,6 +460,65 @@ public sealed class CoordinatorAndAdapterLoopbackTests : IDisposable
         AssertNoSecretOnDisk(_dataRoot, SentinelSecret);
     }
 
+    [Theory]
+    [InlineData("unknown", "PROVIDER_NOT_INSTALLED")]
+    [InlineData("mismatch", "ADAPTER_PROVIDER_MISMATCH")]
+    [InlineData("empty-model", "MODEL_NOT_CONFIGURED")]
+    public async Task ResolverAndModelFailuresNeverSendHttpOrLeavePending(string scenario, string code)
+    {
+        var requests = 0;
+        _handler = async (ctx, _) => { Interlocked.Increment(ref requests); await WriteResponseAsync(ctx, 200, BuildResponsesEnvelope()); };
+        var store = new IssueStore(_dataRoot); var cred = new InMemoryCredStore(SentinelSecret);
+        using var adapter = OpenAiResponsesAdapter.CreateForLoopbackTest(cred, _loopbackUri);
+        using var coord = new IssueCoordinator(store, new(), cred, id => scenario == "unknown" ? null : adapter);
+        var issue = await coord.CreateIssueAsync("Local rejection", "Analyze", "");
+        var config = new AppConfig { ProviderId = scenario == "empty-model" ? "openai" : "uninstalled",
+            ConfiguredModelId = scenario == "empty-model" ? " " : "fixture-model" };
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => coord.SubmitReasonerCallAsync(issue.IssueId, config));
+        Assert.StartsWith(code, error.Message);
+        Assert.Equal(0, Volatile.Read(ref requests));
+        Assert.False(coord.HasActiveCall(issue.IssueId)); Assert.Empty(store.LoadIssue(issue.IssueId).Calls);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MissingTargetOrSecretCompletesFailedWithoutHttp(bool emptyTarget)
+    {
+        var requests = 0;
+        _handler = async (ctx, _) => { Interlocked.Increment(ref requests); await WriteResponseAsync(ctx, 200, BuildResponsesEnvelope()); };
+        var store = new IssueStore(_dataRoot); var cred = new InMemoryCredStore(emptyTarget ? SentinelSecret : null);
+        using var adapter = OpenAiResponsesAdapter.CreateForLoopbackTest(cred, _loopbackUri);
+        using var coord = new IssueCoordinator(store, new(), cred, id => id == "openai" ? adapter : null);
+        var issue = await coord.CreateIssueAsync("Credential", "Analyze", "");
+        var report = await coord.SubmitReasonerCallAsync(issue.IssueId,
+            new() { CredentialTargetName = emptyTarget ? "" : "missing-target" });
+        Assert.Equal(CallStatus.Failed, report.CallRecord.Status); Assert.Null(report.Result);
+        Assert.Equal(emptyTarget ? "CREDENTIAL_TARGET_MISSING" : "CREDENTIAL_MISSING", report.CallRecord.ErrorCode);
+        Assert.Equal(0, Volatile.Read(ref requests)); Assert.False(coord.HasActiveCall(issue.IssueId));
+    }
+
+    [Theory]
+    [InlineData(200)]
+    [InlineData(401)]
+    [InlineData(500)]
+    public async Task OpaqueCredentialIsRemovedFromCaptureErrorsAndResponsesWithoutRegexAssumptions(int httpStatus)
+    {
+        const string opaqueSecret = "opaque-credential-that-is-not-an-openai-key-12345";
+        _handler = async (ctx, _) => await WriteResponseAsync(ctx, httpStatus,
+            httpStatus == 200 ? BuildResponsesEnvelope(understanding: opaqueSecret) : "{\"message\":\"" + opaqueSecret + "\"}");
+        var cred = new InMemoryCredStore(opaqueSecret);
+        using var adapter = OpenAiResponsesAdapter.CreateForLoopbackTest(cred, _loopbackUri);
+        var request = new ReasonerInvocationRequest("CALL-SECRET", "fixture-model", "target", opaqueSecret, "payload", 100, 5);
+        var capture = adapter.PrepareAuditCapture(request);
+        Assert.Equal(_loopbackUri.AbsoluteUri, capture.Endpoint);
+        Assert.DoesNotContain(opaqueSecret, capture.RequestBodyJson);
+        var outcome = await adapter.InvokeAsync(request, CancellationToken.None);
+        Assert.DoesNotContain(opaqueSecret, JsonSerializer.Serialize(outcome, JsonDefaults.Options));
+        Assert.Equal(httpStatus == 200 ? AdapterOutcomeKind.Success : httpStatus == 401
+            ? AdapterOutcomeKind.CredentialRejected : AdapterOutcomeKind.TransportError, outcome.Kind);
+    }
+
     public void Dispose()
     {
         _serverCts.Cancel();
