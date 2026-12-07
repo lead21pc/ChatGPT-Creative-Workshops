@@ -434,7 +434,7 @@ public sealed class CoordinatorAndAdapterLoopbackTests : IDisposable
     }
 
     [Fact]
-    public async Task StandaloneMixedAttachments_ProductionHttpUsesCommittedSnapshotWhileAuditOmitsImageBytes()
+    public async Task StandaloneTextAttachments_ProductionHttpUsesOrderedCommittedSnapshots()
     {
         using var files = new StandaloneAttachmentTests();
         string? received = null;
@@ -445,19 +445,35 @@ public sealed class CoordinatorAndAdapterLoopbackTests : IDisposable
         var issue = await coord.CreateIssueAsync("Mixed HTTP", "Analyze", "");
         var text = AttachmentCapture.TextFile(issue.IssueId, files.Source("{\"token\":\"identifier\"}"));
         text.ApproveSanitized(text.Record.SnapshotSha256);
-        var image = AttachmentCapture.Image(issue.IssueId, "clipboard.png", null, StandaloneAttachmentTests.Png(), "");
+        var other = AttachmentCapture.TextFile(issue.IssueId, files.Source("Second committed text", "other.md"));
         await coord.SaveInputAsync(issue.IssueId, issue.Title, issue.ProblemStatement, "", [],
-            [text.Record.AttachmentId, image.Record.AttachmentId], [text, image]);
+            [text.Record.AttachmentId, other.Record.AttachmentId], [text, other]);
         var report = await coord.SubmitReasonerCallAsync(issue.IssueId, new());
         Assert.Equal(CallStatus.Completed, report.CallRecord.Status); Assert.NotNull(received);
         using var body = JsonDocument.Parse(received);
         var parts = body.RootElement.GetProperty("input")[0].GetProperty("content");
         Assert.EndsWith(text.Text, parts[1].GetProperty("text").GetString());
-        var actualImage = parts[3].GetProperty("image_url").GetString()!;
-        Assert.Equal(image.CopyBytes(), Convert.FromBase64String(actualImage[(actualImage.IndexOf(',') + 1)..]));
-        Assert.DoesNotContain(actualImage, report.CallRecord.EffectiveInput.RequestBodyJson);
-        Assert.Contains(image.Record.SnapshotSha256, report.CallRecord.EffectiveInput.RequestBodyJson);
+        Assert.EndsWith(other.Text, parts[2].GetProperty("text").GetString());
+        Assert.Equal(new[] { "input_text", "input_text", "input_text" }, parts.EnumerateArray().Select(p => p.GetProperty("type").GetString()));
+        Assert.Equal(text.CopyBytes(), store.ReadAttachment(issue.IssueId, text.Record));
+        Assert.Equal(other.CopyBytes(), store.ReadAttachment(issue.IssueId, other.Record));
+        Assert.Equal(received, report.CallRecord.EffectiveInput.RequestBodyJson);
         AssertNoSecretOnDisk(_dataRoot, SentinelSecret);
+    }
+
+    [Fact]
+    public async Task SelectedLegacyImageNeverReachesProductionHttp()
+    {
+        var requests = 0;
+        _handler = async (ctx, _) => { Interlocked.Increment(ref requests); await WriteResponseAsync(ctx, 200, BuildResponsesEnvelope()); };
+        var store = new IssueStore(_dataRoot); var cred = new InMemoryCredStore(SentinelSecret);
+        using var adapter = OpenAiResponsesAdapter.CreateForLoopbackTest(cred, _loopbackUri);
+        using var coord = new IssueCoordinator(store, new(), cred, adapter);
+        var issue = await coord.CreateIssueAsync("Legacy", "Analyze", "");
+        TextOnlyCleanupTests.SeedLegacyImage(store, issue);
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => coord.SubmitReasonerCallAsync(issue.IssueId, new()));
+        Assert.Contains("chỉ nhận nguồn dạng văn bản", error.Message);
+        Assert.Equal(0, Volatile.Read(ref requests)); Assert.Empty(store.LoadIssue(issue.IssueId).Calls);
     }
 
     [Theory]

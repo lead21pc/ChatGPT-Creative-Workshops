@@ -9,8 +9,9 @@ public sealed partial class IssueStore
     }
     public byte[] ReadAttachment(string issueId, AttachmentRecord record)
     {
+        if (record.MediaType != "text/plain") throw new InvalidDataException("Revamp hiện chỉ đọc bản lưu tệp văn bản cho đầu vào mới.");
         var bytes = AttachmentCapture.ReadBounded(AttachmentPath(issueId, record.AttachmentId),
-            Math.Max(new AttachmentLimits().MaxImageBytes, new AttachmentLimits().MaxTextBytes));
+            new AttachmentLimits().MaxTextBytes);
         if (bytes.LongLength != record.ByteSize || AttachmentCapture.Hash(bytes) != record.SnapshotSha256)
             throw new InvalidDataException("Bản lưu tệp bị thiếu hoặc sai hash; không thể chạy.");
         return bytes;

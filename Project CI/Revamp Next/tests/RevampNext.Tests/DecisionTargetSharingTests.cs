@@ -180,7 +180,7 @@ public sealed class DecisionTargetSharingTests(ITestOutputHelper output) : IDisp
     {
         public string ProviderId => "openai";
         public (string Endpoint, string RequestBodyJson) PrepareAuditCapture(ReasonerInvocationRequest request) =>
-            ("https://fixture.invalid/", OpenAiResponsesAdapter.BuildRequestBody(request, auditCapture: true));
+            ("https://fixture.invalid/", OpenAiResponsesAdapter.BuildRequestBody(request));
         public int Calls { get; private set; }
         public Task<AdapterCallOutcome> InvokeAsync(ReasonerInvocationRequest request, CancellationToken cancellationToken)
         {

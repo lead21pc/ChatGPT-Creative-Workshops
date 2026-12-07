@@ -119,17 +119,16 @@ public sealed class MultiProviderPhase1Tests : IDisposable
     }
 
     [Fact]
-    public void InvocationOwnsImmutableAttachmentCollectionAndImageSnapshot()
+    public void InvocationOwnsImmutableOrderedTextAttachmentCollection()
     {
-        var bytes = new byte[] { 1, 2, 3 }; var original = bytes.ToArray();
-        var image = RequestContentPart.Image("image/png", bytes, "ATT-1", AttachmentCapture.Hash(bytes));
-        var parts = new List<RequestContentPart> { RequestContentPart.Text("label"), image };
+        var parts = new List<string> { "first snapshot", "second snapshot" };
         var request = new ReasonerInvocationRequest("CALL-1", "model", "target", "instructions", "payload", 100, 10, parts);
         var wire = OpenAiResponsesAdapter.BuildRequestBody(request);
-        parts.Clear(); bytes[0] = 99; image.CopyImageBytes()[1] = 99;
-        Assert.Equal(original, image.CopyImageBytes());
-        Assert.Equal(2, request.AttachmentParts!.Count);
+        parts[0] = "changed"; parts.Clear();
+        Assert.Equal(new[] { "first snapshot", "second snapshot" }, request.TextAttachments);
+        Assert.Throws<NotSupportedException>(() => ((IList<string>)request.TextAttachments)[0] = "mutated");
         Assert.Equal(wire, OpenAiResponsesAdapter.BuildRequestBody(request));
+        Assert.Empty(new ReasonerInvocationRequest("CALL-2", "model", "target", "i", "u", 100, 10).TextAttachments);
         Assert.DoesNotContain("PreparedRequestBody", typeof(ReasonerInvocationRequest).GetProperties().Select(p => p.Name));
         Assert.DoesNotContain("ParseResponsesApiEnvelope", typeof(WorkProductValidator).GetMethods().Select(m => m.Name));
         Assert.DoesNotContain("ParseUsage", typeof(WorkProductValidator).GetMethods(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).Select(m => m.Name));

@@ -391,6 +391,7 @@ public sealed partial class IssueCoordinator : IDisposable
             }
 
             var issue = _store.LoadIssue(issueId);
+            EnsureTextOnlyInput(issue);
             _store.RecoverInterruptedCalls(issue);
 
             var sourceChanges = CheckSources(issue);
@@ -417,11 +418,11 @@ public sealed partial class IssueCoordinator : IDisposable
 
             callId = $"CALL-{DateTimeOffset.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid().ToString("N")[..6]}";
             var now = DateTimeOffset.UtcNow;
-            var attachmentParts = PrepareAttachments(issue, assembled.Snapshot);
+            var textAttachments = PrepareAttachments(issue, assembled.Snapshot);
             invocation = new ReasonerInvocationRequest(callId, config.ConfiguredModelId, config.CredentialTargetName,
-                assembled.Instructions, assembled.UserPayload, config.MaxOutputTokens, config.TimeoutSeconds, attachmentParts);
+                assembled.Instructions, assembled.UserPayload, config.MaxOutputTokens, config.TimeoutSeconds, textAttachments);
             assembled.Snapshot.TotalCharCount = assembled.Instructions.Length + assembled.UserPayload.Length
-                + attachmentParts.Where(p => p.Kind == RequestContentKind.Text).Sum(p => p.Content.Length);
+                + textAttachments.Sum(text => text.Length);
             if (assembled.Snapshot.TotalCharCount > config.MaxContextChars)
                 throw new ContextTooLargeException(assembled.Snapshot.TotalCharCount, config.MaxContextChars);
             assembled.Snapshot.ExplicitlySkippedSourceMentions = mentions.Select(m => m.Mention).ToList();

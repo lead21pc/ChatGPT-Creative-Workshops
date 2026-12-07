@@ -5,7 +5,7 @@ namespace RevampNext.Core;
 public static class SourceResolver
 {
     private static readonly HashSet<string> Extensions = new(StringComparer.OrdinalIgnoreCase)
-        { ".md", ".txt", ".cs", ".xaml", ".json", ".xml", ".yaml", ".yml", ".csv", ".py", ".js", ".ts", ".html", ".css", ".ps1", ".csproj", ".png", ".jpg", ".jpeg" };
+        { ".md", ".txt", ".cs", ".xaml", ".json", ".xml", ".yaml", ".yml", ".csv", ".py", ".js", ".ts", ".html", ".css", ".ps1", ".csproj" };
     public static bool Supported(string path) => Extensions.Contains(Path.GetExtension(path));
     public static string Normalize(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
     public static bool Contains(string root, string path)
@@ -59,7 +59,7 @@ public static class SourceResolver
     }
     public static List<string> Resolve(string? root, string mention)
     {
-        if (root is null) return [];
+        if (root is null || !Supported(mention)) return [];
         var normalizedMention = mention.Replace('/', Path.DirectorySeparatorChar);
         try
         {

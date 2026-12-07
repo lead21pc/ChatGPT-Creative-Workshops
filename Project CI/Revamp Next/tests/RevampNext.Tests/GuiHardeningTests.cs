@@ -324,7 +324,7 @@ public sealed class GuiHardeningTests(ITestOutputHelper output)
     {
         public string ProviderId => "openai";
         public (string Endpoint, string RequestBodyJson) PrepareAuditCapture(ReasonerInvocationRequest request) =>
-            ("https://fixture.invalid/", OpenAiResponsesAdapter.BuildRequestBody(request, auditCapture: true));
+            ("https://fixture.invalid/", OpenAiResponsesAdapter.BuildRequestBody(request));
         public List<TaskCompletionSource<AdapterCallOutcome>> Calls { get; } = [];
         public Task<AdapterCallOutcome> InvokeAsync(ReasonerInvocationRequest request, CancellationToken ct)
         {

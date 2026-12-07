@@ -209,7 +209,7 @@ public sealed class TokenAttributionTests(ITestOutputHelper output)
     {
         public string ProviderId => "openai";
         public (string Endpoint, string RequestBodyJson) PrepareAuditCapture(ReasonerInvocationRequest request) =>
-            ("https://fixture.invalid/", OpenAiResponsesAdapter.BuildRequestBody(request, auditCapture: true));
+            ("https://fixture.invalid/", OpenAiResponsesAdapter.BuildRequestBody(request));
         public ReasonerInvocationRequest? LastRequest { get; private set; }
         public Task<AdapterCallOutcome> InvokeAsync(ReasonerInvocationRequest request, CancellationToken cancellationToken)
         {

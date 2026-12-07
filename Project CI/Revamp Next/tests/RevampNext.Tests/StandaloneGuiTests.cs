@@ -1,7 +1,6 @@
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using RevampNext.App;
 using RevampNext.Core;
@@ -87,7 +86,7 @@ public sealed class StandaloneGuiTests
             Assert.Single(Control<ItemsControl>(w, "ClaimsItemsControl").Items); Assert.Single(Control<ItemsControl>(w, "UnknownsItemsControl").Items);
             Assert.False(Control<TextBox>(w, "TechnicalDetailsBox").IsVisible);
             Invoke(w, "SelectSection", "Problem");
-            foreach (var name in new[] { "SubmitReasonerButton", "AttachFileButton", "PasteImageButton", "FindFileButton" }) Assert.True(Control<Button>(w, name).IsVisible);
+            foreach (var name in new[] { "SubmitReasonerButton", "AttachFileButton", "FindFileButton" }) Assert.True(Control<Button>(w, name).IsVisible);
             Assert.Equal("Chạy Revamp", Control<Button>(w, "SubmitReasonerButton").Content);
         }
         finally { w.Close(); }
@@ -168,7 +167,47 @@ public sealed class StandaloneGuiTests
         finally { if (gate.CurrentCount == 0) gate.Release(); w.Close(); }
     });
     [Fact]
-    public Task ClipboardCaptureThumbnailAndSettingsPrimaryAdvanced() => GuiHardeningTests.OnUi(async () =>
+    public Task MissingLegacyBlobRendersMetadataHistoryAndCanBeRemovedWithoutChangingOldRevision() => GuiHardeningTests.OnUi(async () =>
+    {
+        using var files = new StandaloneAttachmentTests(); var store = new IssueStore(Path.Combine(files.Root, "data"));
+        var adapter = new StandaloneRequestTests.Adapter();
+        using var coord = new IssueCoordinator(store, new(), new HardeningTests.Cred(), adapter);
+        var issue = await coord.CreateIssueAsync("Legacy", "Analyze", "");
+        var call = (await coord.SubmitReasonerCallAsync(issue.IssueId, new())).CallRecord;
+        var image = TextOnlyCleanupTests.SeedLegacyImage(store, store.LoadIssue(issue.IssueId));
+        call.EffectiveInput.IncludedAttachments = [new(image.AttachmentId, image.DisplayName, image.SourceKind,
+            image.MediaType, image.ByteSize, image.SourceSha256, image.SnapshotSha256, false, "Image", 2)];
+        store.SaveCall(issue.IssueId, call);
+        var w = new MainWindow(coord, store.DataRoot);
+        try
+        {
+            await Open(w, issue.IssueId);
+            var list = Control<StackPanel>(w, "AttachmentList"); Assert.Single(list.Children);
+            Assert.Empty(Descendants<Image>(list));
+            var metadata = string.Join(" ", Descendants<TextBlock>(list).Select(t => t.Text));
+            Assert.Contains("old.png", metadata); Assert.Contains("image/png", metadata);
+            Assert.Contains("không được hỗ trợ", metadata); Assert.DoesNotContain("Không đọc được", metadata);
+            Assert.Contains(image.SnapshotSha256, Control<TextBlock>(w, "SourcesText").Text);
+            Control<TextBox>(w, "ProblemBox").Text = "Edited while selected";
+            Assert.True(await (Task<bool>)Invoke(w, "SaveRevisionAsync")!);
+            Assert.Equal(new[] { image.AttachmentId }, store.LoadIssue(issue.IssueId).Revisions.Last().ActiveAttachmentIds);
+            Click(w, "SubmitReasonerButton");
+            await w.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+            Assert.Contains("chỉ nhận nguồn dạng văn bản", Control<TextBlock>(w, "ErrorDetailText").Text);
+            Assert.Single(adapter.Requests); // Only the seeded historical call.
+            Descendants<Button>(list).Single(b => (string)b.Content == "Gỡ tệp").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.True(await (Task<bool>)Invoke(w, "SaveRevisionAsync")!);
+            var removed = store.LoadIssue(issue.IssueId);
+            Assert.Empty(removed.Revisions.Last().ActiveAttachmentIds);
+            Assert.Equal(new[] { image.AttachmentId }, removed.Revisions[0].ActiveAttachmentIds);
+            Assert.Equal(new[] { image.AttachmentId }, removed.Revisions[1].ActiveAttachmentIds);
+            Assert.Contains(image, removed.Attachments);
+            Assert.False(File.Exists(store.AttachmentPath(issue.IssueId, image.AttachmentId)));
+        }
+        finally { w.Close(); }
+    });
+    [Fact]
+    public Task NormalTextPasteNoImageButtonAndSettingsPrimaryAdvanced() => GuiHardeningTests.OnUi(async () =>
     {
         using var files = new StandaloneAttachmentTests(); var store = new IssueStore(Path.Combine(files.Root, "data"));
         using var coord = new IssueCoordinator(store, new(), new HardeningTests.Cred(), new StandaloneRequestTests.Adapter());
@@ -177,13 +216,23 @@ public sealed class StandaloneGuiTests
         try
         {
             await Open(w, issue.IssueId);
-            using var stream = new MemoryStream(StandaloneAttachmentTests.Png());
-            var decoder = new PngBitmapDecoder(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
-            Clipboard.SetImage(decoder.Frames[0]); Click(w, "PasteImageButton");
-            Assert.Single(Control<StackPanel>(w, "AttachmentList").Children);
-            Assert.Single(Descendants<Image>(Control<StackPanel>(w, "AttachmentList")));
-            Clipboard.Clear(); Assert.True(await (Task<bool>)Invoke(w, "SaveRevisionAsync")!);
-            var record = Assert.Single(store.LoadIssue(issue.IssueId).Attachments); Assert.Null(record.OriginalPath); Assert.Null(record.SourceSha256);
+            Assert.Null(w.FindName("PasteImageButton"));
+            w.Show(); Invoke(w, "SelectSection", "Problem");
+            var problem = Control<TextBox>(w, "ProblemBox");
+            problem.Focus(); problem.SelectAll();
+            Clipboard.SetText("Văn bản dán bình thường");
+            System.Windows.Input.ApplicationCommands.Paste.Execute(null, problem);
+            Assert.Equal("Văn bản dán bình thường", problem.Text);
+            Assert.Empty(Control<StackPanel>(w, "AttachmentList").Children);
+            Assert.True(await (Task<bool>)Invoke(w, "SaveRevisionAsync")!);
+            Assert.Equal(problem.Text, store.LoadIssue(issue.IssueId).ProblemStatement);
+            Assert.Empty(store.LoadIssue(issue.IssueId).Attachments);
+            Clipboard.SetImage(System.Windows.Media.Imaging.BitmapSource.Create(1, 1, 96, 96,
+                System.Windows.Media.PixelFormats.Bgra32, null, new byte[4], 4));
+            System.Windows.Input.ApplicationCommands.Paste.Execute(null, problem);
+            Assert.Equal("Văn bản dán bình thường", problem.Text);
+            Assert.Empty(Control<StackPanel>(w, "AttachmentList").Children);
+            Assert.Empty(((AttachmentDraft)Invoke(w, "GetSourceDraft", issue.IssueId)!).Candidates);
             var settings = new SettingsWindow(coord, new(), () => { });
             var advanced = Descendants<Expander>(settings).Single(); Assert.False(advanced.IsExpanded);
             Assert.Contains(Control<TextBox>(settings, "WorkspaceRootBox"), Descendants<TextBox>(settings));

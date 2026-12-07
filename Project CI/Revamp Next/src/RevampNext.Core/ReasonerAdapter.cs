@@ -8,10 +8,10 @@ public sealed record ReasonerInvocationRequest(
     string UserPayload,
     int MaxOutputTokens,
     int TimeoutSeconds,
-    IReadOnlyList<RequestContentPart>? AttachmentParts = null)
+    IReadOnlyList<string>? TextAttachments = null)
 {
-    public IReadOnlyList<RequestContentPart>? AttachmentParts { get; } =
-        AttachmentParts is null ? null : Array.AsReadOnly(AttachmentParts.ToArray());
+    public IReadOnlyList<string> TextAttachments { get; } =
+        Array.AsReadOnly(TextAttachments?.ToArray() ?? []);
 }
 
 public enum AdapterOutcomeKind

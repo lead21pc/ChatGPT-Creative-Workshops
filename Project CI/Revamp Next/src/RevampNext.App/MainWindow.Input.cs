@@ -1,8 +1,6 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
-using System.Windows.Media.Imaging;
 using Microsoft.Win32;
 using RevampNext.Core;
 
@@ -44,32 +42,19 @@ public partial class MainWindow
         ScopeBox.LostFocus += (_, _) => { if (_currentView is not null) _scopeDrafts[_currentView.Issue.IssueId] = ScopeBox.Text; };
         var actions = new WrapPanel(); ProblemPage.Children.Add(actions);
         Add("Đính kèm tệp", "AttachFileButton", (_, _) => PickFiles(), actions);
-        Add("Dán ảnh", "PasteImageButton", (_, _) => PasteImage(), actions);
         Add("Tìm tệp", "FindFileButton", async (_, _) => await FindFilesAsync(), actions);
-        ProblemPage.Children.Add(new TextBlock { Text = "Ảnh được gửi nguyên trạng. Revamp không tự che thông tin bí mật trong ảnh.", TextWrapping = TextWrapping.Wrap });
         ProblemPage.Children.Add(AttachmentList);
         var saveRun = new WrapPanel(); ProblemPage.Children.Add(saveRun);
         MoveControl(SaveRevisionButton, saveRun); MoveControl(SubmitReasonerButton, saveRun);
         OverviewPage.Children.Insert(1, new TextBlock { Text = "Nguồn của lần phân tích", FontWeight = FontWeights.Bold, Margin = new Thickness(0, 12, 0, 4) });
         OverviewPage.Children.Insert(2, SourcesText);
-        PreviewKeyDown += (_, e) =>
-        {
-            if (e.Key == Key.V && Keyboard.Modifiers == ModifierKeys.Control && Clipboard.ContainsImage())
-            { e.Handled = true; PasteImage(); }
-        };
+
     }
     private readonly Dictionary<string, string> _scopeDrafts = new();
     private void Add(string label, string name, RoutedEventHandler handler, Panel parent)
     {
         var button = new Button { Content = label, Name = name }; button.Click += handler;
         if (!string.IsNullOrEmpty(name)) RegisterName(name, button); parent.Children.Add(button);
-    }
-    private CandidateSnapshot CaptureFile(string id, string path)
-    {
-        if (!SourceResolver.Supported(path)) throw new InvalidDataException("Loại tệp chưa được hỗ trợ; hãy chọn văn bản UTF-8 hoặc ảnh PNG/JPEG.");
-        if (new[] { ".png", ".jpg", ".jpeg" }.Contains(Path.GetExtension(path).ToLowerInvariant()))
-            return AttachmentCapture.Image(id, Path.GetFileName(path), path, AttachmentCapture.ReadBounded(path, new AttachmentLimits().MaxImageBytes), "");
-        return AttachmentCapture.TextFile(id, path);
     }
     private void AcceptCandidate(CandidateSnapshot candidate)
     {
@@ -87,35 +72,11 @@ public partial class MainWindow
         try
         {
             var picker = new OpenFileDialog { Multiselect = true, InitialDirectory = SourceResolver.Root(_config.WorkspaceRoot, ScopeBox.Text),
-                Filter = "Tệp văn bản và ảnh|*.md;*.txt;*.cs;*.xaml;*.json;*.xml;*.yaml;*.yml;*.csv;*.py;*.js;*.ts;*.html;*.css;*.ps1;*.csproj;*.png;*.jpg;*.jpeg" };
+                Filter = "Tệp văn bản|*.md;*.txt;*.cs;*.xaml;*.json;*.xml;*.yaml;*.yml;*.csv;*.py;*.js;*.ts;*.html;*.css;*.ps1;*.csproj" };
             if (picker.ShowDialog(this) == true)
-                foreach (var path in picker.FileNames) AcceptCandidate(CaptureFile(id, path));
+                foreach (var path in picker.FileNames) AcceptCandidate(AttachmentCapture.TextFile(id, path));
         }
         catch (Exception ex) { ShowError("Chưa đính kèm được tệp", ex.Message); }
-    }
-    private sealed class BoundedImageStream(long cap) : MemoryStream
-    {
-        public override void Write(byte[] buffer, int offset, int count)
-        { if (Position + count > cap) throw new InvalidDataException("Ảnh vượt giới hạn dung lượng."); base.Write(buffer, offset, count); }
-        public override void Write(ReadOnlySpan<byte> buffer)
-        { if (Position + buffer.Length > cap) throw new InvalidDataException("Ảnh vượt giới hạn dung lượng."); base.Write(buffer); }
-        public override void SetLength(long value)
-        { if (value > cap) throw new InvalidDataException("Ảnh vượt giới hạn dung lượng."); base.SetLength(value); }
-    }
-    private void PasteImage()
-    {
-        if (_currentView is null) return;
-        var id = _currentView.Issue.IssueId;
-        try
-        {
-            var bitmap = Clipboard.GetImage() ?? throw new InvalidDataException("Clipboard chưa có ảnh.");
-            if ((long)bitmap.PixelWidth * bitmap.PixelHeight > new AttachmentLimits().MaxImagePixelCount)
-                throw new InvalidDataException("Ảnh vượt giới hạn số điểm ảnh.");
-            var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
-            using var bytes = new BoundedImageStream(new AttachmentLimits().MaxImageBytes); encoder.Save(bytes);
-            AcceptCandidate(AttachmentCapture.Image(id, "Ảnh clipboard.png", null, bytes.ToArray(), "image/png"));
-        }
-        catch (Exception ex) { ShowError("Chưa dán được ảnh", ex.Message); }
     }
     private void RenderSourceInput()
     {
@@ -130,17 +91,8 @@ public partial class MainWindow
             var record = candidate?.Record ?? issue.Attachments.Single(a => a.AttachmentId == attachmentId);
             var row = new StackPanel { Margin = new Thickness(0, 8, 0, 8) };
             row.Children.Add(new TextBlock { Text = $"{record.DisplayName} ({record.ByteSize:N0} byte)" + (candidate is null ? " — đã lưu" : " — bản nháp"), TextWrapping = TextWrapping.Wrap });
-            if (record.MediaType.StartsWith("image/"))
-            {
-                try
-                {
-                    using var stream = new MemoryStream(candidate?.CopyBytes() ?? _coordinator.LoadAttachmentSnapshot(id, attachmentId));
-                    var image = new BitmapImage(); image.BeginInit(); image.CacheOption = BitmapCacheOption.OnLoad;
-                    image.DecodePixelWidth = 180; image.StreamSource = stream; image.EndInit(); image.Freeze();
-                    row.Children.Add(new Image { Source = image, MaxHeight = 120, HorizontalAlignment = HorizontalAlignment.Left });
-                }
-                catch (Exception ex) { row.Children.Add(new TextBlock { Text = "Không đọc được ảnh đã lưu: " + SecretSanitizer.Sanitize(ex.Message).SanitizedText, TextWrapping = TextWrapping.Wrap }); }
-            }
+            if (record.MediaType != "text/plain")
+                row.Children.Add(new TextBlock { Text = $"Nguồn cũ ({record.MediaType}) · không được hỗ trợ cho lần chạy mới. Hãy gỡ tệp và lưu trước khi chạy.", TextWrapping = TextWrapping.Wrap });
             var buttons = new WrapPanel(); row.Children.Add(buttons);
             if (candidate is not null && record.DataWasSanitized)
             {
@@ -190,7 +142,7 @@ public partial class MainWindow
             var matches = await Task.Run(() => SourceResolver.Search(root, term));
             if (_currentView?.Issue.IssueId != id) return;
             var path = Choose("Kết quả tìm tệp", matches.Count == 0 ? "Không tìm thấy tệp trong phạm vi đã chọn." : "Chọn đúng tệp để đính kèm.", matches);
-            if (path is not null) AcceptCandidate(CaptureFile(id, path));
+            if (path is not null) AcceptCandidate(AttachmentCapture.TextFile(id, path));
         }
         catch (Exception ex) { ShowError("Chưa tìm được tệp", ex.Message); }
     }
@@ -207,7 +159,7 @@ public partial class MainWindow
             if (action == "Giữ bản đã lưu") keep.Add(source.AttachmentId);
             else
             {
-                if (source.State == "CHANGED") AcceptCandidate(CaptureFile(id, record.OriginalPath!));
+                if (source.State == "CHANGED") AcceptCandidate(AttachmentCapture.TextFile(id, record.OriginalPath!));
                 var ids = GetSelectedAttachmentIds(id); ids.Remove(source.AttachmentId); _attachmentSelections[id] = ids;
                 RenderSourceInput(); RenderDraftIndicators(); return null;
             }
@@ -222,7 +174,7 @@ public partial class MainWindow
             else
             {
                 if (action == "Chọn tệp khác") PickFiles();
-                else AcceptCandidate(CaptureFile(id, action == "Đính kèm" ? mention.Matches[0] : action));
+                else AcceptCandidate(AttachmentCapture.TextFile(id, action == "Đính kèm" ? mention.Matches[0] : action));
                 return null; // User reviews/saves the candidate before another Run.
             }
         }

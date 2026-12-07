@@ -265,14 +265,14 @@ public sealed class OpenAiResponsesAdapter : IReasonerAdapter, IDisposable
     public (string Endpoint, string RequestBodyJson) PrepareAuditCapture(ReasonerInvocationRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        // Local lookup only. Never include auth or binary image data in the durable capture.
+        // Local lookup only. Never include credentials in the durable capture.
         string? secret = null;
         try { secret = _credentialStore.ReadSecret(request.CredentialTargetName); }
         catch { /* InvokeAsync reports credential-read failures without sending HTTP. */ }
-        return (_endpoint.AbsoluteUri, SecretSanitizer.SanitizeCapture(BuildRequestBody(request, auditCapture: true), [secret]));
+        return (_endpoint.AbsoluteUri, SecretSanitizer.SanitizeCapture(BuildRequestBody(request), [secret]));
     }
 
-    public static string BuildRequestBody(ReasonerInvocationRequest request, bool auditCapture = false)
+    public static string BuildRequestBody(ReasonerInvocationRequest request)
     {
         var payloadNode = new JsonObject
         {
@@ -283,13 +283,11 @@ public sealed class OpenAiResponsesAdapter : IReasonerAdapter, IDisposable
                 new JsonObject
                 {
                     ["role"] = "user",
-                    ["content"] = request.AttachmentParts is not { Count: > 0 } ? JsonValue.Create(request.UserPayload) :
-                        new JsonArray(new[] { RequestContentPart.Text(request.UserPayload) }
-                            .Concat(request.AttachmentParts).Select(p => (JsonNode)new JsonObject {
-                                ["type"] = p.Kind == RequestContentKind.Text ? "input_text" : "input_image",
-                                [p.Kind == RequestContentKind.Text ? "text" : "image_url"] = p.Kind == RequestContentKind.Text ? p.Content : auditCapture
-                                    ? $"[IMAGE AttachmentId={p.AttachmentId}; SnapshotSha256={p.SnapshotSha256}; ByteSize={p.ByteSize}]"
-                                    : $"data:{p.MediaType};base64,{Convert.ToBase64String(p.CopyImageBytes())}"
+                    ["content"] = request.TextAttachments.Count == 0 ? JsonValue.Create(request.UserPayload) :
+                        new JsonArray(new[] { request.UserPayload }
+                            .Concat(request.TextAttachments).Select(text => (JsonNode)new JsonObject {
+                                ["type"] = "input_text",
+                                ["text"] = text
                             }).ToArray())
                 }
             },
