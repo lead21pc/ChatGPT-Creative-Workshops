@@ -1,6 +1,6 @@
 import { isCliProfileKind } from "../adapters/factory";
 import { DEFAULT_AIS_SETTINGS, DEFAULT_FALLBACK_SETTINGS } from "../hub/orchestrator";
-import { commitSettingsSaveWithDeferredSecrets } from "../hub/persistence";
+import { normalizeAppSettings, commitSettingsSaveWithDeferredSecrets } from "../hub/persistence";
 import type { AppSettings, ProviderProfile } from "../hub/types";
 
 export type SettingsSectionId = "hub" | "models" | "ais" | "fallback" | "credentials";
@@ -255,35 +255,10 @@ export function validateSettingsDraft(draft: AppSettings): SettingsValidationRes
     );
   }
 
-  if (draft.activeRouterProfileId && !profileById.has(draft.activeRouterProfileId)) {
-    pushError(
-      "models",
-      "activeRouterProfileId",
-      "Router profile đang chọn không tồn tại trong danh sách profile."
-    );
-  }
-
   const ais = { ...DEFAULT_AIS_SETTINGS, ...(draft.ais ?? {}) };
   if (ais.timeBudgetSecs != null && (!Number.isFinite(ais.timeBudgetSecs) || ais.timeBudgetSecs < 1 || ais.timeBudgetSecs > 2_147_483)) {
     pushError("ais", "ais.timeBudgetSecs", "AIS time budget must be between 1 and 2147483 seconds.");
   }
-  if (ais.preferredCliProfileId) {
-    const cliTarget = profileById.get(ais.preferredCliProfileId);
-    if (!cliTarget) {
-      pushError(
-        "ais",
-        "ais.preferredCliProfileId",
-        "Profile CLI cho AIS Native không tồn tại trong danh sách profile."
-      );
-    } else if (!isCliProfileKind(cliTarget.kind)) {
-      pushError(
-        "ais",
-        "ais.preferredCliProfileId",
-        "Profile cho AIS Native phải là Codex CLI hoặc Claude CLI."
-      );
-    }
-  }
-
   const braveRef = ais.braveSecretRef.trim();
   if (!braveRef) {
     pushError(
@@ -318,11 +293,10 @@ export function validateSettingsDraft(draft: AppSettings): SettingsValidationRes
   }
 
   const normalizedDraft: AppSettings = {
-    ...draft,
-    hubDir: draft.hubDir.trim(),
+    ...normalizeAppSettings(draft),
     profiles: normalizedProfiles,
     ais: {
-      ...ais,
+      timeBudgetSecs: ais.timeBudgetSecs,
       braveSecretRef: braveRef || DEFAULT_AIS_SETTINGS.braveSecretRef,
     },
     fallback,

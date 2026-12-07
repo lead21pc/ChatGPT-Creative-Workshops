@@ -1,6 +1,6 @@
+import type { ExecutionStepRecord } from "../hub/legacyTrace";
 import type {
   ExecutionState,
-  ExecutionStepRecord,
   ExecutorCapabilities,
   ProviderProfile,
   TurnTrace,

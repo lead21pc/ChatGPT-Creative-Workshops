@@ -13,16 +13,6 @@ export type ExecutionState =
   | "executed_failed"
   | "execution_unknown";
 
-export interface ReadEvidence {
-  relPath: string;
-  moduleId: string;
-  packageId?: string;
-  runtimeRole: string;
-  status: string;
-  version: string;
-  byteLength: number;
-}
-
 export type AuthoringForm = "/AT" | "/AT P1" | "/AT P2";
 
 export interface AuthoringDirective {
@@ -39,46 +29,6 @@ export interface ParsedDirectives {
   authoringRejectedReason: string | null;
   searchSpans: SearchDirectiveSpan[];
   searchWarnings: string[];
-}
-
-export interface HubEvidenceRequirement {
-  id: string;
-  scope: string;
-}
-
-export interface HubEvidenceDecision {
-  needed: boolean;
-  requirements: HubEvidenceRequirement[];
-}
-
-export interface DependencyEdge {
-  from: string;
-  to: string;
-}
-
-export interface PortionResolution {
-  id: string;
-  scope: string;
-  reason: string;
-  requestedPackages: string[];
-  resolvedPackages: string[];
-  directDependencyEdges: DependencyEdge[];
-  selectedLeaves: Record<string, string[]>;
-  evidenceRequirementIds?: string[];
-  needsAis: boolean;
-  aisScope: string;
-  status: "ready" | "partial_blocked" | "blocked";
-  blockers: string[];
-}
-
-export interface ExecutionStepRecord {
-  seq: number;
-  phase: "source_load" | "router" | "package_leaf_select" | "ais" | "main";
-  portionId?: string;
-  executorId: string;
-  executorKind: ProviderKind | "deterministic" | "ais_service";
-  state: ExecutionState;
-  detail?: string;
 }
 
 export interface ExecutorCapabilities {
@@ -101,11 +51,7 @@ export type TurnPhase =
   | "done"
   | "error";
 
-export interface TurnTrace {
-  tasks?: import("./taskState").Task[];
-  informationAttempts?: import("./taskState").InformationAttempt[];
-  originalUserMessage?: string;
-  historyMessageIds?: string[];
+export interface TraceCommon {
   turnId?: string;
   historyContextMode?: HistoryContextMode;
   historyMessageCount?: number;
@@ -114,29 +60,30 @@ export interface TurnTrace {
   aisElapsedMs?: number;
   startedAt: string;
   elapsedMs: number;
-  routerProfileName: string;
-  routerModel: string;
   mainProfileName: string;
   mainModel: string;
   authoringForm: AuthoringForm | null;
-  selectedPackages: string[];
-  selectedLeaves: string[];
-  loadedFiles: string[];
-  portions?: PortionResolution[];
-  readEvidence?: ReadEvidence[];
   executionState?: ExecutionState;
-  executionSteps?: ExecutionStepRecord[];
   mainCapabilities?: ExecutorCapabilities;
-  hubEvidence?: HubEvidenceDecision;
   ais: EvidencePacket;
-  routeReason: string;
-  routerUsage?: TokenUsage;
-  aisUsage?: TokenUsage;
   mainUsage?: TokenUsage;
   totalUsage?: TokenUsage;
   fallbacks: FallbackRecord[];
   warnings: string[];
   blockers: string[];
+}
+
+export interface CurrentTurnTrace extends TraceCommon {
+  tasks: import("./taskState").Task[];
+  informationAttempts?: import("./taskState").InformationAttempt[];
+  originalUserMessage?: string;
+  historyMessageIds?: string[];
+}
+
+export type TurnTrace = CurrentTurnTrace | import("./legacyTrace").LegacyTurnTrace;
+
+export function isCurrentTurnTrace(trace: TurnTrace): trace is CurrentTurnTrace {
+  return "tasks" in trace && Array.isArray(trace.tasks);
 }
 
 export interface ChatMessage {
@@ -194,9 +141,7 @@ export interface LocalTokenBudget {
 
 export interface AppSettings {
   uiLanguage?: UiLanguage;
-  hubDir: string;
   activeMainProfileId: string;
-  activeRouterProfileId: string | null;
   profiles: ProviderProfile[];
   ais?: AisSettings;
   fallback?: FallbackSettings;

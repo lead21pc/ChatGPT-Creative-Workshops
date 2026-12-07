@@ -3,9 +3,10 @@ import { useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import type { TokenUsage } from "../adapters/types";
 import type { AisReadLevel } from "../ais/types";
-import type { TurnTrace } from "../hub/types";
+import { isCurrentTurnTrace, type CurrentTurnTrace, type TurnTrace } from "../hub/types";
 import {
   buildTraceDetailModel,
+  buildLegacyTraceDetailModel,
   buildTraceSummary,
   formatFallbackPhase,
   type SummaryTone,
@@ -60,7 +61,7 @@ export function TracePanel({ trace }: Props) {
   const { t, owned } = useUiText();
   const [open, setOpen] = useState(false);
   const summary = buildTraceSummary(trace);
-  const detail = buildTraceDetailModel(trace);
+  const legacy = isCurrentTurnTrace(trace) ? null : trace;
 
   return (
     <div className="trace-box">
@@ -118,14 +119,14 @@ export function TracePanel({ trace }: Props) {
                   <span className="chip">{trace.mainCapabilities.networkBoundary}</span>
                 )}
               </div>
-              {!trace.tasks && <div>
-                <strong>Router:</strong> {trace.authoringForm ? t("Deterministic parser (0 tokens)") : trace.routerProfileName} ({trace.routerModel})
-                {trace.routerUsage ? ` — ${owned(formatUsage(trace.routerUsage))}` : ""}
+              {legacy && <div>
+                <strong>Router:</strong> {trace.authoringForm ? t("Deterministic parser (0 tokens)") : legacy.routerProfileName} ({legacy.routerModel})
+                {legacy.routerUsage ? ` — ${owned(formatUsage(legacy.routerUsage))}` : ""}
               </div>}
               {trace.ais.status !== "NOT_NEEDED" && (
                 <div>
                   <strong>AIS:</strong> {trace.ais.executor} ({trace.ais.status})
-                  {trace.aisUsage ? ` — ${owned(formatUsage(trace.aisUsage))}` : ""}
+                  {legacy?.aisUsage ? ` — ${owned(formatUsage(legacy.aisUsage))}` : ""}
                 </div>
               )}
               <div>
@@ -138,7 +139,7 @@ export function TracePanel({ trace }: Props) {
                 </div>
               )}
 
-              <div>{t("Coverage")}: {!trace.tasks && <>Router {t(trace.usageCompleteness?.router ?? "unknown")} · AIS {t(trace.usageCompleteness?.ais ?? "unknown")} · </>}Main {t(trace.usageCompleteness?.main ?? "unknown")} · {t(trace.usageCompleteness?.total ?? "unknown")}</div>
+              <div>{t("Coverage")}: {legacy && <>Router {t(trace.usageCompleteness?.router ?? "unknown")} · AIS {t(trace.usageCompleteness?.ais ?? "unknown")} · </>}Main {t(trace.usageCompleteness?.main ?? "unknown")} · {t(trace.usageCompleteness?.total ?? "unknown")}</div>
               {trace.historyMessageCount !== undefined && <div>
                 {t("History context")}: {trace.authoringForm === "/AT" ? t("Current request only (/AT)")
                   : t(trace.historyContextMode === "boundary" ? "Since boundary" : "Full")}
@@ -146,10 +147,10 @@ export function TracePanel({ trace }: Props) {
                 {" · "}{t("History payload bytes")}: {trace.historyPayloadBytes}
               </div>}
               {trace.aisElapsedMs !== undefined && <div>{t("AIS elapsed")}: {(trace.aisElapsedMs / 1000).toFixed(1)}s</div>}
-              {trace.executionSteps && trace.executionSteps.length > 0 && (
+              {legacy?.executionSteps && legacy.executionSteps.length > 0 && (
                 <div>
-                  <strong>{t("Các bước thực thi (")}{trace.executionSteps.length}):</strong>
-                  {trace.executionSteps.map((st) => (
+                  <strong>{t("Các bước thực thi (")}{legacy.executionSteps.length}):</strong>
+                  {legacy.executionSteps.map((st) => (
                     <div key={`${st.seq}-${st.phase}-${st.executorId}`}>
                       <span
                         className={`chip ${
@@ -201,7 +202,19 @@ export function TracePanel({ trace }: Props) {
             </div>
           </details>
 
-          {trace.tasks && <details className="trace-section">
+          <TraceContent trace={trace} />
+
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function CurrentTraceView({ trace }: { trace: CurrentTurnTrace }) {
+  const { t, owned } = useUiText();
+  const detail = buildTraceDetailModel(trace);
+  return <div data-trace-kind="current">
+          <details className="trace-section">
             <summary>{t("Tasks and evidence needs")}</summary>
             <div className="trace-section-body">
               {trace.tasks.map((task) => <div key={task.id}>
@@ -219,8 +232,37 @@ export function TracePanel({ trace }: Props) {
                 {attempt.error && <div>{attempt.error}</div>}
               </div>)}
             </div>
-          </details>}
-          {!trace.tasks && <details className="trace-section">
+          </details>
+    {trace.ais.status !== "NOT_NEEDED" && <details className="trace-section">
+      <summary>{t("Nguồn quan sát được (")}{detail.ais.observedSourceCount}) · {trace.ais.status}</summary>
+      <div className="trace-section-body">
+        {trace.ais.queries.map((query, i) => <div key={i}>{query}</div>)}
+        {detail.ais.observedSources.map((source) => <div key={source.index}>
+          <a href={source.url} target="_blank" rel="noreferrer">{source.title || source.url}</a>
+          {" · "}{owned(readLevelLabel(source.readLevel))}
+          {source.snippet && <div>{source.snippet}</div>}
+          {source.error && <div>{source.error}</div>}
+        </div>)}
+        {detail.ais.actualReads !== null && <div>
+          <strong>{t("Nguồn thực sự đọc (")}{detail.ais.actualReadCount}):</strong>
+          {detail.ais.actualReads.map((source) => <div key={source.index}>
+            <a href={source.url} target="_blank" rel="noreferrer">{source.title || source.url}</a>
+          </div>)}
+        </div>}
+        {trace.ais.supportedFindings.map((finding, i) => <div key={i}>{finding}</div>)}
+        {trace.ais.conflicts.map((conflict, i) => <div key={i}>{conflict}</div>)}
+        {trace.ais.decisiveGaps.map((gap, i) => <div key={i}>{gap}</div>)}
+      </div>
+    </details>}
+  </div>;
+}
+
+export function LegacyTraceView({ trace }: { trace: import("../hub/legacyTrace").LegacyTurnTrace }) {
+  const { t, owned } = useUiText();
+  const detail = buildLegacyTraceDetailModel(trace);
+  const summary = buildTraceSummary(trace);
+  return <div data-trace-kind="legacy">
+          <details className="trace-section">
             <summary>{" "}{t("Nguồn &amp; định tuyến (")}{trace.loadedFiles.length}{" "}{t("tệp")}{" "}{trace.portions ? ` · ${trace.portions.length} portion` : ""})
             </summary>
             <div className="trace-section-body">
@@ -295,7 +337,7 @@ export function TracePanel({ trace }: Props) {
                 </div>
               )}
             </div>
-          </details>}
+          </details>
 
           {trace.ais.status !== "NOT_NEEDED" && (
             <details className="trace-section">
@@ -429,8 +471,9 @@ export function TracePanel({ trace }: Props) {
               </div>
             </details>
           )}
-        </div>
-      )}
-    </div>
-  );
+  </div>;
+}
+
+export function TraceContent({ trace }: Props) {
+  return isCurrentTurnTrace(trace) ? <CurrentTraceView trace={trace} /> : <LegacyTraceView trace={trace} />;
 }

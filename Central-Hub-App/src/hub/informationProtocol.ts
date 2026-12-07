@@ -4,10 +4,10 @@ import { stripCodeBlocksAndSpans } from "../ais/citationAndBoundary";
 
 export const PROTOCOL = `Return a single JSON object, no prose outside JSON. No execution state fields are allowed.
 Initial response (a single direct task with no evidence needs or dependencies may use evaluations:[] and RESPOND complete:true):
-{"tasks":[{"id":"T1","objective":"...","constraints":[],"dependencies":[],"specialistContributions":[],"evidenceNeeds":[{"id":"E1","question":"...","constraints":[]}]}],"evaluations":[],"nextStep":{"action":"SEARCH|READ|RESPOND",...}}
+{"tasks":[{"id":"T1","objective":"...","constraints":[],"dependencies":[],"specialistContributions":[],"specialistDecisionBasis":"Baseline is sufficient for this single factual question.","evidenceNeeds":[{"id":"E1","question":"...","constraints":[]}]}],"evaluations":[],"nextStep":{"action":"SEARCH|READ|RESPOND",...}}
 Research response: {"evaluations":[{"taskId":"T1","evidenceNeeds":[{"id":"E1","question":"...","constraints":[],"sufficient":false,"findings":[]}],"sufficient":false,"result":null,"unresolved":[]}],"nextStep":{...}}
 Omit tasks after initial resolution. Accepted tasks/objectives/constraints/dependencies are locked. Evidence needs are upserts, never deletions. Existing need constraints are locked, questions may be refined within the objective. New need IDs must be unique across this turn.
-Specialist IDs available are listed separately; propose them only on initial tasks. Any selected specialist requires reevaluation with its instruction before its task result or next step can be used.
+Specialist IDs available are listed separately; select them only on initial tasks. Each initial task requires a nonempty specialistDecisionBasis: a short summary of why the selected contributions materially affect reasoning/evaluation, or why baseline is sufficient for an empty selection. Do not provide private reasoning. specialistContributions alone defines specialist state; the basis is not proof of semantic correctness. Research must not change specialist selection or decision basis. Any selected specialist requires reevaluation with its instruction before its task result or next step can be used.
 Finding: {"text":"...","sourceIds":["E1:S1"],"conditions":[],"conflicts":[],"gaps":[],"support":"supported|partial|unsupported"}. Do not mark a need sufficient with gaps/conflicts or without supported findings grounded in successful reads.
 Result: {"text":"...","sourceIds":[],"currentCheckSourceIds":[]}. Include all cited IDs. Current/freshness claims require currentCheckSourceIds with current successful actions. Use exact source URLs in Markdown citations. Never cite unread sources as support.
 SEARCH: {"action":"SEARCH","taskId":"T1","evidenceNeedId":"E1","query":"...","reason":"material gap this can reduce"}
@@ -49,6 +49,7 @@ export const INITIAL_PROPOSAL_SCHEMA = protocolObject({
   tasks: { type: "array", items: protocolObject({
     id: textSchema, objective: textSchema, constraints: stringsSchema, dependencies: stringsSchema,
     specialistContributions: { type: "array", items: { type: "string", enum: Object.keys(SPECIALISTS) } },
+    specialistDecisionBasis: { type: "string", minLength: 1 },
     evidenceNeeds: { type: "array", items: protocolObject(needProperties) },
   }) },
   ...proposalProperties,
@@ -95,7 +96,8 @@ function need(raw: unknown): EvidenceNeed {
 }
 export function parseTasks(raw: unknown): Task[] {
   const tasks = array(raw).map((v): Task => {
-    const o = object(v); keys(o, ["id", "objective", "constraints", "dependencies", "specialistContributions", "evidenceNeeds"]);
+    const o = object(v); keys(o, ["id", "objective", "constraints", "dependencies", "specialistContributions", "specialistDecisionBasis", "evidenceNeeds"]);
+    string(o.specialistDecisionBasis); // Kept in the model observation, not long-lived Task state.
     const specialists = strings(o.specialistContributions);
     if (specialists.some((s) => !Object.hasOwn(SPECIALISTS, s))) throw new Error("Contract: unknown specialist");
     return { id: id(o.id), objective: string(o.objective), constraints: strings(o.constraints),

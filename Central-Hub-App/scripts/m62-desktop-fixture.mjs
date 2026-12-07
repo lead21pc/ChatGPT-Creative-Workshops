@@ -17,7 +17,7 @@ const server = http.createServer(async (req, res) => {
   const scenario = JSON.parse(fs.readFileSync(path.join(root, "scenario.json"), "utf8"));
   const delay = scenario.mainDelayMs;
   if (delay) await new Promise((r) => setTimeout(r, delay));
-  const text = JSON.stringify({ tasks: [{ id: "T1", objective: "Return fixture response", constraints: [], dependencies: [], specialistContributions: [], evidenceNeeds: [] }], evaluations: [],
+  const text = JSON.stringify({ tasks: [{ id: "T1", objective: "Return fixture response", constraints: [], dependencies: [], specialistContributions: [], specialistDecisionBasis: "Baseline is sufficient for the fixture response.", evidenceNeeds: [] }], evaluations: [],
     nextStep: { action: "RESPOND", answer: "STANDALONE_LOOPBACK_OK", sourceIds: [], currentCheckSourceIds: [], complete: true } });
   const usage = { prompt_tokens: 10, completion_tokens: 10, total_tokens: 20 };
   try {
@@ -35,8 +35,8 @@ server.listen(0, "127.0.0.1", () => {
   const profile = { id: "m62-loopback", name: "M62 Loopback", kind: "openai-compatible", baseUrl, model: "fixture", apiMode: "chat_completions",
     secretRef: "", supportsTemperature: false, supportsJsonMode: true, streaming: true,
     localBudget: { enabled: true, tokenBudget: 100, cycle: "manual", warnRemainingPercent: 20, hardBlockEnabled: false, blockRemainingPercent: 20 } };
-  fs.writeFileSync(path.join(root, "settings.json"), JSON.stringify({ hubDir: "", activeMainProfileId: profile.id, activeRouterProfileId: null, profiles: [profile],
-    ais: { preferredMode: "local_pipeline", preferredCliProfileId: null, fallbackLocalMode: "local_pipeline", braveSecretRef: `test:m62:${crypto.randomUUID()}:brave`, timeBudgetSecs: 2 },
+  fs.writeFileSync(path.join(root, "settings.json"), JSON.stringify({ activeMainProfileId: profile.id, profiles: [profile],
+    ais: { braveSecretRef: `test:m62:${crypto.randomUUID()}:brave`, timeBudgetSecs: 2 },
     fallback: { enabled: false, apiProfileId: null } }));
   console.log(JSON.stringify({ appDataDir: root, baseUrl }));
 });

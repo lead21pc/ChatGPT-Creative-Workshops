@@ -1,5 +1,5 @@
 import { normalizeBudget } from "./usageLedger";
-import type { AisMode, AisSettings, FallbackSettings, LocalAisMode } from "../ais/types";
+import type { AisSettings, FallbackSettings } from "../ais/types";
 import { DEFAULT_AIS_SETTINGS, DEFAULT_FALLBACK_SETTINGS } from "./orchestrator";
 import type {
   ApiMode,
@@ -41,9 +41,7 @@ export interface ImportMergeSummary {
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   uiLanguage: "en",
-  hubDir: "",
   activeMainProfileId: "openai-default",
-  activeRouterProfileId: null,
   profiles: [
     {
       id: "openai-default",
@@ -76,17 +74,6 @@ const SUPPORTED_PROVIDER_KINDS = new Set<ProviderKind>([
   "openai-compatible",
   "cli-codex",
   "cli-claude",
-]);
-
-const SUPPORTED_AIS_MODES = new Set<AisMode>([
-  "cli_native",
-  "local_pipeline",
-  "local_tool_loop",
-]);
-
-const SUPPORTED_LOCAL_AIS_MODES = new Set<LocalAisMode>([
-  "local_pipeline",
-  "local_tool_loop",
 ]);
 
 const FORBIDDEN_SECRET_KEYS = new Set([
@@ -174,19 +161,6 @@ function normalizeProviderProfile(raw: unknown): ProviderProfile | null {
 
 function normalizeAisSettings(raw: unknown): AisSettings | undefined {
   if (!isPlainObject(raw)) return undefined;
-  const preferredMode: AisMode =
-    typeof raw.preferredMode === "string" && SUPPORTED_AIS_MODES.has(raw.preferredMode as AisMode)
-      ? (raw.preferredMode as AisMode)
-      : DEFAULT_AIS_SETTINGS.preferredMode;
-  const preferredCliProfileId =
-    typeof raw.preferredCliProfileId === "string" && raw.preferredCliProfileId.trim().length > 0
-      ? raw.preferredCliProfileId.trim()
-      : null;
-  const fallbackLocalMode: LocalAisMode =
-    typeof raw.fallbackLocalMode === "string" &&
-    SUPPORTED_LOCAL_AIS_MODES.has(raw.fallbackLocalMode as LocalAisMode)
-      ? (raw.fallbackLocalMode as LocalAisMode)
-      : DEFAULT_AIS_SETTINGS.fallbackLocalMode;
   const braveSecretRef =
     typeof raw.braveSecretRef === "string" && raw.braveSecretRef.trim().length > 0
       ? raw.braveSecretRef.trim()
@@ -194,9 +168,6 @@ function normalizeAisSettings(raw: unknown): AisSettings | undefined {
 
   return {
     timeBudgetSecs: typeof raw.timeBudgetSecs === "number" && Number.isFinite(raw.timeBudgetSecs) && raw.timeBudgetSecs > 0 ? raw.timeBudgetSecs : null,
-    preferredMode,
-    preferredCliProfileId,
-    fallbackLocalMode,
     braveSecretRef,
   };
 }
@@ -212,15 +183,8 @@ function normalizeFallbackSettings(raw: unknown): FallbackSettings | undefined {
   return { enabled, apiProfileId };
 }
 
-export function normalizeAppSettings(
-  raw: unknown,
-  detectedHubDir?: string | null
-): AppSettings {
+export function normalizeAppSettings(raw: unknown): AppSettings {
   const obj = isPlainObject(raw) ? raw : {};
-  const hubDir =
-    typeof obj.hubDir === "string" && obj.hubDir.trim().length > 0
-      ? obj.hubDir
-      : detectedHubDir || "";
 
   const seenIds = new Set<string>();
   const validProfiles: ProviderProfile[] = [];
@@ -245,20 +209,12 @@ export function normalizeAppSettings(
       ? obj.activeMainProfileId
       : finalProfiles[0].id;
 
-  const activeRouterProfileId =
-    typeof obj.activeRouterProfileId === "string" &&
-    finalProfiles.some((p) => p.id === obj.activeRouterProfileId)
-      ? obj.activeRouterProfileId
-      : null;
-
   const ais = normalizeAisSettings(obj.ais);
   const fallback = normalizeFallbackSettings(obj.fallback);
 
   return {
     uiLanguage: obj.uiLanguage === "vi" ? "vi" : "en",
-    hubDir,
     activeMainProfileId,
-    activeRouterProfileId,
     profiles: finalProfiles,
     ...(ais ? { ais } : {}),
     ...(fallback ? { fallback } : {}),
@@ -268,13 +224,13 @@ export function normalizeAppSettings(
 function isAcceptableTurnTrace(raw: unknown): raw is TurnTrace {
   if (!isPlainObject(raw)) return false;
   if (typeof raw.elapsedMs !== "number" || !Number.isFinite(raw.elapsedMs)) return false;
-  if (typeof raw.routerProfileName !== "string" || typeof raw.mainProfileName !== "string") {
+  const current = Array.isArray(raw.tasks);
+  if ((!current && typeof raw.routerProfileName !== "string") || typeof raw.mainProfileName !== "string") {
     return false;
   }
   if (
-    !Array.isArray(raw.selectedPackages) ||
-    !Array.isArray(raw.selectedLeaves) ||
-    !Array.isArray(raw.loadedFiles) ||
+    (!current && (!Array.isArray(raw.selectedPackages) ||
+      !Array.isArray(raw.selectedLeaves) || !Array.isArray(raw.loadedFiles))) ||
     !Array.isArray(raw.warnings) ||
     !Array.isArray(raw.blockers)
   ) {
@@ -409,16 +365,12 @@ export interface InitialAppLoadResult {
 export async function loadInitialAppState(deps: {
   loadSettingsEnvelope: () => Promise<PersistedLoadEnvelope>;
   loadSessionsEnvelope: () => Promise<PersistedLoadEnvelope>;
-  detectHubDir?: () => Promise<string | null>;
 }): Promise<InitialAppLoadResult> {
-  const [settingsSettled, sessionsSettled, detectedSettled] = await Promise.allSettled([
+  const [settingsSettled, sessionsSettled] = await Promise.allSettled([
     deps.loadSettingsEnvelope(),
     deps.loadSessionsEnvelope(),
-    deps.detectHubDir?.() ?? Promise.resolve(null),
   ]);
 
-  const detectedDir =
-    detectedSettled.status === "fulfilled" ? detectedSettled.value : null;
   const recoveryNotices: string[] = [];
   const unpersistedRestore = {
     settings: false,
@@ -430,7 +382,7 @@ export async function loadInitialAppState(deps: {
   if (settingsSettled.status === "fulfilled") {
     const env = settingsSettled.value;
     if (env.status === "missing") {
-      settings = normalizeAppSettings({}, detectedDir);
+      settings = normalizeAppSettings({});
     } else if (
       env.status === "ok" ||
       env.status === "recovered_from_backup" ||
@@ -438,7 +390,7 @@ export async function loadInitialAppState(deps: {
     ) {
       try {
         const parsed = JSON.parse(stripUtf8Bom(env.raw ?? "{}")) as unknown;
-        settings = normalizeAppSettings(parsed, detectedDir);
+        settings = normalizeAppSettings(parsed);
         if (env.status === "recovered_from_backup") {
           recoveryNotices.push(
             "Đã khôi phục cài đặt từ bản sao lưu settings.json.bak (tệp lỗi đã được cách ly)."
@@ -452,13 +404,13 @@ export async function loadInitialAppState(deps: {
           unpersistedRestore.errorMessage = detail;
         }
       } catch {
-        settings = normalizeAppSettings({}, detectedDir);
+        settings = normalizeAppSettings({});
         recoveryNotices.push(
           "settings.json không thể phân tích cú pháp; ứng dụng đang dùng cài đặt mặc định an toàn."
         );
       }
     } else {
-      settings = normalizeAppSettings({}, detectedDir);
+      settings = normalizeAppSettings({});
       recoveryNotices.push(
         "settings.json bị hỏng và đã được cách ly; ứng dụng đang dùng cài đặt mặc định an toàn."
       );
@@ -468,7 +420,7 @@ export async function loadInitialAppState(deps: {
       settingsSettled.reason instanceof Error
         ? settingsSettled.reason.message
         : String(settingsSettled.reason);
-    settings = normalizeAppSettings({}, detectedDir);
+    settings = normalizeAppSettings({});
     recoveryNotices.push(
       `Không đọc được settings.json (${msg}); ứng dụng đang dùng cài đặt mặc định an toàn.`
     );
@@ -842,8 +794,6 @@ export function stageProfileRemovalInDraft(params: {
       draft.activeMainProfileId === targetProfile.id
         ? remaining[0].id
         : draft.activeMainProfileId,
-    activeRouterProfileId:
-      draft.activeRouterProfileId === targetProfile.id ? null : draft.activeRouterProfileId,
   };
 
   return {

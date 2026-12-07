@@ -1,5 +1,5 @@
 import type { EvidenceSource, FallbackRecord } from "../ais/types";
-import type { ExecutionState, TurnTrace } from "../hub/types";
+import { isCurrentTurnTrace, type ExecutionState, type TurnTrace } from "../hub/types";
 
 export type SummaryTone = "ok" | "warn" | "err" | "muted" | "info";
 
@@ -28,13 +28,7 @@ export interface TraceSummaryModel {
 }
 
 export interface TraceDetailModel {
-  selectedPackages: string[];
-  selectedLeaves: string[];
   ais: {
-    requestedSpans: string[];
-    semanticScope: string | null;
-    applicability: string | null;
-    qualityTarget: string | null;
     observedSources: EvidenceSource[];
     actualReads: EvidenceSource[] | null;
     observedSourceCount: number;
@@ -121,15 +115,9 @@ export function buildTraceSummary(trace: TurnTrace): TraceSummaryModel {
     }
   }
 
-  const pkgBase =
-    trace.selectedPackages.length > 0
-      ? trace.selectedPackages.map((p) => p.replace("HUB-PKG-", "")).join(", ")
-      : "Baseline";
-  const packageLabel = trace.tasks
+  const packageLabel = isCurrentTurnTrace(trace)
     ? `${trace.tasks.length} task · ${trace.tasks.filter((t) => t.status === "complete").length} complete`
-    : trace.selectedLeaves.length > 0
-      ? `${pkgBase} [${trace.selectedLeaves.join(", ")}]`
-      : pkgBase;
+    : legacyPackageLabel(trace);
 
   const mainExecutorLabel = trace.mainModel
     ? `${trace.mainProfileName} (${trace.mainModel})`
@@ -148,7 +136,7 @@ export function buildTraceSummary(trace: TurnTrace): TraceSummaryModel {
 
   const aisRelevant = Boolean(trace.ais && trace.ais.status !== "NOT_NEEDED");
   const aisDisplay = getAisStatusDisplay(trace.ais?.status ?? "NOT_NEEDED");
-  const aisModeTag = trace.ais?.contract
+  const aisModeTag = !isCurrentTurnTrace(trace) && trace.ais?.contract
     ? `${trace.ais.contract.mode}/${trace.ais.contract.depth}`
     : null;
   const aisExecutorLabel = aisRelevant
@@ -188,24 +176,32 @@ export function buildTraceSummary(trace: TurnTrace): TraceSummaryModel {
 
 /**
  * Pure provenance derivation for the expandable Trace detail sections.
- * Preserves full package/leaf identifiers and keeps `sources` strictly distinct from `actualReads`.
+ * Keeps `sources` strictly distinct from `actualReads`; historical metadata is derived separately.
  */
 export function buildTraceDetailModel(trace: TurnTrace): TraceDetailModel {
   const observedSources = trace.ais.sources ?? [];
   const actualReads = Array.isArray(trace.ais.actualReads) ? trace.ais.actualReads : null;
 
   return {
-    selectedPackages: [...trace.selectedPackages],
-    selectedLeaves: [...trace.selectedLeaves],
     ais: {
-      requestedSpans: trace.ais.requestedSpans ?? [],
-      semanticScope: trace.ais.semanticScope?.trim() || null,
-      applicability: trace.ais.applicability?.trim() || null,
-      qualityTarget: trace.ais.qualityTarget?.trim() || null,
       observedSources,
       actualReads,
       observedSourceCount: observedSources.length,
       actualReadCount: actualReads ? actualReads.length : null,
     },
   };
+}
+
+function legacyPackageLabel(trace: import("../hub/legacyTrace").LegacyTurnTrace): string {
+  const base = trace.selectedPackages.length
+    ? trace.selectedPackages.map((p) => p.replace("HUB-PKG-", "")).join(", ") : "Baseline";
+  return trace.selectedLeaves.length ? `${base} [${trace.selectedLeaves.join(", ")}]` : base;
+}
+
+export function buildLegacyTraceDetailModel(trace: import("../hub/legacyTrace").LegacyTurnTrace) {
+  const detail = buildTraceDetailModel(trace);
+  return { ...detail, ais: { ...detail.ais,
+    requestedSpans: trace.ais.requestedSpans ?? [], semanticScope: trace.ais.semanticScope?.trim() || null,
+    applicability: trace.ais.applicability?.trim() || null, qualityTarget: trace.ais.qualityTarget?.trim() || null,
+  }, selectedPackages: [...trace.selectedPackages], selectedLeaves: [...trace.selectedLeaves] };
 }

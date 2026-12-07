@@ -1,11 +1,6 @@
 {
-  "hubDir": "",
   "activeMainProfileId": "codex-sub",
-  "activeRouterProfileId": "openai-default",
   "ais": {
-    "preferredMode": "cli_native",
-    "preferredCliProfileId": "codex-sub",
-    "fallbackLocalMode": "local_pipeline",
     "braveSecretRef": "ais:brave"
   },
   "fallback": {

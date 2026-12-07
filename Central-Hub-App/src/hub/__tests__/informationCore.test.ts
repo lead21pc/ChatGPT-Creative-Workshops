@@ -17,7 +17,7 @@ import { DEFAULT_APP_SETTINGS,createNewSession,exportSessionsToJson,parseAndMerg
 
 const profile = DEFAULT_APP_SETTINGS.profiles[0];
 const need = (id = "E1") => ({ id, question: `Question ${id}`, constraints: [] });
-const task = (needs = [need()], specialists: string[] = []) => ({ id: "T1", objective: "Accepted objective", constraints: ["User condition"], dependencies: [], specialistContributions: specialists, evidenceNeeds: needs });
+const task = (needs = [need()], specialists: string[] = []) => ({ id: "T1", objective: "Accepted objective", constraints: ["User condition"], dependencies: [], specialistContributions: specialists, specialistDecisionBasis: specialists.length ? "Needs scoped specialist evaluation." : "Baseline is sufficient.", evidenceNeeds: needs });
 const result = (text = "Answer", sourceIds: string[] = []) => ({ text, sourceIds, currentCheckSourceIds: sourceIds });
 const respond = (complete = true, answer = "Answer", sourceIds: string[] = []) => ({ action: "RESPOND", answer, sourceIds, currentCheckSourceIds: sourceIds, complete });
 const search = (eid = "E1") => ({ action: "SEARCH", taskId: "T1", evidenceNeedId: eid, query: "A targeted query", reason: "Resolve material gap" });
@@ -44,6 +44,78 @@ function transport(overrides: Partial<AisTransport> = {}): AisTransport {
 const input = (mainAdapter: ModelAdapter, extras: Partial<RunTurnInput> = {}): RunTurnInput => ({ mainAdapter, userText: "User request", history: [], ...extras });
 
 describe("standalone information core", () => {
+  it.each([undefined, "", "   ", 42])("rejects and repairs an invalid initial decision basis: %s", async (basis) => {
+    const bad = { ...task([]), specialistDecisionBasis: basis };
+    expect(() => parseTasks([bad])).toThrow(/nonempty string/);
+    const m = model([
+      { tasks: [bad], evaluations: [], nextStep: respond() },
+      { tasks: [task([])], evaluations: [], nextStep: respond() },
+    ]);
+    const r = await runCentralHubTurn(input(m.adapter));
+    expect(m.requests).toHaveLength(2);
+    expect(m.requests[1].instructions).toContain("nonempty string");
+    expect(r.trace.tasks?.[0].status).toBe("complete");
+  });
+  it.each([{ specialists: [] }, { specialists: ["Technical"] }])("accepts explicit initial selection $specialists without persisting its basis on Task", ({ specialists }) => {
+    const parsed = parseTasks([task([], specialists)]);
+    expect(parsed[0].specialistContributions).toEqual(specialists);
+    expect(parsed[0]).not.toHaveProperty("specialistDecisionBasis");
+    const shape = INITIAL_PROPOSAL_SCHEMA.properties.tasks.items;
+    expect(shape.required).toContain("specialistDecisionBasis");
+    expect(shape.properties.specialistDecisionBasis).toEqual({ type: "string", minLength: 1 });
+  });
+  it.each(["specialistContributions", "specialistDecisionBasis"])("rejects research mutation of %s and preserves accepted selection", async (field) => {
+    const mutation = { [field]: field === "specialistContributions" ? ["Food"] : "Changed basis" };
+    const m = model([
+      { tasks: [task([], ["Technical"])], evaluations: [], nextStep: respond() },
+      { evaluations: [{ ...evaluation(), ...mutation }], nextStep: respond() },
+      { evaluations: [evaluation()], nextStep: respond() },
+    ]);
+    const r = await runCentralHubTurn(input(m.adapter));
+    expect(m.requests).toHaveLength(3);
+    expect(m.requests[2].instructions).toContain(`unexpected field ${field}`);
+    expect(r.trace.tasks?.[0].specialistContributions).toEqual(["Technical"]);
+    expect(() => parseProposal(JSON.stringify({ evaluations: [], nextStep: respond(), ...mutation }), false)).toThrow(/unexpected/);
+    expect(() => parseProposal(JSON.stringify({ tasks: [task([], ["Food"])], evaluations: [], nextStep: respond() }), false)).toThrow(/unexpected/);
+  });
+  it.each(["SEARCH", "READ", "RESPOND"] as const)("applies every mixed specialist before dependent %s", async (action) => {
+    const t = transport(); const delta = vi.fn();
+    const nextStep = action === "SEARCH" ? search() : action === "READ" ? read() : respond();
+    const m = model((request, n) => {
+      if (n === 1) return { tasks: [task(action === "RESPOND" ? [] : [need()], ["Shopping", "Technical"])], evaluations: [], nextStep };
+      expect(request.instructions).toContain(SPECIALISTS.Shopping.instruction);
+      expect(request.instructions).toContain(SPECIALISTS.Technical.instruction);
+      if (n === 2) {
+        expect(t.braveSearch).not.toHaveBeenCalled(); expect(t.fetchPage).not.toHaveBeenCalled(); expect(delta).not.toHaveBeenCalled();
+        return { evaluations: [], nextStep };
+      }
+      return { evaluations: [], nextStep: respond(false, "Evidence still unresolved") };
+    });
+    const r = await runCentralHubTurn(input(m.adapter, { aisTransport: t, onDelta: delta }));
+    expect(m.requests).toHaveLength(action === "RESPOND" ? 2 : 3);
+    expect(t.braveSearch).toHaveBeenCalledTimes(action === "SEARCH" ? 1 : 0);
+    expect(t.fetchPage).toHaveBeenCalledTimes(action === "READ" ? 1 : 0);
+    const raw = r.trace.informationAttempts?.[0].observation as { text: string };
+    expect(JSON.parse(raw.text).tasks[0].specialistDecisionBasis).toBe("Needs scoped specialist evaluation.");
+  });
+  it("rejects evaluating another specialist task under the current task guidance", async () => {
+    const m = model((request, n) => {
+      if (n === 1) return { tasks: [task([], ["Technical"]), { ...task([], ["Food"]), id: "T2" }], evaluations: [], nextStep: respond() };
+      if (n <= 3) {
+        expect(request.instructions).toContain(SPECIALISTS.Technical.instruction);
+        expect(request.instructions).not.toContain(SPECIALISTS.Food.instruction);
+        if (n === 2) return { evaluations: [{ ...evaluation(), taskId: "T2" }], nextStep: respond() };
+        expect(request.instructions).toContain("requires its own guidance");
+        return { evaluations: [evaluation()], nextStep: respond() };
+      }
+      expect(request.instructions).toContain(SPECIALISTS.Food.instruction);
+      expect(request.instructions).not.toContain(SPECIALISTS.Technical.instruction);
+      return { evaluations: [{ ...evaluation(), taskId: "T2" }], nextStep: respond() };
+    });
+    const r = await runCentralHubTurn(input(m.adapter));
+    expect(m.requests).toHaveLength(4);
+    expect(r.trace.tasks?.map((t) => t.status)).toEqual(["complete", "complete"]);
+  });
   it.each(["cli-codex", "cli-claude"] as const)("passes native schemas through %s and still repairs semantic rejection", async (kind) => {
     const schemas: unknown[] = [];
     const replies = [
@@ -106,7 +178,7 @@ describe("standalone information core", () => {
     expect(r.answer).toBe("Answer"); expect(m.requests).toHaveLength(1);
     expect(m.requests[0].instructions).toContain(APPLICATION_CONTEXT);
     expect(m.requests[0].instructions).not.toContain(SPECIALISTS.Technical.instruction);
-    expect(r.trace.loadedFiles).toEqual([]); expect(r.trace.informationAttempts?.[0].state).toBe("succeeded");
+    expect(r.trace).not.toHaveProperty("loadedFiles"); expect(r.trace.informationAttempts?.[0].state).toBe("succeeded");
     expect(r.trace.totalUsage?.totalTokens).toBe(15);
   });
   it("accepts a direct semantic result without a redundant task evaluation", async () => {
@@ -396,7 +468,7 @@ describe("cutover regressions", () => {
   });
   it("keeps old settings, credential references and historical trace through serialization", () => {
     const oldSettings = { ...DEFAULT_APP_SETTINGS, hubDir: "missing Project directory", profiles: [{ ...profile, secretRef: "old:credential" }] };
-    expect(normalizeAppSettings(oldSettings)).toMatchObject({ hubDir: "missing Project directory", profiles: [{ secretRef: "old:credential" }] });
+    expect(normalizeAppSettings(oldSettings)).toMatchObject({ profiles: [{ secretRef: "old:credential" }] });
     const session = createNewSession(); const historicalTrace = { startedAt: session.createdAt, elapsedMs: 10, routerProfileName: "Old Router", mainProfileName: "Old Main", selectedPackages: ["HUB-PKG-TECHNICAL"], selectedLeaves: [], loadedFiles: [], ais: { status: "NOT_NEEDED", sources: [], supportedFindings: [], conflicts: [], decisiveGaps: [], queries: [], requestedSpans: [] }, warnings: [], blockers: [], fallbacks: [] };
     Object.assign(historicalTrace, { routerModel: "old-router", mainModel: "old-main", authoringForm: null, routeReason: "", ais: { ...historicalTrace.ais, executor: "none", reason: "", semanticScope: "", cacheHits: 0, bypassCache: false } });
     session.messages.push({ id: "old-id", role: "assistant", content: "Original content", createdAt: session.createdAt, trace: historicalTrace as never });

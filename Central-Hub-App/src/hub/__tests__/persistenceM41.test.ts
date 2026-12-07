@@ -1,3 +1,4 @@
+import { isCurrentTurnTrace } from "../types";
 import { describe, expect, it, vi } from "vitest";
 import {
   commitSettingsSaveWithDeferredSecrets,
@@ -148,18 +149,18 @@ describe("M4.1 Persistence Safety, Recovery & Session Management", () => {
           status: "ok",
           raw: JSON.stringify([validSession]),
         }),
-        detectHubDir: async () => "/detected/Central Hub",
+
       });
 
       expect(res.sessions).toHaveLength(1);
       expect(res.sessions[0].id).toBe("s_keep");
       expect(res.activeSessionId).toBe("s_keep");
-      expect(res.settings.hubDir).toBe("/detected/Central Hub");
+      expect(res.settings).not.toHaveProperty("hubDir");
       expect(res.recoveryNotices.some((n) => n.includes("settings.json bị hỏng"))).toBe(true);
     });
 
     it("loads valid settings and initializes a usable clean session when sessions.json fails", async () => {
-      const customSettings: AppSettings = {
+      const customSettings = {
         ...DEFAULT_APP_SETTINGS,
         hubDir: "/custom/Central Hub",
       };
@@ -171,10 +172,10 @@ describe("M4.1 Persistence Safety, Recovery & Session Management", () => {
         loadSessionsEnvelope: async () => {
           throw new Error("I/O error on sessions.json");
         },
-        detectHubDir: async () => null,
+
       });
 
-      expect(res.settings.hubDir).toBe("/custom/Central Hub");
+      expect(res.settings).not.toHaveProperty("hubDir");
       expect(res.sessions).toHaveLength(1);
       expect(res.activeSessionId).toBe(res.sessions[0].id);
       expect(res.recoveryNotices.some((n) => n.includes("sessions.json"))).toBe(true);
@@ -193,10 +194,10 @@ describe("M4.1 Persistence Safety, Recovery & Session Management", () => {
           status: "ok",
           raw: `\uFEFF${JSON.stringify([s1])}`,
         }),
-        detectHubDir: async () => null,
+
       });
 
-      expect(res.settings.hubDir).toBe("/bom/hub");
+      expect(res.settings).not.toHaveProperty("hubDir");
       expect(res.sessions[0].id).toBe("bom_chat");
       expect(res.recoveryNotices).toEqual([]);
     });
@@ -217,7 +218,7 @@ describe("M4.1 Persistence Safety, Recovery & Session Management", () => {
           raw: JSON.stringify([restored]),
           quarantinedPath: "/appdata/sessions.corrupt.2.json",
         }),
-        detectHubDir: async () => null,
+
       });
 
       expect(res.sessions[0].id).toBe("from_bak");
@@ -237,7 +238,7 @@ describe("M4.1 Persistence Safety, Recovery & Session Management", () => {
           quarantinedPath: "/appdata/sessions.corrupt.3.json",
           detail: "Ghi khôi phục sessions.json xuống đĩa thất bại: Access denied",
         }),
-        detectHubDir: async () => null,
+
       });
 
       expect(res.sessions).toHaveLength(1);
@@ -265,11 +266,11 @@ describe("M4.1 Persistence Safety, Recovery & Session Management", () => {
     });
 
     it("normalizes malformed settings objects safely without crashing", () => {
-      const normEmpty = normalizeAppSettings({}, "/auto/hub");
-      expect(normEmpty.hubDir).toBe("/auto/hub");
+      const normEmpty = normalizeAppSettings({});
+      expect(normEmpty).not.toHaveProperty("hubDir");
       expect(normEmpty.profiles.length).toBeGreaterThan(0);
       expect(normEmpty.activeMainProfileId).toBe(normEmpty.profiles[0].id);
-      expect(normEmpty.activeRouterProfileId).toBeNull();
+      expect(normEmpty).not.toHaveProperty("activeRouterProfileId");
 
       const normBadKinds = normalizeAppSettings({
         profiles: [
@@ -296,9 +297,9 @@ describe("M4.1 Persistence Safety, Recovery & Session Management", () => {
       expect(normBadKinds.profiles).toHaveLength(1);
       expect(normBadKinds.profiles[0].id).toBe("good1");
       expect(normBadKinds.activeMainProfileId).toBe("good1");
-      expect(normBadKinds.activeRouterProfileId).toBeNull();
-      expect(normBadKinds.ais?.preferredMode).toBe("cli_native");
-      expect(normBadKinds.ais?.fallbackLocalMode).toBe("local_pipeline");
+      expect(normBadKinds).not.toHaveProperty("activeRouterProfileId");
+      expect(normBadKinds.ais).not.toHaveProperty("preferredMode");
+      expect(normBadKinds.ais).not.toHaveProperty("fallbackLocalMode");
       expect(normBadKinds.fallback?.enabled).toBe(true);
       expect(normBadKinds.fallback?.apiProfileId).toBeNull();
     });
@@ -313,7 +314,10 @@ describe("M4.1 Persistence Safety, Recovery & Session Management", () => {
       const norm = normalizeChatSessions(rawList);
       expect(norm.droppedCount).toBe(2);
       expect(norm.sessions).toHaveLength(1);
-      expect(norm.sessions[0].messages[1].trace?.executionSteps?.[0].executorKind).toBe(
+      const legacy = norm.sessions[0].messages[1].trace!;
+      expect(isCurrentTurnTrace(legacy)).toBe(false);
+      if (isCurrentTurnTrace(legacy)) throw new Error("Expected historical trace");
+      expect(legacy.executionSteps?.[0].executorKind).toBe(
         "cli-codex"
       );
       expect(norm.sessions[0].messages[1].trace?.fallbacks[0].primaryExecutionState).toBe(
@@ -527,9 +531,7 @@ describe("M4.1 Persistence Safety, Recovery & Session Management", () => {
 
   describe("K. Settings profile deletion deferred secret safety", () => {
     const twoProfileSettings: AppSettings = {
-      hubDir: "/hub",
       activeMainProfileId: "p1",
-      activeRouterProfileId: null,
       profiles: [
         {
           id: "p1",

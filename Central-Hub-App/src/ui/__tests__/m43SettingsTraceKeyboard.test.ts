@@ -1,6 +1,7 @@
+import type { LegacyTurnTrace } from "../../hub/legacyTrace";
 import { describe, expect, it, vi } from "vitest";
-import { DEFAULT_APP_SETTINGS } from "../../hub/persistence";
-import type { AppSettings, TurnTrace } from "../../hub/types";
+import { normalizeAppSettings, DEFAULT_APP_SETTINGS } from "../../hub/persistence";
+import type { AppSettings } from "../../hub/types";
 import { resolveEscapeAction, resolveGlobalShortcut } from "../keyboardShortcuts";
 import {
   commitSettingsWithStagedSecrets,
@@ -10,13 +11,13 @@ import {
   validateSettingsDraft,
 } from "../settingsValidation";
 import {
-  buildTraceDetailModel,
+  buildLegacyTraceDetailModel,
   buildTraceSummary,
   getAisStatusDisplay,
   getExecutionStateDisplay,
 } from "../traceSummary";
 
-function makeBaseTrace(overrides: Partial<TurnTrace> = {}): TurnTrace {
+function makeBaseTrace(overrides: Partial<LegacyTurnTrace> = {}): LegacyTurnTrace {
   return {
     startedAt: "2026-12-03T08:00:00.000Z",
     elapsedMs: 1450,
@@ -82,7 +83,6 @@ describe("M4.3 Settings validation & staged credentials", () => {
     const broken: AppSettings = {
       ...structuredClone(DEFAULT_APP_SETTINGS),
       activeMainProfileId: "missing-main",
-      activeRouterProfileId: "missing-router",
       profiles: [
         {
           id: "api-1",
@@ -110,10 +110,6 @@ describe("M4.3 Settings validation & staged credentials", () => {
         },
       ],
       ais: {
-        preferredMode: "cli_native",
-        // Invalid: points to an API profile instead of CLI
-        preferredCliProfileId: "api-1",
-        fallbackLocalMode: "local_pipeline",
         braveSecretRef: "Bearer leaked-secret",
       },
       fallback: {
@@ -130,8 +126,6 @@ describe("M4.3 Settings validation & staged credentials", () => {
     expect(res.fieldErrors["profile:api-1:model"]).toBeTruthy();
     expect(res.fieldErrors["profile:api-1:secretRef"]).toBeTruthy();
     expect(res.fieldErrors["activeMainProfileId"]).toBeTruthy();
-    expect(res.fieldErrors["activeRouterProfileId"]).toBeTruthy();
-    expect(res.fieldErrors["ais.preferredCliProfileId"]).toBeTruthy();
     expect(res.fieldErrors["ais.braveSecretRef"]).toBeTruthy();
     expect(res.fieldErrors["fallback.apiProfileId"]).toBeTruthy();
   });
@@ -402,7 +396,7 @@ describe("M4.3 Trace summary derivation & provenance honesty", () => {
       },
     });
 
-    const detail = buildTraceDetailModel(trace);
+    const detail = buildLegacyTraceDetailModel(trace);
     expect(detail.selectedPackages).toEqual(["HUB-PKG-TECHNICAL", "HUB-PKG-SECURITY"]);
     expect(detail.selectedLeaves).toEqual(["TECH-AUDIT", "SEC-BOUNDARY"]);
     expect(detail.ais.requestedSpans).toEqual(["M4.3 validation", "Credential keyring"]);
@@ -575,5 +569,32 @@ describe("M4.3 Keyboard shortcuts & deterministic Escape precedence", () => {
         idleState
       )
     ).toBe("noop");
+  });
+});
+
+
+describe("C1 backward-read, forward-clean settings", () => {
+  it.each(["missing-cli", "openai-default"])("ignores obsolete routing and AIS bindings (%s) on load and save", async (preferredCliProfileId) => {
+    const legacy = {
+      ...structuredClone(DEFAULT_APP_SETTINGS), hubDir: "missing directory", activeRouterProfileId: "missing-router",
+      ais: { preferredMode: "invalid", preferredCliProfileId, fallbackLocalMode: "invalid", timeBudgetSecs: 27, braveSecretRef: "custom:brave" },
+      fallback: { enabled: false, apiProfileId: "openai-default" },
+    };
+    const current = normalizeAppSettings(JSON.parse(JSON.stringify(legacy)));
+    expect(current).not.toHaveProperty("hubDir");
+    expect(current).not.toHaveProperty("activeRouterProfileId");
+    expect(current.ais).toEqual({ timeBudgetSecs: 27, braveSecretRef: "custom:brave" });
+    expect(current.profiles).toEqual(legacy.profiles);
+    expect(current.fallback).toEqual(legacy.fallback);
+    // Also defend the save path against structurally compatible old objects.
+    expect(validateSettingsDraft(legacy).valid).toBe(true);
+    const onSave = vi.fn(), deleteSecretFn = vi.fn();
+    const result = await commitSettingsWithStagedSecrets({ draft: legacy, pendingDeletedSecretRefs: ["removed:profile"],
+      stagedSecrets: {}, onSave, setSecretFn: vi.fn(), deleteSecretFn });
+    const saved = JSON.parse(JSON.stringify(onSave.mock.calls[0][0]));
+    expect(saved).toEqual(current);
+    expect(result.savedDraft.profiles.map((p) => p.secretRef)).toEqual(legacy.profiles.map((p) => p.secretRef));
+    expect(deleteSecretFn).toHaveBeenCalledWith("removed:profile");
+    expect(onSave.mock.invocationCallOrder[0]).toBeLessThan(deleteSecretFn.mock.invocationCallOrder[0]);
   });
 });

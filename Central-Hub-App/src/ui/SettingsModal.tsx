@@ -526,7 +526,6 @@ export function SettingsModal({ settings, onSave, onLanguageChange, onClose }: P
             <h3>{t("2. Models & Provider Profiles (API / CLI Subscription)")}</h3>
             {renderFieldError("profiles")}
             {renderFieldError("activeMainProfileId")}
-            {renderFieldError("activeRouterProfileId")}
 
             <div className="field-row" style={{ flexWrap: "wrap" }}>
               <span className="label-tiny">{t("API preset:")}</span>
@@ -1025,7 +1024,7 @@ export function SettingsModal({ settings, onSave, onLanguageChange, onClose }: P
                   <div className="field-row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
                     <div>
                       <strong>{t("Brave Search API Key")}</strong>{" "}
-                      <span className="label-tiny">{t("(Local AIS & dự phòng CLI hết hạn mức)")}</span>
+                      <span className="label-tiny">{t("(Dùng cho SEARCH)")}</span>
                     </div>
                     {renderCredBadge(braveEntry, stagedSecrets[braveRef])}
                   </div>
@@ -1068,7 +1067,7 @@ export function SettingsModal({ settings, onSave, onLanguageChange, onClose }: P
                               ? t("Nhập khóa mới để thay thế…")
                               : braveEntry?.status === "unknown"
                                 ? t("Nhập khóa để ghi lại…")
-                                : t("Bỏ trống nếu chỉ dùng CLI Native Search")
+                                : t("Nhập khóa Brave để dùng SEARCH")
                           }
                         />
                         {braveStored && stagedSecrets[braveRef]?.action !== "delete" && (

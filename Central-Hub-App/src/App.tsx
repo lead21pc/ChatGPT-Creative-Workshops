@@ -426,12 +426,12 @@ export function App() {
   };
 
   const handleQuickProfileChange = async (
-    field: "activeMainProfileId" | "activeRouterProfileId",
+    field: "activeMainProfileId",
     value: string
   ) => {
     const next: AppSettings = {
       ...settingsRef.current,
-      [field]: field === "activeRouterProfileId" && value === "" ? null : value,
+      [field]: value,
     };
     settingsRef.current = next;
     setSettings(next);

@@ -5,7 +5,7 @@ import { resolveActiveHistory, type HistoryContextPolicy, type HistoryMessage } 
 import { parseUserDirectives } from "./directiveParser";
 import { TurnUsageCoverage } from "./usageCoverage";
 import type { UsageRecord } from "./usageLedger";
-import type { ProviderProfile, TurnPhase, TurnTrace } from "./types";
+import type { ProviderProfile, TurnPhase, CurrentTurnTrace } from "./types";
 import type { AisSettings, AisTransport, EvidencePacket, FallbackRecord, FallbackSettings } from "../ais/types";
 import { cleanPageContent, extractReadableText } from "../ais/htmlAndChunk";
 import { createAisBudgetScope } from "../ais/timeBudget";
@@ -13,8 +13,7 @@ import { runWithCliFallback } from "../adapters/fallback";
 import { ExecutionError, getExecutorCapabilities, isUserCancelledError, normalizeCancellationOrExecutionError, UserCancelledError, type ModelAdapter, type ModelMessage } from "../adapters/types";
 
 export const DEFAULT_AIS_SETTINGS: AisSettings = {
-  timeBudgetSecs: null, preferredMode: "cli_native", preferredCliProfileId: null,
-  fallbackLocalMode: "local_pipeline", braveSecretRef: "ais:brave",
+  timeBudgetSecs: null, braveSecretRef: "ais:brave",
 };
 export const DEFAULT_FALLBACK_SETTINGS: FallbackSettings = { enabled: true, apiProfileId: null };
 // Old depth limits bounded rounds, not external actions; these are new action limits.
@@ -29,7 +28,7 @@ export interface RunTurnInput {
   beforeDispatch?: (profile: ProviderProfile, records: UsageRecord[]) => void;
   onAisActivity?: (startedAt: number | null) => void;
 }
-export interface RunTurnResult { answer: string; trace: TurnTrace }
+export interface RunTurnResult { answer: string; trace: CurrentTurnTrace }
 function technicalRetry(error: unknown): boolean {
   return !isUserCancelledError(error) && /\b(408|429|502|503|504)\b|network|connection reset|fetch failed|timeout|timed out/i.test(error instanceof Error ? error.message : String(error));
 }
@@ -61,13 +60,13 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
     conflicts: tasks.flatMap((t) => t.evidenceNeeds.flatMap((e) => e.findings.flatMap((f) => f.conflicts))),
     decisiveGaps: [...codeGaps.values()].flat().concat(tasks.flatMap((t) => [...t.unresolved, ...t.evidenceNeeds.filter((e) => e.status !== "sufficient").map((e) => e.question)])),
   });
-  const trace = (): TurnTrace => ({
+  const trace = (): CurrentTurnTrace => ({
     turnId, startedAt: new Date(started).toISOString(), elapsedMs: Date.now() - started,
     ...(active.mode ? { historyContextMode: active.mode } : {}), historyMessageCount: active.history.length,
     historyPayloadBytes: new TextEncoder().encode(active.history.map((m) => m.content).join("")).byteLength,
-    routerProfileName: "", routerModel: "", mainProfileName: lastModelProfile.name, mainModel: lastModelProfile.model,
-    authoringForm: authoring?.form ?? null, selectedPackages: [], selectedLeaves: [], loadedFiles: [],
-    ais: packet(), routeReason: "", fallbacks, warnings, blockers: [...codeGaps.values()].flat(),
+    mainProfileName: lastModelProfile.name, mainModel: lastModelProfile.model,
+    authoringForm: authoring?.form ?? null,
+    ais: packet(), fallbacks, warnings, blockers: [...codeGaps.values()].flat(),
     executionState: "executed_success", mainCapabilities: getExecutorCapabilities(lastModelProfile),
     mainUsage: coverage.knownUsage("main"), totalUsage: coverage.knownUsage("main"), usageCompleteness: coverage.value,
     aisElapsedMs: researchStarted ? Date.now() - researchStarted : undefined,
