@@ -7,3 +7,4 @@ TestResults/
 .dotnet/
 artifacts/
 *.log
+.env.local

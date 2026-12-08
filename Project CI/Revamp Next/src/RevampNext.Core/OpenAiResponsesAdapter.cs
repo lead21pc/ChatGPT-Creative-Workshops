@@ -184,17 +184,22 @@ public sealed class OpenAiResponsesAdapter : IReasonerAdapter, IDisposable
 
             try
             {
-                var parsed = ParseResponsesApiEnvelope(rawBody, ProviderId, request.ConfiguredModelId);
+                var envelope = ParseEnvelope(rawBody);
+                var effectiveModel = string.IsNullOrWhiteSpace(envelope.Model) ? request.ConfiguredModelId : envelope.Model;
+                var workProduct = request.Formation ? null : WorkProductValidator.ParseWorkProductJson(
+                    envelope.Text, $"Reasoner ({ProviderId} / {effectiveModel})");
+                var formation = request.Formation ? FormationContract.Parse(envelope.Text) : null;
                 linkedCts.Token.ThrowIfCancellationRequested();
                 return new AdapterCallOutcome(
                     AdapterOutcomeKind.Success,
-                    SecretSanitizer.Protect(parsed.WorkProduct, [secret]),
-                    SecretSanitizer.Sanitize(parsed.ProviderReportedModelId, [secret]).SanitizedText,
-                    parsed.Usage,
+                    workProduct is null ? null : SecretSanitizer.Protect(workProduct, [secret]),
+                    SecretSanitizer.Sanitize(envelope.Model, [secret]).SanitizedText,
+                    envelope.Usage,
                     null,
                     null,
                     sanitizedRequestSummary,
-                    sanitizedBody);
+                    sanitizedBody,
+                    formation is null ? null : SecretSanitizer.Protect(formation, [secret]));
             }
             catch (InvalidWorkProductException ex)
             {
@@ -301,9 +306,9 @@ public sealed class OpenAiResponsesAdapter : IReasonerAdapter, IDisposable
                 ["format"] = new JsonObject
                 {
                     ["type"] = "json_schema",
-                    ["name"] = "revamp_semantic_work_product",
+                    ["name"] = request.Formation ? "revamp_formation" : "revamp_semantic_work_product",
                     ["strict"] = true,
-                    ["schema"] = WorkProductValidator.BuildStrictJsonSchema()
+                    ["schema"] = request.Formation ? FormationContract.BuildStrictJsonSchema() : WorkProductValidator.BuildStrictJsonSchema()
                 }
             }
         };
@@ -315,6 +320,14 @@ public sealed class OpenAiResponsesAdapter : IReasonerAdapter, IDisposable
         string responseJson,
         string providerId,
         string configuredModelId)
+    {
+        var envelope = ParseEnvelope(responseJson);
+        var effectiveModel = string.IsNullOrWhiteSpace(envelope.Model) ? configuredModelId : envelope.Model;
+        var source = $"Reasoner ({providerId} / {effectiveModel})";
+        return new(WorkProductValidator.ParseWorkProductJson(envelope.Text, source), envelope.Model, envelope.Usage);
+    }
+
+    private static (string Text, string? Model, ProviderUsage? Usage) ParseEnvelope(string responseJson)
     {
         JsonDocument doc;
         try
@@ -411,11 +424,7 @@ public sealed class OpenAiResponsesAdapter : IReasonerAdapter, IDisposable
                 throw new InvalidWorkProductException($"Response phải chứa đúng 1 assistant message, nhưng nhận được {assistantTexts.Count}.");
             }
 
-            var effectiveModelForSource = string.IsNullOrWhiteSpace(reportedModel) ? configuredModelId : reportedModel;
-            var classificationSource = $"Reasoner ({providerId} / {effectiveModelForSource})";
-            var workProduct = WorkProductValidator.ParseWorkProductJson(assistantTexts[0], classificationSource);
-
-            return new ParsedResponsesEnvelope(workProduct, reportedModel, usage);
+            return (assistantTexts[0], reportedModel, usage);
         }
     }
 

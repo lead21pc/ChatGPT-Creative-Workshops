@@ -8,7 +8,8 @@ public sealed record ReasonerInvocationRequest(
     string UserPayload,
     int MaxOutputTokens,
     int TimeoutSeconds,
-    IReadOnlyList<string>? TextAttachments = null)
+    IReadOnlyList<string>? TextAttachments = null,
+    bool Formation = false)
 {
     public IReadOnlyList<string> TextAttachments { get; } =
         Array.AsReadOnly(TextAttachments?.ToArray() ?? []);
@@ -33,7 +34,8 @@ public sealed record AdapterCallOutcome(
     string? ErrorCode,
     string? SanitizedErrorMessage,
     string SanitizedRequestSummary,
-    string SanitizedResponseSummary);
+    string SanitizedResponseSummary,
+    FormationOutput? Formation = null);
 
 public interface IReasonerAdapter
 {
