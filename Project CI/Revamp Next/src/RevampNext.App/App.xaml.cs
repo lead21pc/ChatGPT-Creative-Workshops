@@ -29,7 +29,12 @@ public partial class App : Application
         _coordinator = new IssueCoordinator(store, packageLoader, credentialStore,
             providerId => providerId == _adapter.ProviderId ? _adapter : null);
 
-        var window = new MainWindow(_coordinator, store.DataRoot);
+        var conversations = new ConversationStore(store.DataRoot);
+        var session = new WorkbenchSession(store.DataRoot, preferences => new ConversationCoordinator(
+            conversations, packageLoader, _adapter,
+            string.IsNullOrWhiteSpace(preferences.CodexPath) ? null : new CodexReadOnlyInspectionClient(preferences.CodexPath),
+            string.IsNullOrWhiteSpace(preferences.CodexPath) ? null : new CodexExecutionClient(preferences.CodexPath)));
+        var window = new WorkbenchWindow(session, _coordinator, store.DataRoot);
         MainWindow = window;
         window.Show();
     }
