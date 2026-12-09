@@ -23,6 +23,18 @@ A reference architecture and optional starter for mission-oriented routing, scop
 - [Source folder](Central-Hub-Architecture-Pack/) · [README and starter guide](Central-Hub-Architecture-Pack/README.md)
 - [Release notes and evidence](Central-Hub-Architecture-Pack/RELEASE_NOTES.md)
 
+## Central Hub for ChatGPT Project v2.1
+
+Bản phân phối bộ Central Hub Project hiện hành, dẫn xuất từ nguồn canonical trong
+`Central Hub/`. CI/Router 2.1, Architecture/Catalog 2.2, AIS 2.0 và 8 module giữ
+version riêng. Đây là bộ Project đầy đủ, khác Architecture Pack và Central Hub App.
+
+- [ZIP bộ Project](Central-Hub-ChatGPT-Project_v2.1.zip)
+- [README](Central-Hub-ChatGPT-Project/README.md) · [Cài đặt](Central-Hub-ChatGPT-Project/INSTALL.md) · [Cách dùng](Central-Hub-ChatGPT-Project/USAGE.md)
+- [GitHub Release](https://github.com/lead21pc/ChatGPT-Creative-Workshops/releases/tag/central-hub-chatgpt-project-v2.1)
+
+Đóng gói/kiểm tra tĩnh không cài đặt hoặc xác nhận hành vi live trên ChatGPT Project.
+
 ## Revamp Project System v3.1
 
 Bản phân phối dẫn xuất từ bộ Project active: CI v3.1, Router v2.1 và AT_R v1.2.

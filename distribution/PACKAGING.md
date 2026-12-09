@@ -1,5 +1,31 @@
 # Đóng gói local
 
+## Central Hub for ChatGPT Project
+
+Chạy `python -B distribution/build_central_hub_project.py` từ repository root.
+Script sao nguyên byte 13 file runtime đã ghim trong README canonical và sao
+`Central Hub/How to use.md` thành `USAGE.md`; tạo README/INSTALL phân phối riêng.
+Không sửa control, không đụng Architecture Pack hoặc App. Thư mục kết quả là
+`distribution/Central-Hub-ChatGPT-Project/`, ZIP là
+`distribution/Central-Hub-ChatGPT-Project_v2.1.zip`; cả hai được giữ trong Git.
+Version theo CI 2.1, các component giữ version riêng. Khi nguồn active đổi, đối chiếu
+lại pins/danh sách đóng gói; không tự tìm version lớn nhất hoặc đưa candidate vào.
+
+Dùng `--output <directory>` để kiểm hai lần tạo độc lập. ZIP dùng ZIP_STORED,
+thứ tự file và metadata cố định như convention hiện có. Chạy:
+
+```powershell
+python -B -m unittest discover -s distribution/tests -v
+python -B -m pytest -p no:cacheprovider 'Central Hub/tests' -q
+git diff --check -- distribution
+```
+
+Phép kiểm mới kiểm danh sách đóng, byte nguồn, pin/dependency, YAML, giải nén và
+khả năng tái tạo. Không sửa kỳ vọng để che lỗi baseline của bộ kiểm cũ; ghi rõ lỗi
+nếu còn tồn tại. Release dùng tag `central-hub-chatgpt-project-v2.1`, tên
+`Central Hub for ChatGPT Project — v2.1`, asset ZIP ở trên. Notes ghi các version,
+kết quả thực chạy và giới hạn; xuất bản không phải cài Project hoặc live verification.
+
 ## Revamp Project System
 
 Chạy `python -B distribution/build_revamp_package.py` từ repository root.

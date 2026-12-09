@@ -87,6 +87,11 @@ class ReleasePackTests(unittest.TestCase):
         expected.update({'build_revamp_package.py', 'tests/test_revamp_package.py',
                          'Revamp_Project_System_v3.1.zip'})
         expected.update(revamp['PACK'] + '/' + name for name in revamp['FILES'] + ['README.md'])
+        project = runpy.run_path(str(DIST / 'build_central_hub_project.py'))
+        expected.update({'build_central_hub_project.py', 'tests/test_central_hub_project.py',
+                         'Central-Hub-ChatGPT-Project_v2.1.zip'})
+        expected.update(project['PACK'] + '/' + name for name in
+                        list(project['FILES']) + ['README.md', 'INSTALL.md', 'USAGE.md'])
         for pack, paths in FILES.items():
             actual = set()
             for path in (DIST / pack).rglob('*'):
