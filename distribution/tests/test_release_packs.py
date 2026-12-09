@@ -2,6 +2,7 @@
 from pathlib import Path
 import hashlib
 import re
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -81,6 +82,11 @@ def protected_digest(folder):
 class ReleasePackTests(unittest.TestCase):
     def test_exact_inventory_no_outside_content_or_symlinks(self):
         expected = {'.gitattributes', 'README.md', 'PACKAGING.md', 'tests/test_release_packs.py'}
+        # Bản phân phối Revamp có phép kiểm byte/topology riêng, không thuộc hai release 0.1.0.
+        revamp = runpy.run_path(str(DIST / 'build_revamp_package.py'))
+        expected.update({'build_revamp_package.py', 'tests/test_revamp_package.py',
+                         'Revamp_Project_System_v3.1.zip'})
+        expected.update(revamp['PACK'] + '/' + name for name in revamp['FILES'] + ['README.md'])
         for pack, paths in FILES.items():
             actual = set()
             for path in (DIST / pack).rglob('*'):

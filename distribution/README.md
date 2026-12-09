@@ -23,6 +23,14 @@ A reference architecture and optional starter for mission-oriented routing, scop
 - [Source folder](Central-Hub-Architecture-Pack/) · [README and starter guide](Central-Hub-Architecture-Pack/README.md)
 - [Release notes and evidence](Central-Hub-Architecture-Pack/RELEASE_NOTES.md)
 
+## Revamp Project System v3.1
+
+Bản phân phối dẫn xuất từ bộ Project active: CI v3.1, Router v2.1 và AT_R v1.2.
+Tải [ZIP Revamp](Revamp_Project_System_v3.1.zip) hoặc xem [README trong package](revamp-project-system/README.md).
+Nguồn canonical vẫn ở `Project CI/`; giữ nguyên cấu trúc thư mục khi copy/upload.
+Package không cài đặt hoặc kiểm chứng hành vi live. Đây là bản phân phối local/repository,
+không phải một GitHub Release đã xuất bản.
+
 ## ZIP or source?
 
 Download the curated ZIP from the exact Release when you want the fixed published pack with its README, license, release notes, and scenarios. Choose the explicitly named pack asset; GitHub's automatic source-code archives contain the repository snapshot, not the curated pack. You do not need to clone the whole workshop.

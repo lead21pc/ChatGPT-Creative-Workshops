@@ -1,4 +1,23 @@
-# Đóng gói local hai pack 0.1.0
+# Đóng gói local
+
+## Revamp Project System
+
+Chạy `python -B distribution/build_revamp_package.py` từ repository root.
+Script sao nguyên byte 10 file canonical được chọn từ `Project CI/`, tạo README riêng,
+giữ topology CI → `Revamp Project System/TASK_ROUTER.yaml`, rồi tạo
+`distribution/Revamp_Project_System_v3.1.zip` với metadata ZIP cố định và ZIP_STORED.
+Có thể dùng `--output <directory>` để kiểm ở thư mục khác; hai lần chạy cùng nguồn
+phải cho cùng byte. CI được ghim theo mục active trong CHANGELOG; khi CI đổi, phải
+đối chiếu lại danh sách trước khi sửa script, không tự chọn version lớn nhất.
+
+Riêng yêu cầu Revamp giữ cả thư mục dẫn xuất và ZIP trong `distribution/` và Git.
+Quy tắc output ngoài Git ở phần hai pack 0.1.0 bên dưới chỉ áp dụng cho hai pack đó.
+Không sửa trực tiếp bản sao trong package; sửa nguồn rồi tái tạo. Chạy
+`python -B -m unittest discover -s distribution/tests -v` để kiểm danh sách, khớp byte,
+đường nạp nguồn vận hành, giải nén và tái tạo. Các liên kết lịch sử ngoài package
+vẫn cần repository gốc; không đưa archive hoặc tài liệu project khác vào gói.
+
+## Hai pack 0.1.0
 
 Hai thư mục là projection độc lập, không phải deployment hoặc release framework. Không dùng public-release-integration/gitlink, package registry, installer hoặc Actions. Đọc README bên trong từng pack để copy/cài; tệp này dành cho người bảo trì đóng asset.
 
