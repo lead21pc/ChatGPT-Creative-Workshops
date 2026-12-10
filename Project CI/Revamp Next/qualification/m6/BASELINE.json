@@ -1,0 +1,517 @@
+{
+  "classification": "FIXTURE/REPLAY",
+  "estimateMethod": "ceil(UTF-16 characters / 4) per component; comparison estimate, not a tokenizer",
+  "requestCount": 8,
+  "totalEstimatedInputTokens": 75644,
+  "averageEstimatedInputTokens": 9455.5,
+  "actualInputTokens": null,
+  "outputTokens": null,
+  "cachedTokens": null,
+  "liveRequests": 0,
+  "rows": [
+    {
+      "scenario": "normal_follow_up",
+      "operation": "conversation",
+      "components": [
+        {
+          "component": "system_instructions",
+          "characters": 30813,
+          "bytes": 30833,
+          "estimatedTokens": 7704,
+          "sha256": "628caa4382c8fbf2aa2abd8ccd29cad41d5ac705b994f0fadd223886419e3ad8"
+        },
+        {
+          "component": "conversation_turns",
+          "characters": 1001,
+          "bytes": 1001,
+          "estimatedTokens": 251,
+          "sha256": "64575a60019754935a0024b437706ab68d4db83e8a8c26be3e3618a8a04897a1"
+        },
+        {
+          "component": "formation_state",
+          "characters": 371,
+          "bytes": 371,
+          "estimatedTokens": 93,
+          "sha256": "84723ee558fccb75389c17541b92984d79ac3b6bdb8e5cf5132475654af7e867"
+        },
+        {
+          "component": "evidence",
+          "characters": 0,
+          "bytes": 0,
+          "estimatedTokens": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "component": "source_excerpts",
+          "characters": 96,
+          "bytes": 96,
+          "estimatedTokens": 24,
+          "sha256": "a0f19d45f958122f12c5ae92c98bf27980a0678b08ae12a4f57f550ee2907568"
+        },
+        {
+          "component": "handoff_task_state",
+          "characters": 4,
+          "bytes": 4,
+          "estimatedTokens": 1,
+          "sha256": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+        },
+        {
+          "component": "execution_verification_report",
+          "characters": 0,
+          "bytes": 0,
+          "estimatedTokens": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "component": "other_metadata",
+          "characters": 1294,
+          "bytes": 1294,
+          "estimatedTokens": 324,
+          "sha256": "9c6483fd91ade51dc42f43ee0e66c518de8ce5fd7949c2f5557033ddaf65e870"
+        }
+      ],
+      "estimatedInputTokens": 8397
+    },
+    {
+      "scenario": "correction",
+      "operation": "conversation",
+      "components": [
+        {
+          "component": "system_instructions",
+          "characters": 30813,
+          "bytes": 30833,
+          "estimatedTokens": 7704,
+          "sha256": "628caa4382c8fbf2aa2abd8ccd29cad41d5ac705b994f0fadd223886419e3ad8"
+        },
+        {
+          "component": "conversation_turns",
+          "characters": 1628,
+          "bytes": 1628,
+          "estimatedTokens": 407,
+          "sha256": "7412a76d8ce89dc7f910fabc950c6e73e61e5fb0f4630b73ba2bce9cdecd4714"
+        },
+        {
+          "component": "formation_state",
+          "characters": 545,
+          "bytes": 545,
+          "estimatedTokens": 137,
+          "sha256": "f24652c327b83ae01f5e485983d6c99d843f3e64ab982350be2463991029dbd8"
+        },
+        {
+          "component": "evidence",
+          "characters": 0,
+          "bytes": 0,
+          "estimatedTokens": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "component": "source_excerpts",
+          "characters": 96,
+          "bytes": 96,
+          "estimatedTokens": 24,
+          "sha256": "a0f19d45f958122f12c5ae92c98bf27980a0678b08ae12a4f57f550ee2907568"
+        },
+        {
+          "component": "handoff_task_state",
+          "characters": 8,
+          "bytes": 8,
+          "estimatedTokens": 2,
+          "sha256": "2c7bddafa6f824cb0e682091aa1d9ca392883cb1f5bcff95389adc9feae77fcd"
+        },
+        {
+          "component": "execution_verification_report",
+          "characters": 0,
+          "bytes": 0,
+          "estimatedTokens": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "component": "other_metadata",
+          "characters": 1959,
+          "bytes": 1959,
+          "estimatedTokens": 490,
+          "sha256": "f512118aa27b388828980563352fcc47684d5dbe9b975c4f00f273a81d304258"
+        }
+      ],
+      "estimatedInputTokens": 8764
+    },
+    {
+      "scenario": "conditional_decision",
+      "operation": "conversation",
+      "components": [
+        {
+          "component": "system_instructions",
+          "characters": 30813,
+          "bytes": 30833,
+          "estimatedTokens": 7704,
+          "sha256": "628caa4382c8fbf2aa2abd8ccd29cad41d5ac705b994f0fadd223886419e3ad8"
+        },
+        {
+          "component": "conversation_turns",
+          "characters": 2034,
+          "bytes": 2034,
+          "estimatedTokens": 509,
+          "sha256": "9b3c74f741295111377327b97016b8b7a07fd566c7ba5c924afcd93bfbf23f0d"
+        },
+        {
+          "component": "formation_state",
+          "characters": 661,
+          "bytes": 661,
+          "estimatedTokens": 166,
+          "sha256": "01b9b0fd6ddecdbd89ef074bc178dd1efcf7ea42f615f9ec4b5f8f408746dbfd"
+        },
+        {
+          "component": "evidence",
+          "characters": 0,
+          "bytes": 0,
+          "estimatedTokens": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "component": "source_excerpts",
+          "characters": 96,
+          "bytes": 96,
+          "estimatedTokens": 24,
+          "sha256": "a0f19d45f958122f12c5ae92c98bf27980a0678b08ae12a4f57f550ee2907568"
+        },
+        {
+          "component": "handoff_task_state",
+          "characters": 12,
+          "bytes": 12,
+          "estimatedTokens": 3,
+          "sha256": "babd0ba7dd565228f61fcb42013ea86b59112a9c950e0c9cfc536709ea4e4d4c"
+        },
+        {
+          "component": "execution_verification_report",
+          "characters": 0,
+          "bytes": 0,
+          "estimatedTokens": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "component": "other_metadata",
+          "characters": 2624,
+          "bytes": 2624,
+          "estimatedTokens": 656,
+          "sha256": "40b4939da23812771dec27f5fcf3c52f8f67d68bd192527db7b80a2aef7b46fa"
+        }
+      ],
+      "estimatedInputTokens": 9062
+    },
+    {
+      "scenario": "evidence_acquisition",
+      "operation": "evidence_resume",
+      "components": [
+        {
+          "component": "system_instructions",
+          "characters": 30813,
+          "bytes": 30833,
+          "estimatedTokens": 7704,
+          "sha256": "628caa4382c8fbf2aa2abd8ccd29cad41d5ac705b994f0fadd223886419e3ad8"
+        },
+        {
+          "component": "conversation_turns",
+          "characters": 2376,
+          "bytes": 2376,
+          "estimatedTokens": 594,
+          "sha256": "60a1a23b6f01ca30f25ecc2c625d5249127ad5a77fc59ec5fad06eaaca440b15"
+        },
+        {
+          "component": "formation_state",
+          "characters": 886,
+          "bytes": 886,
+          "estimatedTokens": 222,
+          "sha256": "14abcc2c2db80ede53d53759621ae519a00268533f0d2ccc6f6ad7c7e57d5551"
+        },
+        {
+          "component": "evidence",
+          "characters": 491,
+          "bytes": 491,
+          "estimatedTokens": 123,
+          "sha256": "06a92a831888feb2a809defe63a9d6908eb1e291f79f46130025505a98cbfae3"
+        },
+        {
+          "component": "source_excerpts",
+          "characters": 96,
+          "bytes": 96,
+          "estimatedTokens": 24,
+          "sha256": "a0f19d45f958122f12c5ae92c98bf27980a0678b08ae12a4f57f550ee2907568"
+        },
+        {
+          "component": "handoff_task_state",
+          "characters": 16,
+          "bytes": 16,
+          "estimatedTokens": 4,
+          "sha256": "90734ac7699df656435c0c9db4fc6a9d87c5eb94a56bb122c324cf6a5fb4dfb5"
+        },
+        {
+          "component": "execution_verification_report",
+          "characters": 0,
+          "bytes": 0,
+          "estimatedTokens": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "component": "other_metadata",
+          "characters": 3661,
+          "bytes": 3661,
+          "estimatedTokens": 916,
+          "sha256": "b2532c577cdb0c06963a9553814558bca602b044dd27c14ca525eed18bde15d9"
+        }
+      ],
+      "estimatedInputTokens": 9587
+    },
+    {
+      "scenario": "proposal_refinement_handoff",
+      "operation": "conversation",
+      "components": [
+        {
+          "component": "system_instructions",
+          "characters": 30813,
+          "bytes": 30833,
+          "estimatedTokens": 7704,
+          "sha256": "628caa4382c8fbf2aa2abd8ccd29cad41d5ac705b994f0fadd223886419e3ad8"
+        },
+        {
+          "component": "conversation_turns",
+          "characters": 2896,
+          "bytes": 2896,
+          "estimatedTokens": 724,
+          "sha256": "be1234970480358641691328f4c201c6b2cd02d64d09d53dea554196d3f258e7"
+        },
+        {
+          "component": "formation_state",
+          "characters": 1072,
+          "bytes": 1072,
+          "estimatedTokens": 268,
+          "sha256": "a1461d657d64d5a2cdf1fce4e272794b912df86ac3bc357833002b6508bb91d9"
+        },
+        {
+          "component": "evidence",
+          "characters": 491,
+          "bytes": 491,
+          "estimatedTokens": 123,
+          "sha256": "06a92a831888feb2a809defe63a9d6908eb1e291f79f46130025505a98cbfae3"
+        },
+        {
+          "component": "source_excerpts",
+          "characters": 96,
+          "bytes": 96,
+          "estimatedTokens": 24,
+          "sha256": "a0f19d45f958122f12c5ae92c98bf27980a0678b08ae12a4f57f550ee2907568"
+        },
+        {
+          "component": "handoff_task_state",
+          "characters": 20,
+          "bytes": 20,
+          "estimatedTokens": 5,
+          "sha256": "1bbf2d7b794cd6ca0ea8f462abe6d00f0354464b7f90edcd14ce8581ce61499c"
+        },
+        {
+          "component": "execution_verification_report",
+          "characters": 0,
+          "bytes": 0,
+          "estimatedTokens": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "component": "other_metadata",
+          "characters": 4328,
+          "bytes": 4328,
+          "estimatedTokens": 1082,
+          "sha256": "09a597803cf95318e8db92ff3f83ead8195eebbf0d1cebd1a41d9c3ee2e1182a"
+        }
+      ],
+      "estimatedInputTokens": 9930
+    },
+    {
+      "scenario": "execution_result_interpretation",
+      "operation": "execution_interpretation",
+      "components": [
+        {
+          "component": "system_instructions",
+          "characters": 30813,
+          "bytes": 30833,
+          "estimatedTokens": 7704,
+          "sha256": "628caa4382c8fbf2aa2abd8ccd29cad41d5ac705b994f0fadd223886419e3ad8"
+        },
+        {
+          "component": "conversation_turns",
+          "characters": 3166,
+          "bytes": 3166,
+          "estimatedTokens": 792,
+          "sha256": "2c60e66d7534f6faa9a4fbdb53f018de0927413cbf00a63a03c07bfecbbfadc8"
+        },
+        {
+          "component": "formation_state",
+          "characters": 1258,
+          "bytes": 1258,
+          "estimatedTokens": 315,
+          "sha256": "3fbb6e384c70245d3883e8f53ec6da3ffaee105f1dfe3b3c3a4a81c1d0633731"
+        },
+        {
+          "component": "evidence",
+          "characters": 491,
+          "bytes": 491,
+          "estimatedTokens": 123,
+          "sha256": "06a92a831888feb2a809defe63a9d6908eb1e291f79f46130025505a98cbfae3"
+        },
+        {
+          "component": "source_excerpts",
+          "characters": 96,
+          "bytes": 96,
+          "estimatedTokens": 24,
+          "sha256": "a0f19d45f958122f12c5ae92c98bf27980a0678b08ae12a4f57f550ee2907568"
+        },
+        {
+          "component": "handoff_task_state",
+          "characters": 631,
+          "bytes": 631,
+          "estimatedTokens": 158,
+          "sha256": "cfbb5f102971e44c8b8ca6b396715bace6b2677741fc89a6cf536288983be18a"
+        },
+        {
+          "component": "execution_verification_report",
+          "characters": 1983,
+          "bytes": 1983,
+          "estimatedTokens": 496,
+          "sha256": "c0a71b900472565b393148582e2ccb3d944f67cd8c5650afe783f01a7aca4fc1"
+        },
+        {
+          "component": "other_metadata",
+          "characters": 5496,
+          "bytes": 5496,
+          "estimatedTokens": 1374,
+          "sha256": "20c08f238a2c8d061a6497bf1d9006b9c61ecb462870cb6c206041ba9dfc9835"
+        }
+      ],
+      "estimatedInputTokens": 10986
+    },
+    {
+      "scenario": "stale_result",
+      "operation": "conversation",
+      "components": [
+        {
+          "component": "system_instructions",
+          "characters": 30813,
+          "bytes": 30833,
+          "estimatedTokens": 7704,
+          "sha256": "628caa4382c8fbf2aa2abd8ccd29cad41d5ac705b994f0fadd223886419e3ad8"
+        },
+        {
+          "component": "conversation_turns",
+          "characters": 3260,
+          "bytes": 3260,
+          "estimatedTokens": 815,
+          "sha256": "4a1fac54cb2211cf3fab706a0ec4f327032a1d4d4207d68ccbcec6a8244b7d0e"
+        },
+        {
+          "component": "formation_state",
+          "characters": 1258,
+          "bytes": 1258,
+          "estimatedTokens": 315,
+          "sha256": "3fbb6e384c70245d3883e8f53ec6da3ffaee105f1dfe3b3c3a4a81c1d0633731"
+        },
+        {
+          "component": "evidence",
+          "characters": 491,
+          "bytes": 491,
+          "estimatedTokens": 123,
+          "sha256": "06a92a831888feb2a809defe63a9d6908eb1e291f79f46130025505a98cbfae3"
+        },
+        {
+          "component": "source_excerpts",
+          "characters": 96,
+          "bytes": 96,
+          "estimatedTokens": 24,
+          "sha256": "a0f19d45f958122f12c5ae92c98bf27980a0678b08ae12a4f57f550ee2907568"
+        },
+        {
+          "component": "handoff_task_state",
+          "characters": 631,
+          "bytes": 631,
+          "estimatedTokens": 158,
+          "sha256": "cfbb5f102971e44c8b8ca6b396715bace6b2677741fc89a6cf536288983be18a"
+        },
+        {
+          "component": "execution_verification_report",
+          "characters": 1983,
+          "bytes": 1983,
+          "estimatedTokens": 496,
+          "sha256": "c0a71b900472565b393148582e2ccb3d944f67cd8c5650afe783f01a7aca4fc1"
+        },
+        {
+          "component": "other_metadata",
+          "characters": 5734,
+          "bytes": 5734,
+          "estimatedTokens": 1434,
+          "sha256": "62d7c5ee921b71bd17bc17c773f23073e4888b076f8d7e7f9fea2e7311b7ca01"
+        }
+      ],
+      "estimatedInputTokens": 11069
+    },
+    {
+      "scenario": "multi_workstream",
+      "operation": "conversation",
+      "components": [
+        {
+          "component": "system_instructions",
+          "characters": 30813,
+          "bytes": 30833,
+          "estimatedTokens": 7704,
+          "sha256": "628caa4382c8fbf2aa2abd8ccd29cad41d5ac705b994f0fadd223886419e3ad8"
+        },
+        {
+          "component": "conversation_turns",
+          "characters": 144,
+          "bytes": 144,
+          "estimatedTokens": 36,
+          "sha256": "5dc349f9c3c3a65a970854c093f34973671aa035eea208d7862daf25307aa76c"
+        },
+        {
+          "component": "formation_state",
+          "characters": 4,
+          "bytes": 4,
+          "estimatedTokens": 1,
+          "sha256": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+        },
+        {
+          "component": "evidence",
+          "characters": 0,
+          "bytes": 0,
+          "estimatedTokens": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "component": "source_excerpts",
+          "characters": 0,
+          "bytes": 0,
+          "estimatedTokens": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "component": "handoff_task_state",
+          "characters": 0,
+          "bytes": 0,
+          "estimatedTokens": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "component": "execution_verification_report",
+          "characters": 0,
+          "bytes": 0,
+          "estimatedTokens": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "component": "other_metadata",
+          "characters": 432,
+          "bytes": 432,
+          "estimatedTokens": 108,
+          "sha256": "4d924d9dfc5a44b1fea738c9b218a3b43ed40b63b72c8e2b70f9ba9d4c231a21"
+        }
+      ],
+      "estimatedInputTokens": 7849
+    }
+  ]
+}
