@@ -4,9 +4,13 @@ HANDOFF_ID: REVAMP_SYSTEM
 FILENAME: REVAMP_SYSTEM_CURRENT.md
 STATUS: ACTIVE
 SCOPE: Revamp-system Project baseline, bounded authoring/continuity contracts and parallel canonical portable skill; no client installation or live replacement.
-UPDATED: 2026-11-27
+UPDATED: 2026-12-10
 
 ## 1. Established current state
+
+- DECIDED / IMPLEMENTED (2026-12-10): bản phát hành bộ Revamp Project System v3.1.1; CI v3.1 giữ nguyên byte, Router v2.2, AT_R v1.2. Version bộ không buộc CI đổi version. Router giữ correction chọn nguồn kỹ thuật bên ngoài hiện hành của commit `77622467cdb9de026d45ed31e3857bd103f133cd`; kiểm đích trước khi có liên quan, không đòi repository/History/CURRENT để kích hoạt kiểm trạng thái bên ngoài ở ID1. CI tiếp tục sở hữu đánh giá kỹ thuật, độ phù hợp, chấp thuận và kết luận.
+- STATICALLY VERIFIED: 36/36 kiểm tra Revamp đạt cho correction, gồm 18 baseline và 18 portable. Hai kiểm tra hợp đồng mới và tám ca E01–E08 không phải lượt chạy mô hình. LIVE VERIFIED: NOT RUN cho Router v2.2/bộ v3.1.1; chưa cài/deploy. Các báo cáo live lịch sử dưới đây giữ nguyên phạm vi phiên bản.
+- Bản phân phối dùng `distribution/build_revamp_package.py`, version package v3.1.1 tách khỏi CI v3.1; nguồn canonical ở Project CI. Router v2.1 và package v3.1 tiền nhiệm được lưu byte-exact trong archive phù hợp. Publication/tag/release phải đối chiếu Git/GitHub thực tế; hồ sơ này không tự chứng minh chúng đã hoàn tất.
 
 - DECIDED / IMPLEMENTED (2026-11-27, portable package): canonical source tại `skills/revamp-system/`, gồm SKILL.md tự đủ, ba references có điều kiện và một handoff template asset. Lần triển khai được người dùng duyệt ưu tiên semantic completeness; không là prototype cần thiết kế lại. Package tồn tại song song, không thay hoặc deactivate CI v3.1 / Router v2.1 / AT_R v1.2. Lõi áp dụng sau khi skill được nạp; existence/installation không là activation hay live pass.
 - STATICALLY VERIFIED (portable package): 34/34 test đạt, gồm 18 portable contract checks và 16 baseline. Validator skill-creator đạt; kiểm bản sao detached xác nhận tài nguyên nội bộ không cần CI/Router/AT_R hoặc cấu hình repository. Review trách nhiệm nằm tại `Project CI/Revamp Project System/tests/PORTABLE_SKILL_SEMANTIC_COVERAGE.md`: mọi material responsibility có owner; những thay đổi nghĩa được ghi riêng. Baseline controls/references/template và maintenance skill khớp byte với HEAD trước triển khai. Các kiểm tra là cấu trúc/văn bản, không chứng minh model tuân thủ.
@@ -131,12 +135,12 @@ Mốc lịch sử Router v1.1 từng đồng bộ thứ tự trong History mục
 - `Project CI/Revamp_Project_System_CI_v3.1.md`: CI ACTIVE tự đủ, ghi nhiệm vụ kỹ thuật và hai thứ tự nạp nguồn.
 - `Project CI/Source_Archive/Revamp_Project_System_CI_v2.4.md` và `Project CI/Source_Archive/HANDOFF_ROUTER_v1.1.yaml`: predecessor không hoạt động, byte-exact; không dùng làm nguồn mặc định.
 - `Project CI/Revamp Project System/AT_R.md`: v1.2 ACTIVE, soạn đầu ra kỹ thuật ID2. Phục hồi trạng thái, giao file/delta và phát dấu REVAMP TRANSFER.
-- `Project CI/Revamp Project System/TASK_ROUTER.yaml`: Router v2.1 ACTIVE; ID1/ID2, nạp nguồn theo điều kiện và một CURRENT entry `revamp_system`.
+- `Project CI/Revamp Project System/TASK_ROUTER.yaml`: Router v2.2 ACTIVE; ID1/ID2, nạp nguồn theo điều kiện và một CURRENT entry `revamp_system`.
 - `Project CI/Revamp Project System/HISTORY_AND_WHAT_NOT_TO_DO.md`: nguồn tham chiếu lỗi cũ; chỉ đọc sau khi kiểm đích và xác định có nhu cầu lịch sử thực sự. HISTORY != CURRENT STATE; PAST FAILURE != PRESENT FAILURE; WARNING != AUTHORIZATION; GENEALOGY != REQUIRED ARCHITECTURE; HISTORICAL PAIN != PERMANENT MAXIMUM CONTROL.
 - `Project CI/Revamp Project System/HANDOFF_TEMPLATE.md`: tạo mới hoặc thay thế toàn bộ CURRENT từ trạng thái có chứng cứ trong chat.
 - `Project CI/Revamp Project System/ARCHITECTURE_PREFLIGHT.md`: conditional reference cho aggregate structural self-check; Router chọn nạp, CI giữ authority, AT_R giữ ID2 authoring.
 - `Project CI/Revamp Project System/tests/HANDOFF_ROUTE_TEST_CASES.md`: đặc tả contract và probe v3.1; không phải log thử nghiệm live.
-- `Project CI/Revamp Project System/tests/test_task_router.py`: 16 kiểm tra cấu trúc và contract, không phải lượt chạy model.
+- `Project CI/Revamp Project System/tests/test_task_router.py`: 18 kiểm tra cấu trúc và contract, không phải lượt chạy model.
 
 ## 9. Next-entry guidance
 
@@ -156,7 +160,7 @@ Chỉ khi state đổi đáng kể và cross-chat continuity materially useful, 
 
 ## Handoff Receipt
 
-- Đã chuyển: baseline repository CI v3.1 / Router v2.1 / AT_R v1.2 và portable package song song; quyết định chuyển nghĩa, owner mới và kiểm chứng tĩnh có phạm vi. Các báo cáo runtime lịch sử giữ đúng phiên bản và attribution.
+- Đã chuyển: bản phát hành bộ v3.1.1 với baseline repository CI v3.1 / Router v2.2 / AT_R v1.2 và portable package song song; quyết định chuyển nghĩa, owner mới và kiểm chứng tĩnh có phạm vi. Các báo cáo runtime lịch sử giữ đúng phiên bản và attribution.
 - Đã giữ: DECIDED khác IMPLEMENTED khác STATICALLY VERIFIED/LIVE VERIFIED; context omission khác quên state; receipt khác body/proof/authority; user-reported live ACTIVE khác kiểm chứng độc lập, chi tiết coverage trong mục 3 còn mở.
 - Cố ý lược: toàn văn bản tiền nhiệm, trạng thái chi tiết của dự án khác và bản chép hội thoại.
 - Còn thiếu: cài đặt/adapter và kết quả runtime của portable package; kết quả live cho phân luồng, giao file/delta, phục hồi trạng thái và phân biệt quyền của baseline vẫn có giới hạn đã ghi. Bằng chứng v2.5 và v2.6 không tự chuyển sang bản portable.

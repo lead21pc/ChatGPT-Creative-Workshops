@@ -2,7 +2,7 @@
 
 Đây là kỳ vọng chuẩn tắc, không phải bằng chứng các tình huống đã chạy trong chat. Kiểm tra tĩnh chỉ kiểm cấu trúc/nội dung; LIVE VERIFIED chỉ sau khi thực hiện tình huống trong môi trường chat phù hợp. Không tự deploy để chạy bộ này.
 
-Router hiện hành: `TASK_ROUTER.yaml` v2.1. Các yêu cầu đọc nguồn chỉ áp dụng khi việc đang làm phụ thuộc vào hệ thống hoặc trạng thái liên quan.
+Router hiện hành: `TASK_ROUTER.yaml` v2.2. Các yêu cầu đọc nguồn chỉ áp dụng khi việc đang làm phụ thuộc vào hệ thống hoặc trạng thái liên quan.
 
 Đường dẫn tương đối tính từ `Revamp Project System/`. Baseline hiện có đúng entry `revamp_system` -> `Handoffs/REVAMP_SYSTEM_CURRENT.md`. Các trường hợp cần entry thứ hai dùng fixture giả định được nói rõ, không yêu cầu tạo file speculative.
 

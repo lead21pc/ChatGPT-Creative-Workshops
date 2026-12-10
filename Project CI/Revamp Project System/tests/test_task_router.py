@@ -28,7 +28,7 @@ class TaskRouterContractTests(unittest.TestCase):
                                            yaml.tokens.AliasToken,
                                            yaml.tokens.TagToken)) for t in tokens))
         self.assertNotIn("<<:", self.raw)
-        self.assertEqual(self.router["version"], "2.1")
+        self.assertEqual(self.router["version"], "2.2")
         self.assertEqual(self.router["status"], "active")
         paths = self.router["task_paths"]
         self.assertEqual(set(paths), {"ID1", "ID2"})
@@ -308,12 +308,12 @@ class TaskRouterContractTests(unittest.TestCase):
         changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8").split("## Trạng thái hiện hành", 1)[1]
         active = changelog.split("\n## ", 1)[0]
         self.assertIn("Revamp_Project_System_CI_v3.1.md", active)
-        self.assertIn("v2.1, `active`", active)
+        self.assertIn("v2.2, `active`", active)
         self.assertIn("AT_R v1.2", active)
         current = (SYSTEM / "Handoffs/REVAMP_SYSTEM_CURRENT.md").read_text(encoding="utf-8")
         anchors = current.split("## 8. Relevant source anchors", 1)[1].split("## 9.", 1)[0]
         self.assertIn("Revamp_Project_System_CI_v3.1.md", anchors)
-        self.assertIn("Router v2.1 ACTIVE", anchors)
+        self.assertIn("Router v2.2 ACTIVE", anchors)
         self.assertIn("TASK_ROUTER.yaml", self.ci)
         self.assertFalse((SYSTEM / "HANDOFF_ROUTER.yaml").exists())
         self.assertFalse((ROOT / "Revamp_Project_System_CI_v2.4.md").exists())

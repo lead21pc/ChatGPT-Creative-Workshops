@@ -6,6 +6,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parent.parent
 PACK = "revamp-project-system"
+PACKAGE_VERSION = "3.1.1"
 CI = "Revamp_Project_System_CI_v3.1.md"
 SYSTEM = "Revamp Project System"
 FILES = [CI] + [f"{SYSTEM}/{name}" for name in (
@@ -27,10 +28,10 @@ def build(output):
             raise ValueError(f"Nguồn không phải file thường: {path}")
     contents = {name: path.read_bytes() for name, path in sources.items()}
     header = contents[CI].decode("utf-8").splitlines()
-    version = re.fullmatch(r"Revamp Project System CI v([0-9.]+)", header[0])[1]
-    if header[1] != "STATUS: ACTIVE" or CI != f"Revamp_Project_System_CI_v{version}.md":
+    ci_version = re.fullmatch(r"Revamp Project System CI v([0-9.]+)", header[0])[1]
+    if header[1] != "STATUS: ACTIVE" or CI != f"Revamp_Project_System_CI_v{ci_version}.md":
         raise ValueError("Tên/version/status CI không khớp.")
-    contents["README.md"] = f"""# Revamp Project System — bản phân phối v{version}
+    contents["README.md"] = f"""# Revamp Project System — bản phân phối v{PACKAGE_VERSION}
 
 Đây là bản phân phối dẫn xuất của bộ Project CI/Router/AT_R hiện hành.
 Nguồn canonical vẫn nằm tại `Project CI/` trong
@@ -44,8 +45,8 @@ trong `{SYSTEM}/`, CURRENT trong `{SYSTEM}/Handoffs/`.
 Không đổi đường dẫn hoặc dồn mọi file vào một thư mục. Nơi nhận phải hỗ trợ
 các đường dẫn này; việc tạo ZIP không cài đặt hoặc kiểm chứng khả năng nạp của nơi nhận.
 
-Version package phản ánh active CI tại thời điểm đóng gói; Router, AT_R và các
-thành phần khác giữ version riêng. Bản portable skill là một nguồn song song,
+Version bộ v{PACKAGE_VERSION} độc lập với CI v{ci_version}; Router v2.2 và AT_R v1.2
+giữ version riêng. Nội dung nguồn canonical được sao nguyên byte. Bản portable skill là một nguồn song song,
 không nằm trong package Project này.
 
 CURRENT chỉ là trạng thái tiếp nối có điều kiện, không tự kích hoạt hoặc cấp quyền.
@@ -67,7 +68,7 @@ trên client khác; đóng gói không phải deployment.
         path = package / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
-    target = output / f"Revamp_Project_System_v{version}.zip"
+    target = output / f"Revamp_Project_System_v{PACKAGE_VERSION}.zip"
     if target.is_symlink():
         raise ValueError(f"ZIP đích là symlink: {target}")
     with zipfile.ZipFile(target, "w", compression=zipfile.ZIP_STORED) as archive:

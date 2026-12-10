@@ -1,4 +1,4 @@
-version: "2.1"
+version: "2.2"
 status: "active"
 scope: "Revamp Project System only; never inherited by Central Hub"
 responsibility: "Select task path and materially required context/source path only; all IDs remain governed by Revamp CI"
@@ -25,10 +25,10 @@ task_paths:
     context: "Read AT_R.md FULL_FILE; use materially required available context. Apply target inspection and conditional History/CURRENT rules below only when the downstream artifact depends on that system/prior state."
     output: "Self-contained bounded technical artifact; authoring does not execute the downstream target, authorize implementation/Git, change stage/scope/acceptance, or promote decisions/evidence."
 context_loading:
-  applies_to: "Both IDs only when repository/system state or prior workstream continuity materially affects the task/artifact; independent technical work needs no repository/history/CURRENT load. Out-of-scope domain requests do not trigger Revamp preflight."
+  applies_to: "Both IDs when repository/system state or prior workstream continuity materially affects the task/artifact; also ID1 when a technical decision materially depends on mutable current external state, even without an existing repository/runtime target or History/CURRENT dependency. Otherwise independent technical work needs no repository/history/CURRENT load. Out-of-scope domain requests do not trigger Revamp preflight."
   handoff_write: "Under CI in either ID, write CURRENT only if material state changed AND cross-chat continuity is materially useful AND write scope authorized; use HANDOFF_TEMPLATE.md. Never write CURRENT for every task."
   verification_reference: "FULL_FILE-read PROJECT_VERIFICATION_PHILOSOPHY.md for behavioral test design/evaluation in ID1 or when packaging a settled behavioral test in ID2."
-  order: "After task selection in either ID, inspect current target/runtime evidence first. Establish actual behavior, mechanisms, constraints and the current proposal as applicable. Read History only if materially needed, then load only needed FULL_FILE CURRENT sources. History is not a prerequisite for CURRENT."
+  order: "After task selection in either ID, inspect current target/runtime evidence first when materially relevant. Establish actual behavior, mechanisms, constraints and the current proposal as applicable. Read History only if materially needed, then load only needed FULL_FILE CURRENT sources. History is not a prerequisite for CURRENT. In ID1, when selecting or materially recommending a runtime, framework, dependency, SDK or version and the decision materially depends on current support, compatibility, lifecycle, stable status or platform/vendor direction, select the relevant current authoritative provider/vendor source before relying on that mutable state. Establish only the required mutable state; no repository/runtime, History or CURRENT is required to trigger this external source selection. If verification is unavailable, preserve the dependent part as unconfirmed and continue independently supported work. Mere technical/version mention or stable conceptual explanation does not trigger an external freshness lookup. CI retains technical judgment, product-fit reasoning, acceptance and conclusions; source selection does not choose newest, enforce vendor preference, reject older technology or authorize upgrade/migration."
   authority: "CI alone owns evidence precedence, acceptance status, implementation/Git authorization, stage transitions, decision promotion and scope authority; Router only selects task/context/source paths."
 architecture_preflight:
   file: "ARCHITECTURE_PREFLIGHT.md"

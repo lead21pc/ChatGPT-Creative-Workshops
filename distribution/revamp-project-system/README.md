@@ -1,4 +1,4 @@
-# Revamp Project System — bản phân phối v3.1
+# Revamp Project System — bản phân phối v3.1.1
 
 Đây là bản phân phối dẫn xuất của bộ Project CI/Router/AT_R hiện hành.
 Nguồn canonical vẫn nằm tại `Project CI/` trong
@@ -12,8 +12,8 @@ trong `Revamp Project System/`, CURRENT trong `Revamp Project System/Handoffs/`.
 Không đổi đường dẫn hoặc dồn mọi file vào một thư mục. Nơi nhận phải hỗ trợ
 các đường dẫn này; việc tạo ZIP không cài đặt hoặc kiểm chứng khả năng nạp của nơi nhận.
 
-Version package phản ánh active CI tại thời điểm đóng gói; Router, AT_R và các
-thành phần khác giữ version riêng. Bản portable skill là một nguồn song song,
+Version bộ v3.1.1 độc lập với CI v3.1; Router v2.2 và AT_R v1.2
+giữ version riêng. Nội dung nguồn canonical được sao nguyên byte. Bản portable skill là một nguồn song song,
 không nằm trong package Project này.
 
 CURRENT chỉ là trạng thái tiếp nối có điều kiện, không tự kích hoạt hoặc cấp quyền.

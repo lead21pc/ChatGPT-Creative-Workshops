@@ -1,4 +1,4 @@
-version: "2.1"
+version: "2.2"
 status: "active"
 scope: "Revamp Project System only; never inherited by Central Hub"
 responsibility: "Select task path and materially required context/source path only; all IDs remain governed by Revamp CI"

@@ -54,6 +54,36 @@ class RevampPackageTests(unittest.TestCase):
             before = hashlib.sha256(one.read_bytes()).digest()
             self.assertEqual(before, hashlib.sha256(BUILD["build"](first).read_bytes()).digest())
 
+    def test_package_and_component_versions_are_independent(self):
+        package = DIST / PACK
+        self.assertEqual(BUILD["PACKAGE_VERSION"], "3.1.1")
+        self.assertEqual(BUILD["CI"], "Revamp_Project_System_CI_v3.1.md")
+        ci = (package / BUILD["CI"]).read_text(encoding="utf-8")
+        self.assertEqual(ci.splitlines()[0], "Revamp Project System CI v3.1")
+        router = yaml.safe_load((package / BUILD["SYSTEM"] / "TASK_ROUTER.yaml").read_text(encoding="utf-8"))
+        self.assertEqual(router["version"], "2.2")
+        self.assertIn("VERSION: 1.2", (package / BUILD["SYSTEM"] / "AT_R.md").read_text(encoding="utf-8"))
+        readme = (package / "README.md").read_text(encoding="utf-8")
+        self.assertIn("bản phân phối v3.1.1", readme)
+        self.assertIn("CI v3.1; Router v2.2 và AT_R v1.2", readme)
+        active = (DIST.parent / "Project CI/CHANGELOG.md").read_text(encoding="utf-8").split("## Trạng thái hiện hành", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("Revamp Project System v3.1.1", active)
+
+    def test_predecessor_archive_is_byte_exact_and_inactive(self):
+        archive = DIST / "source_archive"
+        old_zip = archive / "Revamp_Project_System_v3.1.zip"
+        self.assertFalse((DIST / old_zip.name).exists())
+        self.assertEqual(hashlib.sha256(old_zip.read_bytes()).hexdigest(),
+                         "4997cb7a5c8cdd1912a86a87b305cffc20338ae1bb5654395eb93173564962ee")
+        old_package = archive / "revamp-project-system-v3.1"
+        with zipfile.ZipFile(old_zip) as package:
+            self.assertEqual({p.relative_to(old_package).as_posix() for p in old_package.rglob("*") if p.is_file()}, FILES)
+            for name in FILES:
+                self.assertEqual((old_package / name).read_bytes(), package.read(f"{PACK}/{name}"))
+        old_router = DIST.parent / "Project CI/Source_Archive/TASK_ROUTER_v2.1.yaml"
+        self.assertEqual(hashlib.sha256(old_router.read_bytes()).hexdigest(),
+                         "f9913d41f59ad7943929333d0e15127fdbc5451e63f317e46f2bb2e2afac789c")
+
     def test_refuses_unrelated_output_file(self):
         with tempfile.TemporaryDirectory() as output:
             package = Path(output) / PACK

@@ -31,12 +31,15 @@ kết quả thực chạy và giới hạn; xuất bản không phải cài Proj
 Chạy `python -B distribution/build_revamp_package.py` từ repository root.
 Script sao nguyên byte 10 file canonical được chọn từ `Project CI/`, tạo README riêng,
 giữ topology CI → `Revamp Project System/TASK_ROUTER.yaml`, rồi tạo
-`distribution/Revamp_Project_System_v3.1.zip` với metadata ZIP cố định và ZIP_STORED.
+`distribution/Revamp_Project_System_v3.1.1.zip` với metadata ZIP cố định và ZIP_STORED.
 Có thể dùng `--output <directory>` để kiểm ở thư mục khác; hai lần chạy cùng nguồn
-phải cho cùng byte. CI được ghim theo mục active trong CHANGELOG; khi CI đổi, phải
+phải cho cùng byte. Version bộ v3.1.1 độc lập với CI v3.1, Router v2.2 và AT_R v1.2.
+CI được ghim theo mục active trong CHANGELOG; khi CI đổi, phải
 đối chiếu lại danh sách trước khi sửa script, không tự chọn version lớn nhất.
 
 Riêng yêu cầu Revamp giữ cả thư mục dẫn xuất và ZIP trong `distribution/` và Git.
+Tiền nhiệm v3.1 được lưu nguyên byte trong `distribution/source_archive/`; đây là
+archive không hoạt động, không là nguồn đóng gói. Release v3.1 trên GitHub giữ nguyên.
 Quy tắc output ngoài Git ở phần hai pack 0.1.0 bên dưới chỉ áp dụng cho hai pack đó.
 Không sửa trực tiếp bản sao trong package; sửa nguồn rồi tái tạo. Chạy
 `python -B -m unittest discover -s distribution/tests -v` để kiểm danh sách, khớp byte,

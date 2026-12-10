@@ -85,8 +85,11 @@ class ReleasePackTests(unittest.TestCase):
         # Bản phân phối Revamp có phép kiểm byte/topology riêng, không thuộc hai release 0.1.0.
         revamp = runpy.run_path(str(DIST / 'build_revamp_package.py'))
         expected.update({'build_revamp_package.py', 'tests/test_revamp_package.py',
-                         'Revamp_Project_System_v3.1.zip'})
+                         f"Revamp_Project_System_v{revamp['PACKAGE_VERSION']}.zip"})
         expected.update(revamp['PACK'] + '/' + name for name in revamp['FILES'] + ['README.md'])
+        expected.add('source_archive/Revamp_Project_System_v3.1.zip')
+        expected.update('source_archive/revamp-project-system-v3.1/' + name
+                        for name in revamp['FILES'] + ['README.md'])
         project = runpy.run_path(str(DIST / 'build_central_hub_project.py'))
         expected.update({'build_central_hub_project.py', 'tests/test_central_hub_project.py',
                          'Central-Hub-ChatGPT-Project_v2.1.zip'})
@@ -102,7 +105,8 @@ class ReleasePackTests(unittest.TestCase):
             expected.update(pack + '/' + path for path in paths)
         actual = {p.relative_to(DIST).as_posix() for p in DIST.rglob('*') if p.is_file()}
         self.assertEqual(actual, expected)
-        self.assertFalse(any(re.search(r'(^|/)(\.git|source_archive|public-release-integration)(/|$)', p, re.I) for p in actual))
+        self.assertFalse(any(re.search(r'(^|/)(\.git|source_archive|public-release-integration)(/|$)', p, re.I)
+                             for p in actual if not p.startswith('source_archive/')))
 
     def test_internal_markdown_links_stay_inside_each_archive(self):
         for pack, paths in FILES.items():

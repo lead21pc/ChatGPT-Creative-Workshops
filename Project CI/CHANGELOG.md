@@ -1,16 +1,27 @@
-# Changelog — Revamp Project System CI
+# Changelog — Revamp Project System
 
-Cập nhật ngày 2026-11-27. Phạm vi: dòng Revamp CI và các thay đổi trực tiếp của cơ chế handoff đi kèm.
+Cập nhật ngày 2026-12-10. Phạm vi: bộ Revamp Project System, CI, Router, handoff và bản phân phối liên quan.
 
 Ngày commit được quy về UTC+07:00. Ngày nhập hoặc khôi phục file vào Git không chứng minh ngày tạo, ngày chấp thuận hay ngày cài vào ChatGPT Project. Các bản trong `Source_Archive` chỉ được đọc để đối chiếu lịch sử theo yêu cầu làm changelog; chúng không trở thành nguồn điều khiển hiện hành.
 
 ## Trạng thái hiện hành
 
+- Bản phát hành bộ: **Revamp Project System v3.1.1**; CI v3.1, Router v2.2, AT_R v1.2. Version bộ độc lập với version thành phần.
+
 - CI: [Revamp_Project_System_CI_v3.1.md](Revamp_Project_System_CI_v3.1.md), `ACTIVE` trong repository; core cần thiết từ ChatGPT Project Global Native 9.1.1 được tích hợp trực tiếp. Global CI là nguồn thiết kế, không là runtime dependency.
-- Task Router: [TASK_ROUTER.yaml](<Revamp Project System/TASK_ROUTER.yaml>), v2.1, `active`; ID1 `REVAMP_CORE`, ID2 `AUTHORING` qua [AT_R v1.2](<Revamp Project System/AT_R.md>).
+- Task Router: [TASK_ROUTER.yaml](<Revamp Project System/TASK_ROUTER.yaml>), v2.2, `active`; ID1 `REVAMP_CORE`, ID2 `AUTHORING` qua [AT_R v1.2](<Revamp Project System/AT_R.md>).
 - Trạng thái tiếp nối và bằng chứng kiểm chứng được ghi tại [REVAMP_SYSTEM_CURRENT.md](<Revamp Project System/Handoffs/REVAMP_SYSTEM_CURRENT.md>).
 - Canonical portable source: [skills/revamp-system/](../skills/revamp-system/SKILL.md), IMPLEMENTED song song; chưa cài, chưa deploy, chưa kiểm runtime giữa các client. Không thay bộ Project CI/Router/AT_R active ở trên.
 - CI v3.1 / AT_R v1.2: `LIVE VERIFIED: NOT RUN`. Bộ tiền nhiệm CI v3.0 / Router v2.1 / AT_R v1.1: INSTALLED và LIVE ACTIVE theo báo cáo người dùng ngày 2026-11-24; INDEPENDENT LIVE VERIFICATION: NOT RUN. Các mốc lịch sử bên dưới giữ phạm vi riêng.
+
+## 2026-12-10 — Revamp Project System v3.1.1 / Router v2.2
+
+- Phát hành bộ v3.1.1, giữ nguyên byte CI v3.1 và Architecture Preflight; AT_R giữ v1.2. Router nâng v2.2, giữ hai ID và trách nhiệm chọn nguồn.
+- Correction đã được triển khai và push tại `77622467cdb9de026d45ed31e3857bd103f133cd`: ID1 chọn nguồn nhà cung cấp hiện hành khi quyết định phụ thuộc hỗ trợ, tương thích, vòng đời, trạng thái ổn định hoặc định hướng nền tảng có thể thay đổi; áp dụng cả khi chưa có repository/runtime. Giữ kiểm đích trước, quyền đánh giá ở CI, không tự chọn mới nhất hoặc nâng cấp; phần chưa xác minh giữ chưa xác nhận.
+- Thêm hai kiểm tra hợp đồng và tám ca E01–E08; bộ Revamp đạt 36/36 kiểm tra tĩnh. Các ca hành vi vẫn LIVE VERIFIED: NOT RUN; phát hành không phải deployment.
+- Kiểm đóng gói Revamp đạt 4/4: version bộ/thành phần, byte nguồn, topology sau giải nén, tái tạo ZIP giống hệt và archive nguyên byte. Bộ phân phối chung: 23 đạt, 1 bỏ qua (archive hai pack 0.1.0), 1 lỗi hash FTH có sẵn; tái hiện bằng mã kiểm gốc tại HEAD trước release, không sửa baseline FTH.
+- Script đóng gói tách version bộ khỏi version CI. Bản phân phối dẫn xuất và ZIP `Revamp_Project_System_v3.1.1.zip` giữ danh sách 10 nguồn cùng README; không đưa archive/tests/runtime vào gói.
+- Router v2.1 ngay trước nâng số được lưu byte-exact tại `Source_Archive/TASK_ROUTER_v2.1.yaml`, SHA-256 `f9913d41f59ad7943929333d0e15127fdbc5451e63f317e46f2bb2e2afac789c`. Bản phân phối v3.1 tiền nhiệm được lưu trong `distribution/source_archive/`; GitHub Release v3.1 giữ nguyên.
 
 ## 2026-11-27 — Canonical portable Agent Skill, giữ baseline song song
 

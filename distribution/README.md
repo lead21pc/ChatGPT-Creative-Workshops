@@ -35,13 +35,13 @@ version riêng. Đây là bộ Project đầy đủ, khác Architecture Pack và
 
 Đóng gói/kiểm tra tĩnh không cài đặt hoặc xác nhận hành vi live trên ChatGPT Project.
 
-## Revamp Project System v3.1
+## Revamp Project System v3.1.1
 
-Bản phân phối dẫn xuất từ bộ Project active: CI v3.1, Router v2.1 và AT_R v1.2.
-Tải [ZIP Revamp](Revamp_Project_System_v3.1.zip) hoặc xem [README trong package](revamp-project-system/README.md).
+Bản phân phối dẫn xuất từ bộ Project active: CI v3.1, Router v2.2 và AT_R v1.2.
+Tải [ZIP Revamp](Revamp_Project_System_v3.1.1.zip) hoặc xem [README trong package](revamp-project-system/README.md).
 Nguồn canonical vẫn ở `Project CI/`; giữ nguyên cấu trúc thư mục khi copy/upload.
-Package không cài đặt hoặc kiểm chứng hành vi live. Đây là bản phân phối local/repository,
-không phải một GitHub Release đã xuất bản.
+Package không cài đặt hoặc kiểm chứng hành vi live.
+[GitHub Release v3.1.1](https://github.com/lead21pc/ChatGPT-Creative-Workshops/releases/tag/revamp-project-system-v3.1.1).
 
 ## ZIP or source?
 
