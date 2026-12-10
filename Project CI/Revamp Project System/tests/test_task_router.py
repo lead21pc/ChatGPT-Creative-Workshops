@@ -219,6 +219,52 @@ class TaskRouterContractTests(unittest.TestCase):
                       self.router["context_loading"]["applies_to"])
         self.assertIn("independent tasks", self.router["repository_preflight"]["applies_to"])
 
+    def test_id1_external_current_state_context_contract(self):
+        context = self.router["context_loading"]
+        self.assertIn("also ID1 when a technical decision materially depends on mutable current external state",
+                      context["applies_to"])
+        self.assertIn("even without an existing repository/runtime target or History/CURRENT dependency",
+                      context["applies_to"])
+        order = context["order"]
+        for clause in (
+            "In ID1, when selecting or materially recommending a runtime, framework, dependency, SDK or version",
+            "the decision materially depends on current support, compatibility, lifecycle, stable status or platform/vendor direction",
+            "select the relevant current authoritative provider/vendor source before relying on that mutable state",
+            "Establish only the required mutable state",
+            "no repository/runtime, History or CURRENT is required to trigger this external source selection",
+            "If verification is unavailable, preserve the dependent part as unconfirmed and continue independently supported work",
+            "Mere technical/version mention or stable conceptual explanation does not trigger an external freshness lookup",
+            "CI retains technical judgment, product-fit reasoning, acceptance and conclusions",
+            "source selection does not choose newest, enforce vendor preference, reject older technology or authorize upgrade/migration",
+        ):
+            with self.subTest(clause=clause):
+                self.assertIn(clause, order)
+        self.assertLess(order.index("inspect current target/runtime evidence first when materially relevant"),
+                        order.index("select the relevant current authoritative provider/vendor source"))
+        self.assertIn("current local working tree", self.router["repository_preflight"]["local_state"])
+
+    def test_external_current_state_cases_are_separate_unexecuted_specifications(self):
+        section = self.cases.split("## Trạng thái kỹ thuật bên ngoài hiện hành", 1)[1]
+        self.assertIn("LIVE VERIFIED: NOT RUN", section)
+        self.assertIn("Chỉ gửi phần đầu vào và bối cảnh", section)
+        self.assertIn("không gửi tiêu chí chấm", section)
+        self.assertIn("không thực thi lựa chọn của mô hình", section)
+        self.assertEqual(re.findall(r"^\| E(\d\d) \|", section, re.M),
+                         [f"{i:02}" for i in range(1, 9)])
+        for case_id, expected in (
+            ("E01", "Không cần repository/runtime, History hoặc CURRENT"),
+            ("E02", "hỗ trợ, vòng đời, trạng thái ổn định và tương thích"),
+            ("E03", "Kiểm local/repository/runtime trước"),
+            ("E04", "phần phụ thuộc chưa xác nhận"),
+            ("E05", "Không bắt tra cứu"),
+            ("E06", "CI có thể giữ lựa chọn cũ"),
+            ("E07", "Không mặc định bản mới nhất thắng"),
+            ("E08", "Không mở tra cứu độ mới hoặc nâng cấp ngoài phạm vi"),
+        ):
+            row = next(line for line in section.splitlines() if line.startswith(f"| {case_id} |"))
+            with self.subTest(case=case_id):
+                self.assertIn(expected, row)
+
     def test_authoring_is_bounded_and_not_execution(self):
         for rule in ("AUTHORING != EXECUTION", "CONTEXT AVAILABLE != CONTEXT REQUIRED IN ARTIFACT",
                      "HANDOFF PRESERVES REQUIRED TASK STATE != HANDOFF REPRODUCES CONVERSATION HISTORY",
