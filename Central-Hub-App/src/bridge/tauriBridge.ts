@@ -192,12 +192,6 @@ export interface SafeFetchResult {
   truncated: boolean;
 }
 
-export interface AisCacheReadResult {
-  status: "hit" | "miss" | "expired" | "corrupt";
-  data?: string | null;
-  createdAtSecs?: number | null;
-}
-
 export async function getAppDataDir(): Promise<string> {
   return invoke<string>("get_app_data_dir");
 }
@@ -398,18 +392,6 @@ export async function braveWebSearch(
   return runWithNativeCancel(requestId, signal, () =>
     invoke<HttpBridgeResponse>("brave_web_search", { requestId, query, count, secretRef })
   );
-}
-
-export async function readAisCache(
-  namespace: string,
-  key: string,
-  ttlSecs: number
-): Promise<AisCacheReadResult> {
-  return invoke<AisCacheReadResult>("read_ais_cache", { namespace, key, ttlSecs });
-}
-
-export async function writeAisCache(namespace: string, key: string, data: string): Promise<void> {
-  await invoke<void>("write_ais_cache", { namespace, key, data });
 }
 
 export async function clearAisCache(): Promise<void> {

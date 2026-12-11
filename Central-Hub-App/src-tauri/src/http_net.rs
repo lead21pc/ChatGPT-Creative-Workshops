@@ -677,6 +677,8 @@ where
     let mut current = reqwest::Url::parse(url.trim())
         .map_err(|e| format!("URL không hợp lệ: {e}"))?;
     let timeout = Duration::from_secs(timeout_secs.unwrap_or(12).clamp(3, 30));
+    // One READ budget covers DNS, every redirect, and the response body.
+    let deadline = tokio::time::Instant::now() + timeout;
 
     for hop in 0..=MAX_SAFE_REDIRECTS {
         if is_cancelled(&cancel_rx) {
@@ -687,7 +689,20 @@ where
             });
         }
 
-        let target = resolve_public_target_with_lookup(&current, &is_blocked, &mut lookup).await?;
+        let target = tokio::select! {
+            biased;
+            _ = wait_for_cancel(&mut cancel_rx) => {
+                return Err(if hop == 0 {
+                    format_pre_dispatch_cancel("Đã dừng tải trang web trước khi gửi yêu cầu mạng.")
+                } else {
+                    format_post_dispatch_cancel("Đã dừng tải trang web giữa các bước chuyển hướng.")
+                });
+            }
+            _ = tokio::time::sleep_until(deadline) => {
+                return Err("Hết thời gian tải trang web (READ timeout).".into());
+            }
+            result = resolve_public_target_with_lookup(&current, &is_blocked, &mut lookup) => result?,
+        };
 
         if is_cancelled(&cancel_rx) {
             return Err(if hop == 0 {
@@ -697,7 +712,11 @@ where
             });
         }
 
-        let client = build_pinned_safe_fetch_client(&target, timeout)?;
+        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        if remaining.is_zero() {
+            return Err("Hết thời gian tải trang web (READ timeout).".into());
+        }
+        let client = build_pinned_safe_fetch_client(&target, remaining)?;
         let req = client
             .get(current.clone())
             .header(
@@ -710,10 +729,14 @@ where
             );
 
         let resp = tokio::select! {
+            biased;
             _ = wait_for_cancel(&mut cancel_rx) => {
                 return Err(format_post_dispatch_cancel(
                     "Đã dừng tải trang web đang chạy; kết nối phía máy chủ có thể vẫn tiếp tục.",
                 ));
+            }
+            _ = tokio::time::sleep_until(deadline) => {
+                return Err("Hết thời gian tải trang web (READ timeout).".into());
             }
             res = req.send() => {
                 res.map_err(|e| format!("Lỗi tải trang '{}': {e}", current))?
@@ -764,6 +787,9 @@ where
                     return Err(format_post_dispatch_cancel(
                         "Đã dừng đọc nội dung trang web đang tải.",
                     ));
+                }
+                _ = tokio::time::sleep_until(deadline) => {
+                    return Err("Hết thời gian tải trang web (READ timeout).".into());
                 }
                 chunk = stream.next() => chunk,
             };
@@ -990,6 +1016,41 @@ mod tests {
     use std::net::{Ipv4Addr, Ipv6Addr};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
+
+    #[tokio::test]
+    #[ignore = "Explicitly authorized, bounded initial-resolution API verification only"]
+    async fn live_initial_resolution_api_request() {
+        let input = std::path::PathBuf::from(std::env::var("CENTRAL_HUB_API_REQUEST").unwrap());
+        let input = input.canonicalize().unwrap();
+        assert!(input.starts_with(std::env::temp_dir().canonicalize().unwrap()));
+        let settings_path = std::path::PathBuf::from(std::env::var("APPDATA").unwrap())
+            .join("com.centralhub.app").join("settings.json");
+        let settings = std::fs::read_to_string(settings_path).unwrap();
+        let payload: HttpRequestPayload = serde_json::from_slice(&std::fs::read(&input).unwrap()).unwrap();
+        let url = validate_endpoint_url(&payload.url).unwrap();
+        let secret_ref = payload.secret_ref.as_deref().unwrap();
+        crate::storage::verify_profile_endpoint_binding_from_json(
+            &settings, payload.profile_id.as_deref(), secret_ref, &url,
+        ).unwrap();
+        let secret = resolve_secret_internal(secret_ref).unwrap();
+        let output = if payload.method == "PROBE" {
+            serde_json::json!({ "credentialPresent": secret.is_some() })
+        } else {
+            assert_eq!(payload.method, "POST");
+            assert!(secret.is_some(), "Configured credential missing");
+            let headers = build_headers_with_secret(payload.headers.as_ref(), secret.as_ref()).unwrap();
+            let result = execute_json_request_inner(
+                url, reqwest::Method::POST, headers, payload.body,
+                Duration::from_secs(payload.timeout_secs.unwrap_or(90).clamp(5, 300)),
+                secret.as_deref().map(String::as_str), None,
+            ).await;
+            match result {
+                Ok(value) => serde_json::json!({ "ok": true, "value": value }),
+                Err(error) => serde_json::json!({ "ok": false, "error": error }),
+            }
+        };
+        std::fs::write(input.with_extension("result.json"), serde_json::to_vec(&output).unwrap()).unwrap();
+    }
 
     #[test]
     fn ssrf_guard_blocks_private_loopback_and_link_local_ips() {
@@ -1414,6 +1475,201 @@ mod tests {
             .await
             .is_err()
         );
+    }
+
+    // The detached fixture models a system resolver that completes even after
+    // its caller stops waiting. Only the caller may proceed to HTTP dispatch.
+    async fn slow_dns_stops_waiting(cancel: bool) {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let dispatches = Arc::new(AtomicUsize::new(0));
+        let hits = dispatches.clone();
+        let server = tokio::spawn(async move {
+            if listener.accept().await.is_ok() {
+                hits.fetch_add(1, Ordering::SeqCst);
+            }
+        });
+        let (resolved_tx, resolved_rx) = tokio::sync::oneshot::channel();
+        let mut resolved_rx = Some(resolved_rx);
+        let (started_tx, started_rx) = tokio::sync::oneshot::channel();
+        let mut started_tx = Some(started_tx);
+        let background = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(4200)).await;
+            // Sending can fail because the waiting lookup future was dropped.
+            let _ = resolved_tx.send(vec![addr]);
+        });
+        let registry = ActiveRequests::new();
+        let cancel_registry = registry.clone();
+        let cancel_task = tokio::spawn(async move {
+            started_rx.await.unwrap();
+            if cancel {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                assert!(cancel_registry.cancel("slow-dns"));
+            }
+        });
+        let started = tokio::time::Instant::now();
+        let result = {
+            let guard = registry.register("slow-dns");
+            tokio::time::timeout(Duration::from_secs(6), safe_fetch_web_page_inner(
+                &format!("http://slow.example:{}/page", addr.port()),
+                Some(3), Some(guard.receiver()), |_| false,
+                |_host, _port| {
+                    started_tx.take().unwrap().send(()).unwrap();
+                    let rx = resolved_rx.take().unwrap();
+                    async move { Ok(rx.await.unwrap()) }
+                },
+            )).await.expect("READ must finish within bounded time")
+        };
+        let elapsed = started.elapsed();
+        let active_count = registry.active_count();
+        cancel_task.await.unwrap();
+        background.await.unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        server.abort();
+        assert_eq!(active_count, 0, "request guard must clean the registry");
+        assert_eq!(dispatches.load(Ordering::SeqCst), 0, "late DNS must not dispatch HTTP");
+        let err = result.unwrap_err(); // No successful READ, including after late completion.
+        if cancel {
+            assert!(err.starts_with(crate::cancel_registry::CANCEL_PRE_DISPATCH_PREFIX), "{err}");
+            assert!(elapsed < Duration::from_secs(2), "cancel waited for DNS: {elapsed:?}");
+        } else {
+            assert!(err.contains("READ timeout"), "{err}");
+            assert!(!err.starts_with("USER_CANCELLED"));
+            assert!(elapsed < Duration::from_secs(4), "timeout waited for DNS: {elapsed:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn safe_fetch_dns_cancellation_drops_waiter_before_late_resolution() {
+        slow_dns_stops_waiting(true).await;
+    }
+
+    #[tokio::test]
+    async fn safe_fetch_dns_timeout_drops_waiter_before_late_resolution() {
+        slow_dns_stops_waiting(false).await;
+    }
+
+    #[tokio::test]
+    async fn safe_fetch_multiple_allowed_addresses_continue_to_pinned_http() {
+        let first = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let second = TcpListener::bind("127.0.0.2:0").await.unwrap();
+        let addrs = vec![first.local_addr().unwrap(), second.local_addr().unwrap()];
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = tokio::select! {
+                result = first.accept() => result.unwrap(),
+                result = second.accept() => result.unwrap(),
+            };
+            let mut buf = [0; 2048];
+            socket.read(&mut buf).await.unwrap();
+            socket.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 2\r\nConnection: close\r\n\r\nOK").await.unwrap();
+        });
+        let result = safe_fetch_web_page_inner(
+            "http://multiple.example/page", Some(3), None,
+            // Both loopback fixtures represent approved public addresses.
+            |_| false, move |_h, _p| {
+                let approved = addrs.clone();
+                async move { Ok(approved) }
+            },
+        ).await.unwrap();
+        assert_eq!(result.status, 200);
+        assert_eq!(result.body, "OK");
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn safe_fetch_dns_and_http_share_budget_for_headers_and_body() {
+        for delay_body in [false, true] {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let addr = listener.local_addr().unwrap();
+            let server = tokio::spawn(async move {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut buf = [0; 2048];
+                socket.read(&mut buf).await.unwrap();
+                if delay_body {
+                    socket.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 2\r\nConnection: close\r\n\r\n").await.unwrap();
+                }
+                tokio::time::sleep(Duration::from_secs(3)).await;
+                let _ = socket.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nOK").await;
+            });
+            let started = tokio::time::Instant::now();
+            let err = tokio::time::timeout(Duration::from_secs(6), safe_fetch_web_page_inner(
+                &format!("http://budget.example:{}/page", addr.port()), Some(3), None,
+                |_| false, move |_h, _p| async move {
+                    tokio::time::sleep(Duration::from_secs(2)).await;
+                    Ok(vec![addr])
+                },
+            )).await.unwrap().unwrap_err();
+            server.abort();
+            assert!(err.contains("READ timeout"), "{err}");
+            assert!(started.elapsed() < Duration::from_millis(4500), "budget reset after DNS");
+        }
+    }
+
+    #[tokio::test]
+    async fn safe_fetch_redirect_dns_uses_remaining_budget_without_second_dispatch() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let dispatches = Arc::new(AtomicUsize::new(0));
+        let hits = dispatches.clone();
+        let server = tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                hits.fetch_add(1, Ordering::SeqCst);
+                let mut buf = [0; 2048];
+                let _ = socket.read(&mut buf).await;
+                let _ = socket.write_all(b"HTTP/1.1 302 Found\r\nLocation: /next\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await;
+            }
+        });
+        let started = tokio::time::Instant::now();
+        let err = safe_fetch_web_page_inner(
+            &format!("http://redirect-budget.example:{}/start", addr.port()), Some(3), None,
+            |_| false, move |_h, _p| async move {
+                tokio::time::sleep(Duration::from_secs(2)).await;
+                Ok(vec![addr])
+            },
+        ).await.unwrap_err();
+        server.abort();
+        assert!(err.contains("READ timeout"), "{err}");
+        assert!(started.elapsed() < Duration::from_millis(4500));
+        assert_eq!(dispatches.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn safe_fetch_body_cancellation_returns_no_success_and_cleans_registry() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let (body_tx, body_rx) = tokio::sync::oneshot::channel();
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut buf = [0; 2048];
+            socket.read(&mut buf).await.unwrap();
+            socket.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 100\r\nConnection: close\r\n\r\nfirst").await.unwrap();
+            body_tx.send(()).unwrap();
+            tokio::time::sleep(Duration::from_secs(5)).await;
+        });
+        let registry = ActiveRequests::new();
+        let cancel_registry = registry.clone();
+        let cancel_task = tokio::spawn(async move {
+            body_rx.await.unwrap();
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            assert!(cancel_registry.cancel("body-read"));
+        });
+        let started = tokio::time::Instant::now();
+        let err = {
+            let guard = registry.register("body-read");
+            safe_fetch_web_page_inner(
+                &format!("http://body.example:{}/page", addr.port()), Some(10),
+                Some(guard.receiver()), |_| false,
+                move |_h, _p| async move { Ok(vec![addr]) },
+            ).await.unwrap_err()
+        };
+        server.abort();
+        cancel_task.await.unwrap();
+        assert!(err.starts_with(crate::cancel_registry::CANCEL_POST_DISPATCH_PREFIX));
+        assert!(err.contains("Đã dừng đọc nội dung"), "{err}");
+        assert!(started.elapsed() < Duration::from_secs(2));
+        assert_eq!(registry.active_count(), 0);
     }
 
     #[tokio::test]

@@ -1,8 +1,5 @@
-import type { TokenUsage, UsageCompleteness } from "../adapters/types";
-import type { AisCacheReadResult, CodexTurnResult, SafeFetchResult } from "../bridge/tauriBridge";
-
-export type AisMode = "cli_native" | "local_pipeline" | "local_tool_loop";
-export type LocalAisMode = "local_pipeline" | "local_tool_loop";
+import type { TokenUsage } from "../adapters/types";
+import type { SafeFetchResult } from "../bridge/tauriBridge";
 
 export type AisResearchMode = "VERIFY" | "RESEARCH" | "EXPLORE";
 export type AisResearchDepth = "NORMAL" | "THOROUGH" | "EXTENSIVE";
@@ -104,21 +101,6 @@ export interface EvidenceSource {
   error?: string;
 }
 
-/**
- * Partial valid evidence retained across executor downgrade (TOOL DOWNGRADE != RESEARCH RESET).
- */
-export interface PartialAisEvidence {
-  queries: string[];
-  sources: EvidenceSource[];
-  supportedFindings: string[];
-  conflicts: string[];
-  decisiveGaps: string[];
-  materialInferences: string[];
-  actionsPerformed: AisActionRecord[];
-  toolAccessLimits: string[];
-  usage?: TokenUsage;
-}
-
 export interface EvidencePacket {
   status: "NOT_NEEDED" | "EXECUTED" | "PARTIAL" | "NOT_EXECUTED";
   executor: string;
@@ -144,19 +126,6 @@ export interface EvidencePacket {
   usage?: TokenUsage;
 }
 
-export interface ClaudeSearchTurnResult {
-  text: string;
-  usage?: TokenUsage;
-  usageCompleteness?: UsageCompleteness;
-  observedSearchQueries: string[];
-  observedSearchUrls: string[];
-  observedReadUrls: string[];
-  /** @deprecated Legacy alias kept only for test/caller migration; never implies source read. */
-  observedQueries?: string[];
-  /** @deprecated Legacy alias kept only for test/caller migration; never implies source read. */
-  observedUrls?: string[];
-}
-
 export interface AisTransport {
   hasBraveKey(secretRef: string): Promise<boolean>;
   braveSearch(
@@ -166,22 +135,4 @@ export interface AisTransport {
     signal?: AbortSignal
   ): Promise<BraveSearchHit[]>;
   fetchPage(url: string, timeoutSecs?: number, signal?: AbortSignal): Promise<SafeFetchResult>;
-  readCache(namespace: string, key: string, ttlSecs: number): Promise<AisCacheReadResult>;
-  writeCache(namespace: string, key: string, data: string): Promise<void>;
-  codexSearchTurn(params: {
-    turnId?: string;
-    model?: string;
-    instructions: string;
-    userText: string;
-    outputSchema?: Record<string, unknown>;
-    signal?: AbortSignal;
-  }): Promise<CodexTurnResult>;
-  claudeSearchTurn(params: {
-    turnId?: string;
-    model?: string;
-    instructions: string;
-    userText: string;
-    jsonSchema?: Record<string, unknown>;
-    signal?: AbortSignal;
-  }): Promise<ClaudeSearchTurnResult>;
 }

@@ -13,7 +13,7 @@ import { isCurrentTurnTrace, type CurrentTurnTrace, type TurnTrace } from "../..
 import type { LegacyTurnTrace } from "../../hub/legacyTrace";
 import { TraceContent, TracePanel } from "../TracePanel";
 import { buildTraceDetailModel, buildTraceSummary } from "../traceSummary";
-import { UiLanguageContext } from "../i18n";
+import { makeUiText, UiLanguageContext } from "../i18n";
 
 const legacyFields = ["routerProfileName", "routerModel", "selectedPackages", "selectedLeaves", "loadedFiles", "routeReason"];
 const proposal = JSON.stringify({ tasks: [{ id: "T1", objective: "Fixture objective", constraints: [], dependencies: [], specialistContributions: [], specialistDecisionBasis: "Baseline is sufficient.", evidenceNeeds: [] }], evaluations: [], nextStep: { action: "RESPOND", answer: "LOCAL_OK", sourceIds: [], currentCheckSourceIds: [], complete: true } });
@@ -24,9 +24,12 @@ function adapter(): ModelAdapter {
 async function currentTrace() {
   return (await runCentralHubTurn({ userText: "Fixture request", history: [], mainAdapter: adapter() })).trace;
 }
-function historical(current: CurrentTurnTrace): LegacyTurnTrace {
+function makeLegacyTrace(current: CurrentTurnTrace): LegacyTurnTrace {
   const { tasks: _tasks, informationAttempts: _attempts, originalUserMessage: _user, historyMessageIds: _history, ...common } = current;
-  return { ...common, routerProfileName: "HISTORICAL_ROUTER", routerModel: "old-model", selectedPackages: ["HUB-PKG-TECHNICAL"], selectedLeaves: ["OLD_LEAF"], loadedFiles: ["OLD_RULE.md"], routeReason: "OLD_REASON",
+  return { ...common,
+    warnings: ["Router trả về JSON không hợp lệ: OLD_JSON"],
+    blockers: ["Xác minh Architecture thất bại: OLD_ARCHITECTURE"],
+    routerProfileName: "HISTORICAL_ROUTER", routerModel: "old-model", selectedPackages: ["HUB-PKG-TECHNICAL"], selectedLeaves: ["OLD_LEAF"], loadedFiles: ["OLD_RULE.md"], routeReason: "OLD_REASON",
     portions: [{ id: "old-portion", scope: "OLD_SCOPE", reason: "reason", requestedPackages: [], resolvedPackages: ["HUB-PKG-TECHNICAL"], directDependencyEdges: [], selectedLeaves: {}, needsAis: true, aisScope: "old-scope", status: "ready", blockers: [] }],
     readEvidence: [{ relPath: "OLD_RULE.md", moduleId: "OLD_MODULE", runtimeRole: "control", status: "active", version: "1", byteLength: 10 }],
     executionSteps: [{ seq: 1, phase: "router", executorId: "old-router", executorKind: "cli-codex", state: "executed_success" }],
@@ -47,7 +50,7 @@ function assertClean(trace: TurnTrace) {
 describe("C2 current / historical trace compatibility", () => {
   it.each(["new", "previous-current", "historical"] as const)("round-trips and renders %s without converting source data", async (kind) => {
     const current = await currentTrace();
-    const trace = kind === "new" ? current : kind === "historical" ? historical(current) : {
+    const trace = kind === "new" ? current : kind === "historical" ? makeLegacyTrace(current) : {
       ...current, routerProfileName: "", routerModel: "", selectedPackages: [], selectedLeaves: [], loadedFiles: [], routeReason: "",
     };
     const session = sessionWith(trace);
@@ -65,6 +68,8 @@ describe("C2 current / historical trace compatibility", () => {
       if (kind === "historical") {
         for (const text of ["OLD_RULE.md", "OLD_LEAF", "OLD_SCOPE", "OLD_REASON", "OLD_MODULE", "OLD_EVIDENCE_BASIS"]) expect(html).toContain(text);
         expect(restored).not.toHaveProperty("tasks");
+        expect(makeUiText(language).owned(restored.warnings[0])).toBe(language === "en" ? "Router returned invalid JSON: OLD_JSON" : "Router trả về JSON không hợp lệ: OLD_JSON");
+        expect(makeUiText(language).owned(restored.blockers[0])).toBe(language === "en" ? "Architecture verification failed: OLD_ARCHITECTURE" : "Xác minh Architecture thất bại: OLD_ARCHITECTURE");
       } else {
         expect(html).toContain("Fixture objective"); expect(html).toContain("EVALUATE");
         expect(html).not.toContain("selectedPackages"); expect(html).not.toContain("OLD_RULE");
@@ -127,7 +132,7 @@ describe("C2 current / historical trace compatibility", () => {
     try {
       const port = (server.address() as { port: number }).port;
       const profile = { ...DEFAULT_APP_SETTINGS.profiles[0], baseUrl: `http://127.0.0.1:${port}/v1`, secretRef: "", streaming: false };
-      const old = sessionWith(historical(await currentTrace()));
+      const old = sessionWith(makeLegacyTrace(await currentTrace()));
       const settingsFile = path.join(dir, "settings.json"), sessionsFile = path.join(dir, "sessions.json");
       await writeFile(settingsFile, JSON.stringify({ activeMainProfileId: profile.id, profiles: [profile], hubDir: "obsolete", activeRouterProfileId: "missing", ais: { preferredCliProfileId: "missing" } }));
       await writeFile(sessionsFile, JSON.stringify([old]));

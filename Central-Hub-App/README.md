@@ -6,13 +6,13 @@ Lõi trong `src/hub/orchestrator.ts` nhận yêu cầu cùng lịch sử FULL/BO
 
 SEARCH dùng Brave Search; READ dùng Rust HTTP transport hiện có. Kết quả tìm kiếm, nguồn thực sự đọc, finding và đánh giá support được lưu riêng, scoped theo EvidenceNeed. Code giữ execution truth, giới hạn, cancellation và việc từ chối kết quả đến muộn. Model đánh giá nội dung; kiểm tra schema/tham chiếu không chứng minh source hỗ trợ claim hoặc câu trả lời đúng về ngữ nghĩa.
 
-Giữ provider/model profiles và transport OpenAI-compatible, Codex CLI, Claude CLI; fallback CLI → API chỉ áp dụng lỗi hạn mức phù hợp, không áp dụng cancellation. Các tùy chọn Router/AIS mode cũ vẫn đọc được trong settings để tương thích dữ liệu, nhưng không điều khiển lõi mới. Tìm kiếm cần Brave key; app báo thiếu công cụ nếu chưa có, không tự chuyển sang CLI tự do vì không thể bảo đảm từng hành động và budget.
+Giữ provider/model profiles và transport OpenAI-compatible, Codex CLI, Claude CLI; fallback CLI → API chỉ áp dụng lỗi hạn mức phù hợp, không áp dụng cancellation. Settings cũ vẫn nạp được; các trường Router/AIS mode cũ bị loại khi chuẩn hóa và không được ghi lại. Settings hiện hành gồm ngôn ngữ, Main profile, provider profiles, Brave key reference, giới hạn thời gian AIS và fallback. Tìm kiếm cần Brave key; app báo thiếu công cụ nếu chưa có, không tự chuyển sang CLI tự do vì không thể bảo đảm từng hành động và budget.
 
 ## Nguyên tắc bảo mật khi gộp vào Monorepo
 
 - Cài đặt (`settings.json`) và lịch sử hội thoại (`sessions.json`) lưu tại thư mục dữ liệu Windows (`%APPDATA%\com.centralhub.app\`), **nằm hoàn toàn ngoài thư mục Git**.
 - Mọi API key lưu trong **Windows Credential Manager** qua lớp Rust (`keyring`) và chỉ được nạp bên trong Rust khi gửi yêu cầu HTTP.
-- `hubDir` cũ được giữ khi đọc settings nhưng không còn là điều kiện chạy. Runtime không phát hiện hoặc đọc thư mục Project.
+- `hubDir` cũ bị loại khi chuẩn hóa settings. Runtime không phát hiện hoặc đọc thư mục Project.
 
 ## Chạy và kiểm thử
 

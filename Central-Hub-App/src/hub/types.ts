@@ -40,8 +40,6 @@ export interface ExecutorCapabilities {
   networkBoundary: "native_bound_http" | "external_cli_subprocess";
 }
 
-export type AisExecutionNotice = EvidencePacket;
-
 export type TurnPhase =
   | "loading_hub"
   | "parsing_directives"

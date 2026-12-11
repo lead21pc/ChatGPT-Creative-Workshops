@@ -1,3 +1,4 @@
+import { makeCurrentTrace } from "./fixtures/currentTrace";
 import { describe, expect, it, vi } from "vitest";
 import {
   applyTurnFailureToSessions,
@@ -22,41 +23,7 @@ import {
   normalizeChatSessions,
   PersistenceSaveTracker,
 } from "../persistence";
-import type { ChatMessage, ChatSession, TurnTrace } from "../types";
-
-function makeMinimalTrace(): TurnTrace {
-  return {
-    startedAt: "2026-12-03T04:00:00.000Z",
-    elapsedMs: 420,
-    routerProfileName: "Test Router",
-    routerModel: "test-model",
-    mainProfileName: "Test Main",
-    mainModel: "test-model",
-    authoringForm: null,
-    selectedPackages: [],
-    selectedLeaves: [],
-    loadedFiles: ["HUB_CI_v2.1.md"],
-    executionState: "executed_success",
-    ais: {
-      status: "NOT_NEEDED",
-      executor: "none",
-      reason: "",
-      requestedSpans: [],
-      semanticScope: "",
-      queries: [],
-      cacheHits: 0,
-      bypassCache: false,
-      supportedFindings: [],
-      sources: [],
-      conflicts: [],
-      decisiveGaps: [],
-    },
-    routeReason: "Baseline",
-    fallbacks: [],
-    warnings: [],
-    blockers: [],
-  };
-}
+import type { ChatMessage, ChatSession } from "../types";
 
 function makeSession(id: string, messages: ChatMessage[] = []): ChatSession {
   return {
@@ -231,7 +198,7 @@ describe("M4.2A Chat, Message, Composer & Markdown UX", () => {
         targetSessionId: "s1",
         userMsg,
         assistantAnswer: "Kết quả phân tích.",
-        trace: makeMinimalTrace(),
+        trace: makeCurrentTrace(),
         wasManuallyRenamed: false,
         nowIso: "2026-12-03T04:01:02.000Z",
       });
@@ -281,7 +248,7 @@ describe("M4.2A Chat, Message, Composer & Markdown UX", () => {
           createdAt: "2026-12-03T04:03:00.000Z",
         },
         assistantAnswer: "Thành công ở lượt mới.",
-        trace: makeMinimalTrace(),
+        trace: makeCurrentTrace(),
         wasManuallyRenamed: false,
         nowIso: "2026-12-03T04:03:02.000Z",
       });

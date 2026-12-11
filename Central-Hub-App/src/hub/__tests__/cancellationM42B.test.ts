@@ -1,3 +1,4 @@
+import { makeCurrentTrace } from "./fixtures/currentTrace";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { describe,expect,it,vi } from "vitest";
@@ -523,37 +524,9 @@ describe("M4.2B Safe Stop / Cancellation", () => {
       content: "Prompt cần dừng trước khi commit",
       createdAt: "2026-12-03T08:00:01.000Z",
     };
-    const fakeTrace = {
-      startedAt: "2026-12-03T08:00:01.000Z",
-      elapsedMs: 120,
-      routerProfileName: "Test Router",
-      routerModel: "m",
-      mainProfileName: "Test Main",
-      mainModel: "m",
-      authoringForm: null,
-      selectedPackages: [],
-      selectedLeaves: [],
-      loadedFiles: [],
-      executionState: "executed_success" as const,
-      ais: {
-        status: "NOT_NEEDED" as const,
-        executor: "none",
-        reason: "",
-        requestedSpans: [],
-        semanticScope: "",
-        queries: [],
-        cacheHits: 0,
-        bypassCache: false,
-        supportedFindings: [],
-        sources: [],
-        conflicts: [],
-        decisiveGaps: [],
-      },
-      routeReason: "baseline",
-      fallbacks: [],
-      warnings: [],
-      blockers: [],
-    };
+    const fakeTrace = makeCurrentTrace({
+      startedAt: "2026-12-03T08:00:01.000Z", elapsedMs: 120, mainModel: "m",
+    });
 
     // Stop occurred before terminal success acceptance -> cancellation wins, no success committed, prompt recovered
     const cancelledOutcome = finalizeResolvedTurnOutcome({

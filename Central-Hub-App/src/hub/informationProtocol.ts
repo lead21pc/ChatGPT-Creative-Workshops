@@ -91,18 +91,26 @@ export function informationUrl(v: unknown): string {
   return u.href;
 }
 function need(raw: unknown): EvidenceNeed {
-  const o = object(raw); keys(o, ["id", "question", "constraints"]);
+  const o = object(raw);
+  keys(o, ["id", "question", "constraints"]);
   return { id: id(o.id), question: string(o.question), constraints: strings(o.constraints), status: "open", findings: [] };
 }
 export function parseTasks(raw: unknown): Task[] {
   const tasks = array(raw).map((v): Task => {
-    const o = object(v); keys(o, ["id", "objective", "constraints", "dependencies", "specialistContributions", "specialistDecisionBasis", "evidenceNeeds"]);
+    const o = object(v);
+    keys(o, ["id", "objective", "constraints", "dependencies", "specialistContributions", "specialistDecisionBasis", "evidenceNeeds"]);
     string(o.specialistDecisionBasis); // Kept in the model observation, not long-lived Task state.
     const specialists = strings(o.specialistContributions);
     if (specialists.some((s) => !Object.hasOwn(SPECIALISTS, s))) throw new Error("Contract: unknown specialist");
-    return { id: id(o.id), objective: string(o.objective), constraints: strings(o.constraints),
-      dependencies: strings(o.dependencies), specialistContributions: specialists as SpecialistId[],
-      evidenceNeeds: array(o.evidenceNeeds).map(need), status: "open", result: null, unresolved: [] };
+    return {
+      id: id(o.id),
+      objective: string(o.objective),
+      constraints: strings(o.constraints),
+      dependencies: strings(o.dependencies),
+      specialistContributions: specialists as SpecialistId[],
+      evidenceNeeds: array(o.evidenceNeeds).map(need),
+      status: "open", result: null, unresolved: [],
+    };
   });
   if (!tasks.length || tasks.length > 12) throw new Error("Contract: expected 1..12 tasks");
   const ids = new Set(tasks.map((t) => t.id));
@@ -125,7 +133,8 @@ function readSource(sid: string, sources: InformationSource[], attempts: Informa
   return s;
 }
 export function validateResult(raw: unknown, sources: InformationSource[], attempts: InformationAttempt[]): TaskResult {
-  const o = object(raw); keys(o, ["text", "sourceIds", "currentCheckSourceIds"]);
+  const o = object(raw);
+  keys(o, ["text", "sourceIds", "currentCheckSourceIds"]);
   const result = { text: string(o.text), sourceIds: strings(o.sourceIds), currentCheckSourceIds: strings(o.currentCheckSourceIds) };
   result.sourceIds.forEach((s) => readSource(s, sources, attempts));
   result.currentCheckSourceIds.forEach((s) => {
@@ -146,7 +155,8 @@ export type NextStep = { action: "SEARCH"; taskId: string; evidenceNeedId: strin
   | { action: "RESPOND"; answer: string; sourceIds: string[]; currentCheckSourceIds: string[]; complete: boolean };
 export interface Proposal { tasks?: Task[]; evaluations: unknown[]; nextStep: NextStep }
 export function parseProposal(text: string, initial: boolean): Proposal {
-  const o = object(JSON.parse(text)); keys(o, initial ? ["tasks", "evaluations", "nextStep"] : ["evaluations", "nextStep"]);
+  const o = object(JSON.parse(text));
+  keys(o, initial ? ["tasks", "evaluations", "nextStep"] : ["evaluations", "nextStep"]);
   const step = object(o.nextStep);
   let nextStep: NextStep;
   if (step.action === "RESPOND") {
@@ -166,7 +176,8 @@ export function applyEvaluations(tasks: Task[], evaluations: unknown[], sources:
   const updated = structuredClone(tasks);
   const seen = new Set<string>();
   for (const raw of evaluations) {
-    const o = object(raw); keys(o, ["taskId", "evidenceNeeds", "sufficient", "result", "unresolved"]);
+    const o = object(raw);
+    keys(o, ["taskId", "evidenceNeeds", "sufficient", "result", "unresolved"]);
     const task = updated.find((t) => t.id === id(o.taskId));
     if (!task || seen.has(task.id)) throw new Error("Contract: invalid task reference");
     seen.add(task.id);
@@ -174,7 +185,8 @@ export function applyEvaluations(tasks: Task[], evaluations: unknown[], sources:
     if (!ready) continue; // Reevaluate only after bundled specialist instructions have been supplied.
     const seenNeeds = new Set<string>();
     for (const item of array(o.evidenceNeeds)) {
-      const e = object(item); keys(e, ["id", "question", "constraints", "sufficient", "findings"]);
+      const e = object(item);
+      keys(e, ["id", "question", "constraints", "sufficient", "findings"]);
       const eid = id(e.id);
       if (seenNeeds.has(eid)) throw new Error("Contract: duplicate need evaluation");
       seenNeeds.add(eid);
@@ -186,9 +198,17 @@ export function applyEvaluations(tasks: Task[], evaluations: unknown[], sources:
       }
       if (JSON.stringify(target.constraints) !== JSON.stringify(strings(e.constraints))) throw new Error("Contract: locked need constraints");
       const findings = array(e.findings).map((rawFinding): Finding => {
-        const f = object(rawFinding); keys(f, ["text", "sourceIds", "conditions", "conflicts", "gaps", "support"]);
+        const f = object(rawFinding);
+        keys(f, ["text", "sourceIds", "conditions", "conflicts", "gaps", "support"]);
         if (!["supported", "partial", "unsupported"].includes(String(f.support))) throw new Error("Contract: invalid support assessment");
-        const finding: Finding = { text: string(f.text), sourceIds: strings(f.sourceIds), conditions: strings(f.conditions), conflicts: strings(f.conflicts), gaps: strings(f.gaps), support: f.support as Finding["support"] };
+        const finding: Finding = {
+          text: string(f.text),
+          sourceIds: strings(f.sourceIds),
+          conditions: strings(f.conditions),
+          conflicts: strings(f.conflicts),
+          gaps: strings(f.gaps),
+          support: f.support as Finding["support"],
+        };
         for (const sid of finding.sourceIds) {
           const s = readSource(sid, sources, attempts);
           if (s.evidenceNeedId !== eid) throw new Error("Contract: source belongs to other need");
@@ -207,10 +227,17 @@ export function applyEvaluations(tasks: Task[], evaluations: unknown[], sources:
     task.unresolved = strings(o.unresolved);
     task.result = o.result === null ? null : validateResult(o.result, sources, attempts);
     const sufficient = bool(o.sufficient);
-    if (sufficient && (!task.result || task.unresolved.length || task.evidenceNeeds.some((e) => e.status !== "sufficient") || task.dependencies.some((d) => updated.find((t) => t.id === d)?.status !== "complete"))) {
+    if (sufficient && (
+      !task.result || task.unresolved.length ||
+      task.evidenceNeeds.some((e) => e.status !== "sufficient") ||
+      task.dependencies.some((d) => updated.find((t) => t.id === d)?.status !== "complete")
+    )) {
       throw new Error("Contract: unconditional completion with unresolved requirements");
     }
-    task.status = sufficient ? "complete" : task.result ? "partial" : task.evidenceNeeds.some((e) => e.status === "blocked") ? "blocked" : "open";
+    task.status = sufficient ? "complete"
+      : task.result ? "partial"
+      : task.evidenceNeeds.some((e) => e.status === "blocked") ? "blocked"
+      : "open";
   }
   return updated;
 }

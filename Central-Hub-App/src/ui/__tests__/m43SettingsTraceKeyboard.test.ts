@@ -17,7 +17,7 @@ import {
   getExecutionStateDisplay,
 } from "../traceSummary";
 
-function makeBaseTrace(overrides: Partial<LegacyTurnTrace> = {}): LegacyTurnTrace {
+function makeLegacyTrace(overrides: Partial<LegacyTurnTrace> = {}): LegacyTurnTrace {
   return {
     startedAt: "2026-12-03T08:00:00.000Z",
     elapsedMs: 1450,
@@ -208,7 +208,7 @@ describe("M4.3 Settings validation & staged credentials", () => {
   });
 });
 
-describe("M4.3 Trace summary derivation & provenance honesty", () => {
+describe("Legacy compatibility: Router/package/AIS trace summary & provenance", () => {
   it("maps execution_unknown and not_executed honestly without calling them failures", () => {
     const unknownDisplay = getExecutionStateDisplay("execution_unknown");
     expect(unknownDisplay.label).not.toMatch(/thất bại/i);
@@ -225,7 +225,7 @@ describe("M4.3 Trace summary derivation & provenance honesty", () => {
   });
 
   it("summarizes normal success cleanly and keeps AIS hidden when NOT_NEEDED", () => {
-    const summary = buildTraceSummary(makeBaseTrace({ elapsedMs: 1460 }));
+    const summary = buildTraceSummary(makeLegacyTrace({ elapsedMs: 1460 }));
     expect(summary.executionState).toBe("executed_success");
     expect(summary.executionStateTone).toBe("ok");
     expect(summary.isCancelled).toBe(false);
@@ -238,7 +238,7 @@ describe("M4.3 Trace summary derivation & provenance honesty", () => {
   });
 
   it("preserves cancellation provenance (user_cancelled + execution_unknown + fallbacks: []) accurately", () => {
-    const cancelledTrace = makeBaseTrace({
+    const cancelledTrace = makeLegacyTrace({
       executionState: "execution_unknown",
       fallbacks: [],
       warnings: ["user_cancelled"],
@@ -271,7 +271,7 @@ describe("M4.3 Trace summary derivation & provenance honesty", () => {
   });
 
   it("derives Main and AIS fallback labels from phase/fromProfile/toProfile without hardcoding CLI -> API", () => {
-    const mainFbTrace = makeBaseTrace({
+    const mainFbTrace = makeLegacyTrace({
       fallbacks: [
         {
           phase: "main",
@@ -309,7 +309,7 @@ describe("M4.3 Trace summary derivation & provenance honesty", () => {
     expect(mainSummary.warningCount).toBe(1);
     expect(mainSummary.usageLabel).toBeNull();
 
-    const aisFbTrace = makeBaseTrace({
+    const aisFbTrace = makeLegacyTrace({
       fallbacks: [
         {
           phase: "ais",
@@ -330,7 +330,7 @@ describe("M4.3 Trace summary derivation & provenance honesty", () => {
       "CLI Native (Codex) → local_pipeline (Brave + GPT-4.1-mini)",
     ]);
 
-    const multiFbTrace = makeBaseTrace({
+    const multiFbTrace = makeLegacyTrace({
       fallbacks: [
         {
           phase: "ais",
@@ -374,7 +374,7 @@ describe("M4.3 Trace summary derivation & provenance honesty", () => {
       content: "Full page content",
     };
 
-    const trace = makeBaseTrace({
+    const trace = makeLegacyTrace({
       selectedPackages: ["HUB-PKG-TECHNICAL", "HUB-PKG-SECURITY"],
       selectedLeaves: ["TECH-AUDIT", "SEC-BOUNDARY"],
       ais: {
@@ -573,7 +573,7 @@ describe("M4.3 Keyboard shortcuts & deterministic Escape precedence", () => {
 });
 
 
-describe("C1 backward-read, forward-clean settings", () => {
+describe("Legacy settings compatibility: backward-read, forward-clean settings", () => {
   it.each(["missing-cli", "openai-default"])("ignores obsolete routing and AIS bindings (%s) on load and save", async (preferredCliProfileId) => {
     const legacy = {
       ...structuredClone(DEFAULT_APP_SETTINGS), hubDir: "missing directory", activeRouterProfileId: "missing-router",

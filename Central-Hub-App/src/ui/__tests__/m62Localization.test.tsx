@@ -30,6 +30,17 @@ describe("M6.2 UI translations", () => {
     expect(makeUiText("en").owned("Profile ID 'raw-id' bị trùng lặp.")).toBe("Duplicate profile ID 'raw-id'.");
     expect(makeUiText("en").owned("RAW_PROVIDER_ERROR: giữ nguyên")).toBe("RAW_PROVIDER_ERROR: giữ nguyên");
   });
+  // Preserve existing owned() precedence: the generic ACTIVE pattern matches before the leaf pattern.
+  it.each([
+    ["Gói 'OLD_PACKAGE' không tồn tại trong Root Catalog.", "Package 'OLD_PACKAGE' is missing from Root Catalog."],
+    ["Lá OLD_LEAF không ở trạng thái ACTIVE (retired).", "Lá OLD_LEAF is not ACTIVE (retired)."],
+    ["Profile CLI cho AIS Native không tồn tại trong danh sách profile.", "AIS Native CLI profile is missing from the profile list."],
+  ])("preserves historical diagnostic translation: %s", (vi, en) => {
+    expect(makeUiText("en").owned(vi)).toBe(en);
+    expect(makeUiText("en").owned(en)).toBe(en);
+    expect(makeUiText("vi").owned(en)).toBe(vi);
+    expect(makeUiText("vi").owned(vi)).toBe(vi);
+  });
   it("renders English default and Vietnamese settings with raw identifiers untouched", () => {
     const settings = { ...DEFAULT_APP_SETTINGS, profiles: [{ ...DEFAULT_APP_SETTINGS.profiles[0], name: "CUSTOM_RAW_NAME" }] };
     const render = (language: "en" | "vi") => renderToStaticMarkup(<UiLanguageContext.Provider value={language}>

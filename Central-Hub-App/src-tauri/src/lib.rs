@@ -83,8 +83,6 @@ pub fn run() {
             storage::set_secret,
             storage::has_secret,
             storage::delete_secret,
-            storage::read_ais_cache,
-            storage::write_ais_cache,
             storage::clear_ais_cache,
             http_net::http_json_request,
             http_net::http_stream_request,

@@ -57,6 +57,57 @@ pub struct CliProcessRequest {
     pub timeout_secs: Option<u64>,
 }
 
+// Mirrors ClaudeCliAdapter.buildArgs. Values remain opaque argv elements, even
+// when their contents look like flags; only flag positions are parsed.
+fn validate_claude_process_request(req: &CliProcessRequest) -> Result<(), String> {
+    if !req.tool.trim().eq_ignore_ascii_case("claude") {
+        return Err("Unsupported tool: cli_run_process chỉ hỗ trợ Claude.".into());
+    }
+    if req.system_prompt_file_content.as_ref().is_some_and(|v| !v.is_empty())
+        || req.system_prompt_env_var.as_ref().is_some_and(|v| !v.is_empty())
+    {
+        return Err("Legacy environment override rejected.".into());
+    }
+
+    const REQUIRED: &[&str] = &[
+        "-p", "--output-format", "--verbose", "--tools",
+        "--disable-slash-commands", "--strict-mcp-config",
+        "--no-session-persistence", "--system-prompt",
+    ];
+    let mut seen = std::collections::HashSet::new();
+    let mut index = 0;
+    while index < req.args.len() {
+        let flag = req.args[index].as_str();
+        let takes_value = match flag {
+            "--output-format" | "--tools" | "--system-prompt" | "--model" | "--json-schema" => true,
+            "-p" | "--verbose" | "--disable-slash-commands" | "--strict-mcp-config"
+            | "--no-session-persistence" | "--include-partial-messages" => false,
+            // Do not echo unknown tokens: a positional argument can be sensitive.
+            _ => return Err("Unsupported flag or positional argument in Claude argv.".into()),
+        };
+        if !seen.insert(flag) {
+            return Err(format!("Duplicate flag: {flag}."));
+        }
+        index += 1;
+        if takes_value {
+            let value = req.args.get(index)
+                .ok_or_else(|| format!("Missing value: {flag}."))?;
+            if (flag == "--output-format" && value != "stream-json")
+                || (flag == "--tools" && !value.is_empty())
+            {
+                return Err(format!("Invalid fixed value: {flag}."));
+            }
+            index += 1;
+        }
+    }
+    for flag in REQUIRED {
+        if !seen.contains(flag) {
+            return Err(format!("Missing required flag: {flag}."));
+        }
+    }
+    Ok(())
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CliProcessResult {
@@ -514,6 +565,7 @@ pub async fn cli_run_process(
         ));
     }
 
+    validate_claude_process_request(&req)?;
     let allowed = validate_allowed_tool(&req.tool)?;
     let launch = resolve_cli_launch(allowed)?;
 
@@ -527,18 +579,6 @@ pub async fn cli_run_process(
     if req.strip_api_keys.unwrap_or(true) {
         for var in STRIPPED_API_ENV_VARS {
             cmd.env_remove(var);
-        }
-    }
-
-    if let (Some(content), Some(env_var)) = (
-        &req.system_prompt_file_content,
-        &req.system_prompt_env_var,
-    ) {
-        if !env_var.trim().is_empty() {
-            let sys_path = temp_dir.path().join("system.md");
-            fs::write(&sys_path, content.as_bytes())
-                .map_err(|e| format!("Lỗi ghi tệp system prompt tạm: {e}"))?;
-            cmd.env(env_var.trim(), &sys_path);
         }
     }
 
@@ -1140,6 +1180,142 @@ async fn run_codex_turn(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn claude_request() -> CliProcessRequest {
+        CliProcessRequest {
+            tool: "claude".into(),
+            args: ["-p", "--output-format", "stream-json", "--verbose", "--tools", "",
+                "--disable-slash-commands", "--strict-mcp-config", "--no-session-persistence",
+                "--system-prompt", "fixture instructions"].into_iter().map(String::from).collect(),
+            stdin_text: "fixture history".into(),
+            system_prompt_file_content: None,
+            system_prompt_env_var: None,
+            strip_api_keys: Some(true),
+            timeout_secs: Some(240),
+        }
+    }
+
+    #[test]
+    fn claude_contract_accepts_production_variants_and_opaque_values() {
+        let optional = [
+            vec!["--model", "model-name"],
+            vec!["--json-schema", r#"{"description":"--tools \"quoted\"\n"}"#],
+            vec!["--include-partial-messages"],
+        ];
+        for mask in 0..8 {
+            for prompt in ["fixture instructions", "--tools", "--model 'quote' \"double\"\nnext line & | $()"] {
+                let mut req = claude_request();
+                *req.args.last_mut().unwrap() = prompt.into();
+                for (bit, variant) in optional.iter().enumerate() {
+                    if mask & (1 << bit) != 0 {
+                        req.args.extend(variant.iter().map(|s| s.to_string()));
+                    }
+                }
+                let original = req.args.clone();
+                validate_claude_process_request(&req).unwrap();
+                assert_eq!(req.args, original);
+            }
+        }
+        // Grammar is independent of flag ordering.
+        let mut req = claude_request();
+        req.args.rotate_left(3);
+        req.system_prompt_file_content = Some(String::new());
+        req.system_prompt_env_var = Some(String::new());
+        validate_claude_process_request(&req).unwrap();
+    }
+
+    #[test]
+    fn claude_contract_rejects_missing_required_flags_and_fixed_value_overrides() {
+        for (flag, arity) in [("-p", 0), ("--output-format", 1), ("--verbose", 0),
+            ("--tools", 1), ("--disable-slash-commands", 0), ("--strict-mcp-config", 0),
+            ("--no-session-persistence", 0), ("--system-prompt", 1)] {
+            let mut req = claude_request();
+            let index = req.args.iter().position(|s| s == flag).unwrap();
+            req.args.drain(index..=index + arity);
+            assert!(validate_claude_process_request(&req).unwrap_err().contains("Missing required flag"), "{flag}");
+        }
+        for flag in ["--output-format", "--tools"] {
+            let mut req = claude_request();
+            let index = req.args.iter().position(|s| s == flag).unwrap();
+            req.args[index + 1] = "override".into();
+            assert!(validate_claude_process_request(&req).unwrap_err().contains("Invalid fixed value"));
+        }
+    }
+
+    #[test]
+    fn claude_contract_rejects_duplicates_unknown_modes_positionals_and_missing_values() {
+        for variant in [vec!["-p"], vec!["--output-format", "stream-json"], vec!["--verbose"],
+            vec!["--tools", ""], vec!["--disable-slash-commands"], vec!["--strict-mcp-config"],
+            vec!["--no-session-persistence"], vec!["--system-prompt", "other"],
+            vec!["--model", "model"], vec!["--json-schema", "{}"], vec!["--include-partial-messages"]] {
+            let mut req = claude_request();
+            req.args.extend(variant.iter().map(|s| s.to_string()));
+            if matches!(variant[0], "--model" | "--json-schema" | "--include-partial-messages") {
+                req.args.extend(variant.iter().map(|s| s.to_string()));
+            }
+            assert!(validate_claude_process_request(&req).unwrap_err().contains("Duplicate flag"));
+        }
+        for token in ["--unknown", "--resume", "--interactive", "--permission-mode", "private positional content"] {
+            let mut req = claude_request();
+            req.args.push(token.into());
+            let err = validate_claude_process_request(&req).unwrap_err();
+            assert!(err.contains("Unsupported flag or positional argument"));
+            assert!(!err.contains(token));
+        }
+        for flag in ["--model", "--json-schema", "--system-prompt", "--tools", "--output-format"] {
+            let mut req = claude_request();
+            if let Some(index) = req.args.iter().position(|s| s == flag) {
+                req.args.drain(index..=index + 1);
+            }
+            req.args.push(flag.into());
+            assert!(validate_claude_process_request(&req).unwrap_err().contains("Missing value"));
+        }
+    }
+
+    #[test]
+    fn claude_contract_rejects_generic_codex_and_legacy_environment_overrides() {
+        let mut req = claude_request();
+        req.tool = "codex".into();
+        assert!(validate_claude_process_request(&req).unwrap_err().contains("Unsupported tool"));
+        for field in ["systemPromptFileContent", "systemPromptEnvVar"] {
+            let mut payload = serde_json::json!({"tool":"claude", "args":claude_request().args, "stdinText":"history"});
+            payload[field] = json!("sensitive value");
+            let req: CliProcessRequest = serde_json::from_value(payload).unwrap();
+            assert_eq!(validate_claude_process_request(&req).unwrap_err(), "Legacy environment override rejected.");
+        }
+    }
+
+    #[test]
+    fn missing_cli_executables_remain_errors_for_both_tools() {
+        let temp = TempDirGuard::create("missing-cli").unwrap();
+        for tool in ["claude", "codex"] {
+            assert!(resolve_cli_launch_in_dirs(tool, &[temp.path().to_path_buf()])
+                .unwrap_err().contains("PATH"));
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    #[tokio::test]
+    async fn validated_claude_argv_reaches_launcher_unchanged_in_temp_cwd() {
+        let temp = TempDirGuard::create("claude-contract-launch").unwrap();
+        let script = temp.path().join("fixture.js");
+        fs::write(&script, "process.stdout.write(JSON.stringify({args:process.argv.slice(2),cwd:process.cwd()}));").unwrap();
+        let dirs: Vec<PathBuf> = std::env::split_paths(&std::env::var_os("PATH").unwrap()).collect();
+        let launch = ResolvedCliLaunch {
+            program: resolve_node_exe(temp.path(), &dirs).unwrap(),
+            prefix_args: vec![script.to_string_lossy().into_owned()],
+        };
+        let mut req = claude_request();
+        *req.args.last_mut().unwrap() = "--tools \"quote\"\nnext & | $()".into();
+        req.args.extend(["--json-schema".into(), r#"{"description":"--tools \"quote\""}"#.into()]);
+        validate_claude_process_request(&req).unwrap();
+        let output = build_launch_command(&launch, &req.args).unwrap()
+            .current_dir(temp.path()).output().await.unwrap();
+        assert!(output.status.success());
+        let observed: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(observed["args"], json!(req.args));
+        assert_eq!(PathBuf::from(observed["cwd"].as_str().unwrap()), temp.path());
+    }
 
     #[cfg(target_os = "windows")]
     #[tokio::test]

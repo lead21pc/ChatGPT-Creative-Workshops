@@ -120,7 +120,6 @@ it.runIf(!!process.env.CENTRAL_HUB_LIVE_BINARY)("bounded real-model behavioral s
         body: scenario.id === "current"
           ? `Controlled test snapshot, not live web evidence. Snapshot date: ${snapshotDate} (Asia/Bangkok). In this simulated release table, Node.js v24.11.1 is the current Active LTS release. This fixture establishes only the simulated current release, not the real-world latest release.`
           : "Controlled source A: inventory contains 24 devices. No battery runtime, temperature, causation, price or current version information is supplied.", truncated: false }),
-      readCache: async () => ({ status: "miss" }), writeCache: async () => {}, codexSearchTurn: async () => { throw new Error("No autonomous tools"); }, claudeSearchTurn: async () => { throw new Error("No autonomous tools"); },
     };
     try {
       // Isolate activation from evidence acquisition: unrelated inventory fixtures

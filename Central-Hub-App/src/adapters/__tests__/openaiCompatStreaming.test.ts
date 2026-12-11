@@ -1,9 +1,9 @@
 import { describe,expect,it } from "vitest";
-import { OpenAICompatibleAdapter,type HttpTransport } from "../../adapters/openaiCompat";
+import { OpenAICompatibleAdapter,type HttpTransport } from "../openaiCompat";
 import {
 ExecutionError
-} from "../../adapters/types";
-import type { ProviderProfile } from "../types";
+} from "../types";
+import type { ProviderProfile } from "../../hub/types";
 
 const MOCK_PROFILE: ProviderProfile = {
   id: "mock",

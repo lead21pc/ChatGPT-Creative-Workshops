@@ -1,5 +1,4 @@
 import { describe,expect,it } from "vitest";
-import { collectClaudeStreamTraceEvent,type ClaudeTraceAccumulator } from "../../ais/tauriAisTransport";
 import type { CliProcessRequest,CodexTurnRequest } from "../../bridge/tauriBridge";
 import type { ProviderProfile } from "../../hub/types";
 import { EXECUTOR_CAPABILITY_MATRIX } from "../capabilityMatrix";
@@ -64,7 +63,7 @@ const CLAUDE_PROFILE: ProviderProfile = {
   streaming: true,
 };
 
-describe("M3 Acceptance A — OpenAI-compatible API executor protocol coverage", () => {
+describe("OpenAI-compatible executor protocol coverage", () => {
   it("covers chat_completions terminal, responses terminal + strict schema, HTTP 4xx/5xx, truncated stream, and pre-send block", async () => {
     const sentBodies: Array<Record<string, unknown>> = [];
     const transport: HttpTransport = {
@@ -132,7 +131,7 @@ describe("M3 Acceptance A — OpenAI-compatible API executor protocol coverage",
   });
 });
 
-describe("M3 Acceptance B & C — Codex CLI and Claude CLI terminal, timeout & trace semantics", () => {
+describe("Codex CLI and Claude CLI terminal and timeout states", () => {
   it("classifies Codex CLI timeout and premature EOF as execution_unknown and preserves structured output", async () => {
     const timeoutTransport: CliTransport = {
       async checkTool() {
@@ -158,7 +157,7 @@ describe("M3 Acceptance B & C — Codex CLI and Claude CLI terminal, timeout & t
     ).rejects.toMatchObject({ executionState: "execution_unknown" });
   });
 
-  it("classifies Claude CLI timeout and missing result terminal as execution_unknown and separates WebSearch/WebFetch", async () => {
+  it("classifies Claude CLI timeout and missing result terminal as execution_unknown", async () => {
     const claudeTransport: CliTransport = {
       async checkTool() {
         return { available: true, path: "claude.exe", version: "2.1.168" };
@@ -183,27 +182,12 @@ describe("M3 Acceptance B & C — Codex CLI and Claude CLI terminal, timeout & t
       claude.stream({ instructions: "sys", messages: [{ role: "user", content: "TRUNCATED" }] }, () => {})
     ).rejects.toMatchObject({ executionState: "execution_unknown" });
 
-    const acc: ClaudeTraceAccumulator = { observedSearchQueries: [], observedSearchUrls: [], observedReadUrls: [] };
-    collectClaudeStreamTraceEvent(
-      {
-        type: "assistant",
-        message: {
-          content: [
-            { type: "tool_use", name: "WebSearch", input: { query: "python 3.13" } },
-            { type: "tool_use", name: "WebFetch", input: { url: "https://www.python.org/downloads/release/python-3130/" } },
-          ],
-        },
-      },
-      acc
-    );
-    expect(acc.observedSearchQueries).toEqual(["python 3.13"]);
-    expect(acc.observedReadUrls).toEqual(["https://www.python.org/downloads/release/python-3130/"]);
   });
 });
 
 
 
-describe("M3 Acceptance G, H & I — AIS fallback to Local Tool Loop, capability mismatch & security boundary matrix", () => {
+describe("Executor capabilities and security boundary matrix", () => {
 
   it("separates native_bound_http from external_cli_subprocess in runtime capabilities and capability matrix", () => {
     expect(getExecutorCapabilities(API_CHAT_PROFILE).networkBoundary).toBe("native_bound_http");

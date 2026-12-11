@@ -1,7 +1,6 @@
 use keyring::Entry;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
@@ -674,21 +673,6 @@ pub fn delete_secret(secret_ref: String) -> Result<(), String> {
     }
 }
 
-#[derive(Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct CacheEnvelope {
-    created_at_secs: u64,
-    data: String,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AisCacheReadResult {
-    pub status: String,
-    pub data: Option<String>,
-    pub created_at_secs: Option<u64>,
-}
-
 fn now_epoch_secs() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -696,109 +680,15 @@ fn now_epoch_secs() -> u64 {
         .unwrap_or(0)
 }
 
-fn cache_file_path(cache_dir: &Path, namespace: &str, key: &str) -> Result<PathBuf, String> {
-    let ns = namespace.trim();
-    if ns.is_empty() || !ns.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
-        return Err("Namespace cache không hợp lệ.".to_string());
-    }
-    let mut hasher = Sha256::new();
-    hasher.update(key.as_bytes());
-    let digest = format!("{:x}", hasher.finalize());
-    Ok(cache_dir.join(ns).join(format!("{digest}.json")))
-}
-
-pub fn read_ais_cache_inner(
-    cache_dir: &Path,
-    namespace: &str,
-    key: &str,
-    ttl_secs: u64,
-) -> Result<AisCacheReadResult, String> {
-    let path = cache_file_path(cache_dir, namespace, key)?;
-    if !path.is_file() {
-        return Ok(AisCacheReadResult {
-            status: "miss".to_string(),
-            data: None,
-            created_at_secs: None,
-        });
-    }
-    let raw = match fs::read_to_string(&path) {
-        Ok(s) => s,
-        Err(_) => {
-            return Ok(AisCacheReadResult {
-                status: "corrupt".to_string(),
-                data: None,
-                created_at_secs: None,
-            })
-        }
-    };
-    let env: CacheEnvelope = match serde_json::from_str(&raw) {
-        Ok(v) => v,
-        Err(_) => {
-            return Ok(AisCacheReadResult {
-                status: "corrupt".to_string(),
-                data: None,
-                created_at_secs: None,
-            })
-        }
-    };
-    let age = now_epoch_secs().saturating_sub(env.created_at_secs);
-    if age > ttl_secs {
-        return Ok(AisCacheReadResult {
-            status: "expired".to_string(),
-            data: None,
-            created_at_secs: Some(env.created_at_secs),
-        });
-    }
-    Ok(AisCacheReadResult {
-        status: "hit".to_string(),
-        data: Some(env.data),
-        created_at_secs: Some(env.created_at_secs),
-    })
-}
-
-pub fn write_ais_cache_inner(
-    cache_dir: &Path,
-    namespace: &str,
-    key: &str,
-    data: &str,
-) -> Result<(), String> {
-    let path = cache_file_path(cache_dir, namespace, key)?;
-    let env = CacheEnvelope {
-        created_at_secs: now_epoch_secs(),
-        data: data.to_string(),
-    };
-    let json_text =
-        serde_json::to_string(&env).map_err(|e| format!("Lỗi tuần tự hóa cache AIS: {e}"))?;
-    atomic_write(&path, &json_text)
-}
-
-#[tauri::command]
-pub fn read_ais_cache(
-    app: AppHandle,
-    namespace: String,
-    key: String,
-    ttl_secs: u64,
-) -> Result<AisCacheReadResult, String> {
-    let dir = app_data_path(&app)?.join("ais_cache");
-    read_ais_cache_inner(&dir, &namespace, &key, ttl_secs)
-}
-
-#[tauri::command]
-pub fn write_ais_cache(
-    app: AppHandle,
-    namespace: String,
-    key: String,
-    data: String,
-) -> Result<(), String> {
-    let dir = app_data_path(&app)?.join("ais_cache");
-    write_ais_cache_inner(&dir, &namespace, &key, &data)
-}
-
 #[tauri::command]
 pub fn clear_ais_cache(app: AppHandle) -> Result<(), String> {
     let dir = app_data_path(&app)?.join("ais_cache");
+    clear_ais_cache_inner(&dir)
+}
+
+fn clear_ais_cache_inner(dir: &Path) -> Result<(), String> {
     if dir.exists() {
-        fs::remove_dir_all(&dir).map_err(|e| format!("Lỗi xóa cache AIS: {e}"))?;
+        fs::remove_dir_all(dir).map_err(|e| format!("Lỗi xóa cache AIS: {e}"))?;
     }
     Ok(())
 }
@@ -867,24 +757,24 @@ mod tests {
     }
 
     #[test]
-    fn ais_cache_roundtrip_and_corrupt_recovery() {
-        let dir = std::env::temp_dir().join(format!(
-            "central_hub_cache_test_{}_{}",
-            std::process::id(),
-            now_epoch_secs()
+    fn clear_ais_cache_removes_legacy_data_only_on_request() {
+        let root = std::env::temp_dir().join(format!(
+            "central_hub_clear_cache_test_{}_{}",
+            std::process::id(), TMP_SEQ.fetch_add(1, Ordering::Relaxed)
         ));
-        write_ais_cache_inner(&dir, "search", "q1", r#"{"ok":true}"#).unwrap();
-        let hit = read_ais_cache_inner(&dir, "search", "q1", 3600).unwrap();
-        assert_eq!(hit.status, "hit");
-        assert_eq!(hit.data.as_deref(), Some(r#"{"ok":true}"#));
-
-        let path = cache_file_path(&dir, "search", "q1").unwrap();
-        fs::write(&path, "{broken json").unwrap();
-        let corrupt = read_ais_cache_inner(&dir, "search", "q1", 3600).unwrap();
-        assert_eq!(corrupt.status, "corrupt");
-        assert!(corrupt.data.is_none());
-
-        let _ = fs::remove_dir_all(&dir);
+        let dir = root.join("ais_cache");
+        fs::create_dir_all(dir.join("search")).unwrap();
+        fs::create_dir_all(dir.join("pages")).unwrap();
+        fs::write(dir.join("search/old.json"), r#"{"createdAtSecs":1,"data":"old"}"#).unwrap();
+        fs::write(dir.join("pages/corrupt.json"), "{broken json").unwrap();
+        fs::write(root.join("sessions.json"), "[]").unwrap();
+        assert!(dir.join("search/old.json").exists());
+        clear_ais_cache_inner(&dir).unwrap();
+        assert!(!dir.exists());
+        assert_eq!(fs::read_to_string(root.join("sessions.json")).unwrap(), "[]");
+        clear_ais_cache_inner(&dir).unwrap();
+        assert!(!dir.exists());
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

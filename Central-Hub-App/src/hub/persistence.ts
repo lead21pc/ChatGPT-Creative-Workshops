@@ -225,12 +225,18 @@ function isAcceptableTurnTrace(raw: unknown): raw is TurnTrace {
   if (!isPlainObject(raw)) return false;
   if (typeof raw.elapsedMs !== "number" || !Number.isFinite(raw.elapsedMs)) return false;
   const current = Array.isArray(raw.tasks);
-  if ((!current && typeof raw.routerProfileName !== "string") || typeof raw.mainProfileName !== "string") {
+  if (
+    (!current && typeof raw.routerProfileName !== "string") ||
+    typeof raw.mainProfileName !== "string"
+  ) {
     return false;
   }
   if (
-    (!current && (!Array.isArray(raw.selectedPackages) ||
-      !Array.isArray(raw.selectedLeaves) || !Array.isArray(raw.loadedFiles))) ||
+    (!current && (
+      !Array.isArray(raw.selectedPackages) ||
+      !Array.isArray(raw.selectedLeaves) ||
+      !Array.isArray(raw.loadedFiles)
+    )) ||
     !Array.isArray(raw.warnings) ||
     !Array.isArray(raw.blockers)
   ) {

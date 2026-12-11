@@ -16,7 +16,7 @@ export const DEFAULT_AIS_SETTINGS: AisSettings = {
   timeBudgetSecs: null, braveSecretRef: "ais:brave",
 };
 export const DEFAULT_FALLBACK_SETTINGS: FallbackSettings = { enabled: true, apiProfileId: null };
-// Old depth limits bounded rounds, not external actions; these are new action limits.
+// External action limits are separate from evaluation rounds and JSON repairs.
 export const INFORMATION_LIMITS = { turnActions: 12, needActions: 6, retries: 2, repairs: 1 } as const;
 export interface RunTurnInput {
   turnId?: string; userText: string; history: HistoryMessage[]; historyContext?: HistoryContextPolicy;
@@ -50,7 +50,9 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
   const aisSettings = { ...DEFAULT_AIS_SETTINGS, ...input.aisSettings };
   // Preserve the existing optional AIS time budget, scoped to information work.
   let budget: ReturnType<typeof createAisBudgetScope> | undefined;
-  const checkCancel = () => { if (input.signal?.aborted) throw new UserCancelledError(attempts.length ? "execution_unknown" : "not_executed"); };
+  const checkCancel = () => {
+    if (input.signal?.aborted) throw new UserCancelledError(attempts.length ? "execution_unknown" : "not_executed");
+  };
   const packet = (): EvidencePacket => ({
     status: actionCount ? tasks.some((t) => t.evidenceNeeds.some((e) => e.status !== "sufficient")) ? "PARTIAL" : "EXECUTED" : tasks.some((t) => t.evidenceNeeds.length) ? "NOT_EXECUTED" : "NOT_NEEDED",
     executor: actionCount ? "information_transport" : "none", reason: "", requestedSpans: [],
@@ -74,19 +76,31 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
     originalUserMessage: input.userText, historyMessageIds: input.history.flatMap((m) => m.id ? [m.id] : []),
   });
   const record = (action: InformationAttempt["action"], target: string, executor: string, taskId?: string, evidenceNeedId?: string): InformationAttempt => {
-    const attempt: InformationAttempt = { id: `${turnId}:${attempts.length + 1}`, turnId, action, target, executor, state: "requested", ...(taskId ? { taskId } : {}), ...(evidenceNeedId ? { evidenceNeedId } : {}) };
-    attempts.push(attempt); return attempt;
+    const attempt: InformationAttempt = {
+      id: `${turnId}:${attempts.length + 1}`, turnId, action, target, executor, state: "requested",
+      ...(taskId ? { taskId } : {}),
+      ...(evidenceNeedId ? { evidenceNeedId } : {}),
+    };
+    attempts.push(attempt);
+    return attempt;
   };
   const execute = async <T>(attempt: InformationAttempt, fn: () => Promise<T>): Promise<T> => {
-    checkCancel(); attempt.state = "dispatched";
+    checkCancel();
+    attempt.state = "dispatched";
     try {
       attempt.state = "running";
       const value = await fn();
-      if (input.signal?.aborted) { attempt.state = "late_result_rejected"; throw new UserCancelledError("execution_unknown"); }
-      attempt.state = "succeeded"; attempt.observation = value; return value;
+      if (input.signal?.aborted) {
+        attempt.state = "late_result_rejected";
+        throw new UserCancelledError("execution_unknown");
+      }
+      attempt.state = "succeeded";
+      attempt.observation = value;
+      return value;
     } catch (error) {
       if (attempt.state !== "late_result_rejected") attempt.state = input.signal?.aborted || isUserCancelledError(error) ? "cancelled" : "failed";
-      attempt.error = error instanceof Error ? error.message : String(error); throw error;
+      attempt.error = error instanceof Error ? error.message : String(error);
+      throw error;
     }
   };
   const model = async (instructions: string, initial: boolean, focus?: Task) => {
@@ -220,14 +234,21 @@ export async function runCentralHubTurn(input: RunTurnInput): Promise<RunTurnRes
       checkCancel();
       const step = proposal.nextStep;
       const pending = tasks.find((t) => t.specialistContributions.some((s) => !applied.get(t.id)?.has(s)));
-      if (pending) { proposal = await evaluate(false, pending); evaluatedTaskId = pending.id; continue; }
+      if (pending) {
+        proposal = await evaluate(false, pending);
+        evaluatedTaskId = pending.id;
+        continue;
+      }
       if (step.action === "RESPOND") {
-        checkCancel(); input.onDelta?.(step.answer); input.onPhase?.("done", "Hoàn tất");
+        checkCancel();
+        input.onDelta?.(step.answer);
+        input.onPhase?.("done", "Hoàn tất");
         return { answer: step.answer, trace: trace() };
       }
       if (evaluatedTaskId && evaluatedTaskId !== step.taskId) {
         proposal = await evaluate(false, tasks.find((t) => t.id === step.taskId));
-        evaluatedTaskId = step.taskId; continue;
+        evaluatedTaskId = step.taskId;
+        continue;
       }
       await informationAction(step);
       proposal = await evaluate(false, tasks.find((t) => t.id === step.taskId));

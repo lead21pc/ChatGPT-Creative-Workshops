@@ -1,3 +1,5 @@
+import { makeCurrentTrace } from "./fixtures/currentTrace";
+import { makeLegacyTrace } from "./fixtures/legacyTrace";
 import { isCurrentTurnTrace } from "../types";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -20,98 +22,7 @@ import {
 } from "../persistence";
 import type { AppSettings, ChatSession, TurnTrace } from "../types";
 
-function makeSampleTrace(): TurnTrace {
-  return {
-    startedAt: "2026-12-03T01:00:00.000Z",
-    elapsedMs: 1250,
-    routerProfileName: "Codex Main",
-    routerModel: "codex-default",
-    mainProfileName: "Codex Main",
-    mainModel: "codex-default",
-    authoringForm: null,
-    selectedPackages: ["HUB-PKG-TECHNICAL"],
-    selectedLeaves: [],
-    loadedFiles: ["HUB_CI_v2.1.md", "HUB_ARCHITECTURE_v2.2.md"],
-    portions: [
-      {
-        id: "P1",
-        scope: "Kiểm tra M1-M3 provenance",
-        reason: "Technical check",
-        requestedPackages: ["HUB-PKG-TECHNICAL"],
-        resolvedPackages: ["HUB-PKG-TECHNICAL"],
-        directDependencyEdges: [],
-        selectedLeaves: {},
-        needsAis: true,
-        aisScope: "Verify specification",
-        status: "ready",
-        blockers: [],
-      },
-    ],
-    executionState: "executed_success",
-    executionSteps: [
-      {
-        seq: 1,
-        phase: "main",
-        executorId: "codex-1",
-        executorKind: "cli-codex",
-        state: "executed_success",
-      },
-    ],
-    mainCapabilities: {
-      supportsStreaming: true,
-      supportsTemperature: false,
-      supportsJsonMode: true,
-      supportsJsonSchema: true,
-      supportsNativeWebSearch: true,
-      networkBoundary: "external_cli_subprocess",
-    },
-    ais: {
-      status: "EXECUTED",
-      executor: "cli_native:codex",
-      observedExecutor: "cli_native:codex",
-      reason: "Verified via host read trace",
-      requestedSpans: [],
-      semanticScope: "Verify specification",
-      queries: ["spec release"],
-      cacheHits: 0,
-      bypassCache: true,
-      supportedFindings: ["Confirmed [S1]"],
-      sources: [
-        {
-          index: 1,
-          title: "Official Doc",
-          url: "https://example.org/spec",
-          readLevel: "verified_cli_read",
-        },
-      ],
-      conflicts: [],
-      decisiveGaps: [],
-      actionsPerformed: [
-        {
-          action: "READ",
-          target: "https://example.org/spec",
-          executor: "cli_native:codex",
-          status: "EXECUTED",
-          evidenceBasis: "observedReadUrls",
-        },
-      ],
-    },
-    routeReason: "Technical domain",
-    fallbacks: [
-      {
-        phase: "router",
-        fromProfile: "Codex CLI",
-        toProfile: "OpenAI Backup",
-        reason: "CLI đạt giới hạn hạn mức",
-        primaryExecutionState: "executed_failed",
-      },
-    ],
-    warnings: [],
-    blockers: [],
-  };
-}
-
-function makeSampleSession(overrides: Partial<ChatSession> = {}): ChatSession {
+function makeSampleSession(overrides: Partial<ChatSession> = {}, trace: TurnTrace = makeCurrentTrace()): ChatSession {
   return {
     id: overrides.id ?? "chat_1",
     title: overrides.title ?? "Phân tích kiến trúc",
@@ -129,7 +40,7 @@ function makeSampleSession(overrides: Partial<ChatSession> = {}): ChatSession {
         role: "assistant",
         content: "Đã kiểm tra đầy đủ.",
         createdAt: "2026-12-03T01:00:02.000Z",
-        trace: makeSampleTrace(),
+        trace,
       },
     ],
   };
@@ -160,10 +71,7 @@ describe("M4.1 Persistence Safety, Recovery & Session Management", () => {
     });
 
     it("loads valid settings and initializes a usable clean session when sessions.json fails", async () => {
-      const customSettings = {
-        ...DEFAULT_APP_SETTINGS,
-        hubDir: "/custom/Central Hub",
-      };
+      const customSettings = structuredClone(DEFAULT_APP_SETTINGS);
       const res = await loadInitialAppState({
         loadSettingsEnvelope: async () => ({
           status: "ok",
@@ -188,7 +96,7 @@ describe("M4.1 Persistence Safety, Recovery & Session Management", () => {
       const res = await loadInitialAppState({
         loadSettingsEnvelope: async () => ({
           status: "ok",
-          raw: `\uFEFF${JSON.stringify({ ...DEFAULT_APP_SETTINGS, hubDir: "/bom/hub" })}`,
+          raw: `\uFEFF${JSON.stringify(DEFAULT_APP_SETTINGS)}`,
         }),
         loadSessionsEnvelope: async () => ({
           status: "ok",
@@ -304,8 +212,8 @@ describe("M4.1 Persistence Safety, Recovery & Session Management", () => {
       expect(normBadKinds.fallback?.apiProfileId).toBeNull();
     });
 
-    it("drops invalid session entries without failing entire file and preserves M1-M3 TurnTrace", () => {
-      const valid = makeSampleSession({ id: "valid_1" });
+    it("drops invalid session entries without failing entire file and preserves historical Router/native-AIS compatibility", () => {
+      const valid = makeSampleSession({ id: "valid_1" }, makeLegacyTrace());
       const rawList = [
         valid,
         { id: "", title: "No ID", createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z", messages: [] },
@@ -436,8 +344,9 @@ describe("M4.1 Persistence Safety, Recovery & Session Management", () => {
   });
 
   describe("I & J. Export / Import validation, collision handling & secret exclusion", () => {
-    it("exports versioned JSON and clean Markdown with zero secrets", () => {
-      const s1 = makeSampleSession({ id: "exp_1", title: "Báo cáo AIS" });
+    it.each(["current", "legacy"])("exports %s traces as versioned JSON and clean Markdown with zero secrets", (kind) => {
+      const trace = kind === "legacy" ? makeLegacyTrace() : makeCurrentTrace({ ais: { ...makeCurrentTrace().ais, status: "EXECUTED" } });
+      const s1 = makeSampleSession({ id: "exp_1", title: "Báo cáo AIS" }, trace);
       const jsonOut = exportSessionsToJson([s1], "2026-12-03T04:00:00.000Z");
       const parsed = JSON.parse(jsonOut) as { schemaVersion: number; sessions: ChatSession[] };
 

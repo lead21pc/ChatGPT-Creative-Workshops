@@ -32,8 +32,6 @@ export const VI = {
   "2. Models & Provider Profiles (API / CLI Subscription)": "2. Model và profile provider (API / CLI gói thuê bao)",
   "API preset:": "Mẫu API:", "Streaming:": "Truyền chữ trực tiếp:", "Native Web Search:": "Tìm kiếm web sẵn có:",
   "Base URL (OpenAI-compatible) *": "Base URL (OpenAI-compatible) *",
-  "Profile CLI cho AIS Native Search": "Profile CLI cho AIS Native Search",
-  "AIS Native Search CLI profile": "Profile CLI cho AIS Native Search",
   "5. Credentials (Windows Credential Manager)": "5. Khóa truy cập (Windows Credential Manager)",
   "Brave Search API Key": "API key Brave Search", "blocker": "mục bị chặn", "Authoring directive:": "Chỉ thị Authoring:",
   "Portions (": "Các phần (", "Observed:": "Đã quan sát:",

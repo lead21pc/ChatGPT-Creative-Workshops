@@ -1,11 +1,9 @@
-import type { ExecutionStepRecord } from "../hub/legacyTrace";
 import type {
   ExecutionState,
   ExecutorCapabilities,
   ProviderProfile,
   TurnTrace,
 } from "../hub/types";
-import type { EvidencePacket } from "../ais/types";
 
 export const NATIVE_CANCEL_PRE_DISPATCH_PREFIX = "USER_CANCELLED_PRE_DISPATCH:";
 export const NATIVE_CANCEL_POST_DISPATCH_PREFIX = "USER_CANCELLED_POST_DISPATCH:";
@@ -61,16 +59,12 @@ export class ExecutionError extends Error {
 }
 
 export interface CancellationMetadata {
-  executionSteps?: ExecutionStepRecord[];
-  partialAis?: EvidencePacket;
   partialTrace?: TurnTrace;
 }
 
 export class UserCancelledError extends ExecutionError {
   readonly cancelledByUser = true as const;
   readonly reason = "user_cancelled" as const;
-  readonly executionSteps?: ExecutionStepRecord[];
-  readonly partialAis?: EvidencePacket;
 
   constructor(
     executionState: "not_executed" | "execution_unknown",
@@ -83,8 +77,6 @@ export class UserCancelledError extends ExecutionError {
         : "Đã dừng theo yêu cầu. Yêu cầu đã được gửi; phía provider có thể vẫn tiếp tục xử lý.";
     super(executionState, message && message.trim() ? message : defaultMsg, meta?.partialTrace);
     this.name = "UserCancelledError";
-    this.executionSteps = meta?.executionSteps;
-    this.partialAis = meta?.partialAis;
   }
 }
 

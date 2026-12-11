@@ -194,14 +194,23 @@ export function buildTraceDetailModel(trace: TurnTrace): TraceDetailModel {
 
 function legacyPackageLabel(trace: import("../hub/legacyTrace").LegacyTurnTrace): string {
   const base = trace.selectedPackages.length
-    ? trace.selectedPackages.map((p) => p.replace("HUB-PKG-", "")).join(", ") : "Baseline";
+    ? trace.selectedPackages.map((p) => p.replace("HUB-PKG-", "")).join(", ")
+    : "Baseline";
   return trace.selectedLeaves.length ? `${base} [${trace.selectedLeaves.join(", ")}]` : base;
 }
 
 export function buildLegacyTraceDetailModel(trace: import("../hub/legacyTrace").LegacyTurnTrace) {
   const detail = buildTraceDetailModel(trace);
-  return { ...detail, ais: { ...detail.ais,
-    requestedSpans: trace.ais.requestedSpans ?? [], semanticScope: trace.ais.semanticScope?.trim() || null,
-    applicability: trace.ais.applicability?.trim() || null, qualityTarget: trace.ais.qualityTarget?.trim() || null,
-  }, selectedPackages: [...trace.selectedPackages], selectedLeaves: [...trace.selectedLeaves] };
+  return {
+    ...detail,
+    ais: {
+      ...detail.ais,
+      requestedSpans: trace.ais.requestedSpans ?? [],
+      semanticScope: trace.ais.semanticScope?.trim() || null,
+      applicability: trace.ais.applicability?.trim() || null,
+      qualityTarget: trace.ais.qualityTarget?.trim() || null,
+    },
+    selectedPackages: [...trace.selectedPackages],
+    selectedLeaves: [...trace.selectedLeaves],
+  };
 }

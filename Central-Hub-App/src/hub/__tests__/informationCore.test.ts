@@ -1,3 +1,4 @@
+import { makeLegacyTrace } from "./fixtures/legacyTrace";
 import { describe,expect,it,vi } from "vitest";
 import { ExecutionError, UserCancelledError } from "../../adapters/types";
 import { CodexCliAdapter } from "../../adapters/cliCodex";
@@ -39,7 +40,7 @@ function model(responses: unknown[] | ((r: ModelRequest, n: number) => unknown))
 function transport(overrides: Partial<AisTransport> = {}): AisTransport {
   return { hasBraveKey: vi.fn(async () => true), braveSearch: vi.fn(async () => [{ title: "Candidate", url: "https://example.com/", description: "Snippet" }]),
     fetchPage: vi.fn(async () => ({ finalUrl: "https://example.com/", status: 200, contentType: "text/plain", body: "Actual source content with an observed fact under specific conditions.", truncated: false })),
-    readCache: vi.fn(), writeCache: vi.fn(), codexSearchTurn: vi.fn(), claudeSearchTurn: vi.fn(), ...overrides };
+    ...overrides };
 }
 const input = (mainAdapter: ModelAdapter, extras: Partial<RunTurnInput> = {}): RunTurnInput => ({ mainAdapter, userText: "User request", history: [], ...extras });
 
@@ -466,12 +467,12 @@ describe("cutover regressions", () => {
     expect(r.trace.historyContextMode).toBe("full"); expect(r.trace.warnings).toHaveLength(1);
     expect(m.requests[0].messages.at(-1)?.content).toBe("Correction: use B");
   });
-  it("keeps old settings, credential references and historical trace through serialization", () => {
+  it("legacy compatibility: keeps credential references and historical trace through serialization", () => {
     const oldSettings = { ...DEFAULT_APP_SETTINGS, hubDir: "missing Project directory", profiles: [{ ...profile, secretRef: "old:credential" }] };
     expect(normalizeAppSettings(oldSettings)).toMatchObject({ profiles: [{ secretRef: "old:credential" }] });
-    const session = createNewSession(); const historicalTrace = { startedAt: session.createdAt, elapsedMs: 10, routerProfileName: "Old Router", mainProfileName: "Old Main", selectedPackages: ["HUB-PKG-TECHNICAL"], selectedLeaves: [], loadedFiles: [], ais: { status: "NOT_NEEDED", sources: [], supportedFindings: [], conflicts: [], decisiveGaps: [], queries: [], requestedSpans: [] }, warnings: [], blockers: [], fallbacks: [] };
-    Object.assign(historicalTrace, { routerModel: "old-router", mainModel: "old-main", authoringForm: null, routeReason: "", ais: { ...historicalTrace.ais, executor: "none", reason: "", semanticScope: "", cacheHits: 0, bypassCache: false } });
-    session.messages.push({ id: "old-id", role: "assistant", content: "Original content", createdAt: session.createdAt, trace: historicalTrace as never });
+    const session = createNewSession();
+    const historicalTrace = makeLegacyTrace();
+    session.messages.push({ id: "old-id", role: "assistant", content: "Original content", createdAt: session.createdAt, trace: historicalTrace });
     const loaded = normalizeChatSessions(JSON.parse(JSON.stringify([session]))).sessions[0];
     expect(loaded.messages[0]).toEqual(session.messages[0]);
   });
