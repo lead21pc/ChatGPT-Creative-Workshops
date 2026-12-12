@@ -1,21 +1,53 @@
-MIT License
-
+ChatGPT Creative Workshops - Licensing policy
 Copyright (c) 2026 lead21pc
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+This repository contains open source tools and proprietary creative work.
+Public access alone grants no general permission to copy, adapt, distribute
+or sell the contents. This policy does not limit rights provided by law.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+Package and component licenses
+------------------------------
+An explicit license for a package or component takes precedence within
+its stated scope. For example, the FTH Control Pack, Central Hub Architecture
+Pack and Worldbuilding CI Kernel each carry their own MIT notice. Releasing
+a reusable projection does not license its underlying creative project.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+Open source tools
+-----------------
+Unless a component specifies another license, the MIT License in
+LICENSES/MIT.txt applies to application code, scripts, build tools,
+automation and technical infrastructure. This includes technical CI and
+Router implementations, workflows, reusable controls, starter packs and
+their technical documentation. The MIT grant covers these materials
+wherever they occur, not creative content they process or reference.
+
+Creative systems and content - All Rights Reserved
+---------------------------------------------------
+Unless expressly licensed otherwise, the author's internal creative systems
+and creative expression are proprietary. This includes paracosms, fictional
+worlds and settings, characters, lore, story material, narrative and world
+state, specific implementations and creative archives.
+
+Use the material's function, not a directory name or a label such as
+"engine", "architecture" or "control". In Fanfiction Engine, internal
+Narrative Engine designs and their specific expression remain reserved,
+including creative material in ENGINE_CORE.md as well as the Greed II
+implementation. A Host Fiction is a separate input. The ability to apply
+an engine to different hosts does not make its internal source open source.
+In mixed files, the technical grant does not extend to embedded creative
+expression. These reservations apply only to rights the author holds.
+
+Third-party material, visuals and branding
+------------------------------------------
+The owner grants only rights the owner holds. References, inspiration and
+use of third-party material do not relicense anyone else's work.
+Logos, character images, generated references and other visual or brand
+assets are outside the default MIT grant. Follow any documented asset
+license and provenance. No trademark rights or endorsement are granted
+by this policy.
+
+Earlier versions
+----------------
+This policy applies from the revision introducing it forward. It does not
+revoke rights previously granted under MIT or other licenses. Consult the
+notices and terms accompanying the relevant version or release.

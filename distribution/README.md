@@ -55,4 +55,8 @@ The two release streams are independent. Pack version 0.1.0 is not a workshop ve
 
 Each pack's release notes distinguish SOURCE-DERIVED, STATICALLY VERIFIED, REGRESSION VERIFIED, PACKAGING VERIFIED, and **LIVE VERIFIED: NOT_RUN**. Automated source-preservation/configuration checks are not model-behavior or portability proof. Publication does not upgrade that evidence or deploy anything to ChatGPT Project/Library.
 
-Both packs include the [MIT License](../LICENSE). Maintainers can consult [PACKAGING.md](PACKAGING.md); readers do not need the packaging procedure to adopt a pack. For the active creative workshop and its interpretation boundaries, return to the [repository README](../README.md) and [SYSTEM_CONTEXT.md](../SYSTEM_CONTEXT.md).
+The [FTH Control Pack](FTH-Control-Pack/LICENSE) and [Central Hub Architecture Pack](Central-Hub-Architecture-Pack/LICENSE) each include their own MIT license. Package terms apply within that package. See the [repository policy](../LICENSE) for other material.
+
+The published Central Hub ChatGPT Project v2.1 and Revamp Project System v3.1 and v3.1.1 ZIPs predate bundled notices. See the MIT text at the respective tags ([Hub v2.1](https://github.com/lead21pc/ChatGPT-Creative-Workshops/blob/central-hub-chatgpt-project-v2.1/LICENSE), [Revamp v3.1](https://github.com/lead21pc/ChatGPT-Creative-Workshops/blob/revamp-project-system-v3.1/LICENSE), [Revamp v3.1.1](https://github.com/lead21pc/ChatGPT-Creative-Workshops/blob/revamp-project-system-v3.1.1/LICENSE)). New builds include the full MIT notice.
+
+Maintainers can consult [PACKAGING.md](PACKAGING.md); readers do not need the packaging procedure to adopt a pack. For the active creative workshop and its interpretation boundaries, return to the [repository README](../README.md) and [SYSTEM_CONTEXT.md](../SYSTEM_CONTEXT.md).

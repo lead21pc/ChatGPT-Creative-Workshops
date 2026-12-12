@@ -6,11 +6,13 @@
 
 **A personal AI-assisted creative workshop for worldbuilding, fiction systems, fanfiction/daydream simulation, research, concept development, prompt authoring, and image workflows.**
 
-[![MIT License](https://img.shields.io/badge/license-MIT-263345)](LICENSE)
+[![Mixed licensing](https://img.shields.io/badge/licensing-mixed-263345)](LICENSE)
 [![FTH Control Pack 0.1.0](https://img.shields.io/badge/FTH_Control_Pack-0.1.0-D89C3D)](https://github.com/lead21pc/ChatGPT-Creative-Workshops/releases/tag/fth-control-pack-v0.1.0)
 [![Central Hub Architecture Pack 0.1.0](https://img.shields.io/badge/Central_Hub_Architecture_Pack-0.1.0-263345)](https://github.com/lead21pc/ChatGPT-Creative-Workshops/releases/tag/central-hub-architecture-pack-v0.1.0)
 
 [Creative workflow](#how-creative-work-moves) · [Main Projects](#main-projects) · [General Tools](#general-tools) · [Prompt Authoring / AT](Central%20Hub/library_modules/Authoring/HUB-AUTH-ENTRY_v1.1.md) · [Choose your path](#choose-your-path) · [Releases](#featured-reusable-releases) · [System context](SYSTEM_CONTEXT.md)
+
+**Licensing.** Tools, code and technical infrastructure are open source under [MIT](LICENSES/MIT.txt) by default. The author's creative systems, worlds, characters and lore are proprietary (All Rights Reserved) unless explicitly licensed otherwise. A distribution's own license governs that package. See the [licensing policy](LICENSE) for scope and exceptions.
 
 ## What this workshop is — and why it exists
 
@@ -143,6 +145,7 @@ repository/
 ├── SYSTEM_CONTEXT.md
 ├── AGENTS.md
 ├── LICENSE
+├── LICENSES/MIT.txt
 ├── worlds/
 │   ├── The Kingdom/
 │   └── Fanfiction Engine/

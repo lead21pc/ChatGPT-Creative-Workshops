@@ -121,13 +121,20 @@ class ReleasePackTests(unittest.TestCase):
                     self.assertTrue(resolved.is_relative_to(base), (name, target))
                     self.assertTrue(resolved.is_file(), (name, target))
 
-    def test_licenses_and_small_root_readme_correction(self):
+    def test_scoped_licenses(self):
         for pack in FILES:
-            self.assertEqual((DIST / pack / 'LICENSE').read_bytes(), (ROOT / 'LICENSE').read_bytes())
+            self.assertEqual(text(pack, 'LICENSE'), (ROOT / 'LICENSES/MIT.txt').read_text(encoding='utf-8'))
             self.assertIn('MIT', text(pack, 'README.md'))
-        self.assertTrue((ROOT / 'LICENSE').is_file())
-        self.assertIn('MIT License', (ROOT / 'LICENSE').read_text(encoding='utf-8'))
-        self.assertNotIn('No license is granted. All rights reserved.', (ROOT / 'README.md').read_text(encoding='utf-8'))
+        # Original MIT notice, normalized to LF for cross-platform checkouts.
+        mit = (ROOT / 'LICENSES/MIT.txt').read_text(encoding='utf-8')
+        self.assertEqual(hashlib.sha256(mit.encode()).hexdigest(),
+                         'b10f10e82914ab8cd256b49110e8d7b9fd6739c9de008e2dbf4e191a02804838')
+        policy = (ROOT / 'LICENSE').read_text(encoding='utf-8')
+        self.assertIn('LICENSES/MIT.txt', policy)
+        self.assertIn('All Rights Reserved', policy)
+        readme = (ROOT / 'README.md').read_text(encoding='utf-8')
+        self.assertIn('[licensing policy](LICENSE)', readme)
+        self.assertNotIn('badge/license-MIT-', readme)
 
     def test_protected_sources_unchanged(self):
         for folder, digest in PROTECTED.items():

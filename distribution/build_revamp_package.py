@@ -33,11 +33,13 @@ def build(output):
         raise ValueError("Tên/version/status CI không khớp.")
     contents["README.md"] = f"""# Revamp Project System — bản phân phối v{PACKAGE_VERSION}
 
+Gói này dùng [giấy phép MIT](LICENSE). Giữ thông báo bản quyền và giấy phép khi phân phối.
+
 Đây là bản phân phối dẫn xuất của bộ Project CI/Router/AT_R hiện hành.
 Nguồn canonical vẫn nằm tại `Project CI/` trong
 [repository](https://github.com/lead21pc/ChatGPT-Creative-Workshops/tree/main/Project%20CI).
 Package không phải nguồn có thẩm quyền độc lập. Sửa nguồn canonical rồi chạy lại
-`python -B distribution/build_revamp_package.py` từ repository để tái tạo.
+`python -B distribution/build_revamp_package.py --output <directory>` từ repository để tái tạo.
 
 Dùng toàn bộ nội dung `{CI}` cho Project Instructions.
 Giữ nguyên cấu trúc khi copy/upload: CI ở thư mục gốc, Router và các tài liệu
@@ -56,7 +58,10 @@ phải dependency vận hành được đóng kèm. Không kèm archive, tests, 
 CURRENT của workstream khác. Chưa kiểm chứng hành vi live hoặc khả năng vận hành
 trên client khác; đóng gói không phải deployment.
 """.encode("utf-8")
+    contents["LICENSE"] = (ROOT / "LICENSES/MIT.txt").read_bytes()
     output = Path(output).resolve()
+    if output == ROOT / "distribution":
+        raise ValueError("Đích chứa bản đã phát hành. Chọn thư mục khác bằng --output.")
     package = output / PACK
     if package.is_symlink():
         raise ValueError(f"Thư mục đích là symlink: {package}")
@@ -82,5 +87,5 @@ trên client khác; đóng gói không phải deployment.
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, default=ROOT / "distribution")
+    parser.add_argument("--output", type=Path, required=True)
     print(build(parser.parse_args().output))

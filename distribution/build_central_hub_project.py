@@ -46,7 +46,7 @@ Tái tạo từ repository: `python -B distribution/build_central_hub_project.py
 trên ChatGPT Project hay client khác trong tác vụ đóng gói. Không suy kiểm chứng App
 hoặc hành vi live từ ZIP. Bằng chứng của revision trước giữ phạm vi ghi tại
 [nhật ký nguồn](https://github.com/lead21pc/ChatGPT-Creative-Workshops/blob/main/Central%20Hub/RUNTIME_EVIDENCE_CHANGELOG.md).
-Giấy phép: [MIT của repository](https://github.com/lead21pc/ChatGPT-Creative-Workshops/blob/main/LICENSE).
+Gói này dùng [giấy phép MIT](LICENSE). Giữ thông báo bản quyền và giấy phép khi phân phối.
 """
 INSTALL = """# Dựng Central Hub trong ChatGPT Project
 
@@ -96,7 +96,10 @@ def build(output):
             raise ValueError(f"Nguồn không phải file thường: {path}")
     contents = {name: path.read_bytes() for name, path in paths.items()}
     contents.update({"README.md": README.encode("utf-8"), "INSTALL.md": INSTALL.encode("utf-8")})
+    contents["LICENSE"] = (ROOT / "LICENSES/MIT.txt").read_bytes()
     output = Path(output).resolve()
+    if output == ROOT / "distribution":
+        raise ValueError("Đích chứa bản đã phát hành. Chọn thư mục khác bằng --output.")
     package = output / PACK
     target = output / f"{PACK}_v{VERSION}.zip"
     if package.is_symlink() or target.is_symlink():
@@ -120,5 +123,5 @@ def build(output):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, default=ROOT / "distribution")
+    parser.add_argument("--output", type=Path, required=True)
     print(build(parser.parse_args().output))

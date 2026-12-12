@@ -1,13 +1,15 @@
 # Đóng gói local
 
+Hai trình đóng gói Project yêu cầu `--output <directory>` khác thư mục gốc `distribution/` để tránh ghi đè bản đã phát hành. Mỗi bản dựng mới kèm `LICENSE` từ `LICENSES/MIT.txt` và liên kết nội bộ trong README. Tên phiên bản hiện tại chỉ xác định bộ nguồn được ghim. Không dùng bản dựng mới để thay thế ZIP cùng tên đã phát hành. Khi phát hành tiếp, chọn phiên bản phân phối mới.
+
 ## Central Hub for ChatGPT Project
 
-Chạy `python -B distribution/build_central_hub_project.py` từ repository root.
+Chạy `python -B distribution/build_central_hub_project.py --output <directory>` từ repository root.
 Script sao nguyên byte 13 file runtime đã ghim trong README canonical và sao
 `Central Hub/How to use.md` thành `USAGE.md`; tạo README/INSTALL phân phối riêng.
-Không sửa control, không đụng Architecture Pack hoặc App. Thư mục kết quả là
-`distribution/Central-Hub-ChatGPT-Project/`, ZIP là
-`distribution/Central-Hub-ChatGPT-Project_v2.1.zip`; cả hai được giữ trong Git.
+Không sửa control, không đụng Architecture Pack hoặc App. Các bản đã phát hành trong Git gồm
+`distribution/Central-Hub-ChatGPT-Project/` và ZIP
+`distribution/Central-Hub-ChatGPT-Project_v2.1.zip`.
 Version theo CI 2.1, các component giữ version riêng. Khi nguồn active đổi, đối chiếu
 lại pins/danh sách đóng gói; không tự tìm version lớn nhất hoặc đưa candidate vào.
 
@@ -28,16 +30,16 @@ kết quả thực chạy và giới hạn; xuất bản không phải cài Proj
 
 ## Revamp Project System
 
-Chạy `python -B distribution/build_revamp_package.py` từ repository root.
+Chạy `python -B distribution/build_revamp_package.py --output <directory>` từ repository root.
 Script sao nguyên byte 10 file canonical được chọn từ `Project CI/`, tạo README riêng,
 giữ topology CI → `Revamp Project System/TASK_ROUTER.yaml`, rồi tạo
-`distribution/Revamp_Project_System_v3.1.1.zip` với metadata ZIP cố định và ZIP_STORED.
-Có thể dùng `--output <directory>` để kiểm ở thư mục khác; hai lần chạy cùng nguồn
+`<directory>/Revamp_Project_System_v3.1.1.zip` với metadata ZIP cố định và ZIP_STORED.
+Hai lần chạy cùng nguồn
 phải cho cùng byte. Version bộ v3.1.1 độc lập với CI v3.1, Router v2.2 và AT_R v1.2.
 CI được ghim theo mục active trong CHANGELOG; khi CI đổi, phải
 đối chiếu lại danh sách trước khi sửa script, không tự chọn version lớn nhất.
 
-Riêng yêu cầu Revamp giữ cả thư mục dẫn xuất và ZIP trong `distribution/` và Git.
+Giữ nguyên thư mục và ZIP Revamp v3.1.1 đã phát hành trong `distribution/` và Git.
 Tiền nhiệm v3.1 được lưu nguyên byte trong `distribution/source_archive/`; đây là
 archive không hoạt động, không là nguồn đóng gói. Release v3.1 trên GitHub giữ nguyên.
 Quy tắc output ngoài Git ở phần hai pack 0.1.0 bên dưới chỉ áp dụng cho hai pack đó.

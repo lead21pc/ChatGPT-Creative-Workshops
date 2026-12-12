@@ -1,5 +1,6 @@
 """Kiểm danh sách, binding nguồn, byte và ZIP; không chạy ChatGPT Project."""
 from pathlib import Path
+import hashlib
 import re
 import runpy
 import tempfile
@@ -27,6 +28,19 @@ EXPECTED = RUNTIME | {"README.md", "INSTALL.md", "USAGE.md"}
 
 
 class CentralHubProjectTests(unittest.TestCase):
+    def test_published_snapshot(self):
+        path = DIST / "Central-Hub-ChatGPT-Project_v2.1.zip"
+        self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(),
+                         "8cc4e129ee8019c6bbc63ad7d09c2de486638c7d22ad86edc4b538f6aa9a71e6")
+        with zipfile.ZipFile(path) as archive:
+            self.assertEqual(set(archive.namelist()), {f"{PACK}/{name}" for name in EXPECTED})
+            for name in EXPECTED:
+                self.assertEqual(archive.read(f"{PACK}/{name}"), (DIST / PACK / name).read_bytes())
+
+    def test_rejects_release_directory(self):
+        with self.assertRaisesRegex(ValueError, "--output"):
+            BUILD["build"](DIST)
+
     def test_inventory_and_source_bytes(self):
         package = DIST / PACK
         self.assertEqual(set(BUILD["FILES"]), RUNTIME)
@@ -69,11 +83,15 @@ class CentralHubProjectTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as first, tempfile.TemporaryDirectory() as second:
             one, two = BUILD["build"](first), BUILD["build"](second)
             self.assertEqual(one.read_bytes(), two.read_bytes())
-            self.assertEqual(one.read_bytes(), (DIST / one.name).read_bytes())
+            generated = EXPECTED | {"LICENSE"}
+            self.assertEqual((Path(first) / PACK / "LICENSE").read_bytes(),
+                             (DIST.parent / "LICENSES/MIT.txt").read_bytes())
+            self.assertIn("[giấy phép MIT](LICENSE)",
+                          (Path(first) / PACK / "README.md").read_text(encoding="utf-8"))
             self.assertEqual(one.read_bytes(), BUILD["build"](first).read_bytes())
             with zipfile.ZipFile(one) as archive:
-                self.assertEqual(set(archive.namelist()), {f"{PACK}/{name}" for name in EXPECTED})
-                self.assertEqual(len(archive.namelist()), len(EXPECTED))
+                self.assertEqual(set(archive.namelist()), {f"{PACK}/{name}" for name in generated})
+                self.assertEqual(len(archive.namelist()), len(generated))
                 self.assertIsNone(archive.testzip())
                 for info in archive.infolist():
                     self.assertNotIn("..", Path(info.filename).parts)
@@ -82,8 +100,11 @@ class CentralHubProjectTests(unittest.TestCase):
                     self.assertEqual(info.external_attr >> 16, 0o100644)
                 extracted = Path(second) / "extracted"
                 archive.extractall(extracted)
-                for name in EXPECTED:
-                    self.assertEqual((extracted / PACK / name).read_bytes(), (DIST / PACK / name).read_bytes())
+                for name in generated:
+                    data = (extracted / PACK / name).read_bytes()
+                    self.assertEqual(data, (Path(first) / PACK / name).read_bytes())
+                    if name not in {"README.md", "LICENSE"}:
+                        self.assertEqual(data, (DIST / PACK / name).read_bytes())
 
     def test_refuses_unrelated_output(self):
         with tempfile.TemporaryDirectory() as output:

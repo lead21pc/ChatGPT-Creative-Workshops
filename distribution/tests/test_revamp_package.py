@@ -15,30 +15,47 @@ FILES = set(BUILD["FILES"]) | {"README.md"}
 
 
 class RevampPackageTests(unittest.TestCase):
+    def test_published_snapshot(self):
+        path = DIST / "Revamp_Project_System_v3.1.1.zip"
+        self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(),
+                         "cae8ebda123802a0296aa9d00d9fefce829773a8f09bea37a3242879417350c9")
+        with zipfile.ZipFile(path) as archive:
+            self.assertEqual(set(archive.namelist()), {f"{PACK}/{name}" for name in FILES})
+            for name in FILES:
+                self.assertEqual(archive.read(f"{PACK}/{name}"), (DIST / PACK / name).read_bytes())
+
+    def test_rejects_release_directory(self):
+        with self.assertRaisesRegex(ValueError, "--output"):
+            BUILD["build"](DIST)
+
     def test_generated_directory_archive_and_reproducibility(self):
         with tempfile.TemporaryDirectory() as first, tempfile.TemporaryDirectory() as second:
             one = BUILD["build"](first)
             two = BUILD["build"](second)
             self.assertEqual(one.read_bytes(), two.read_bytes())
-            self.assertEqual(one.read_bytes(), (DIST / one.name).read_bytes())
-            for base in (Path(first), DIST):
+            generated = FILES | {"LICENSE"}
+            self.assertEqual((Path(first) / PACK / "LICENSE").read_bytes(),
+                             (DIST.parent / "LICENSES/MIT.txt").read_bytes())
+            self.assertIn("[giấy phép MIT](LICENSE)",
+                          (Path(first) / PACK / "README.md").read_text(encoding="utf-8"))
+            for base in (Path(first), Path(second)):
                 package = base / PACK
                 actual = {p.relative_to(package).as_posix() for p in package.rglob("*") if p.is_file()}
-                self.assertEqual(actual, FILES)
+                self.assertEqual(actual, generated)
                 self.assertFalse(any(p.is_symlink() for p in package.rglob("*")))
                 for name in BUILD["FILES"]:
                     self.assertEqual((package / name).read_bytes(),
                                      (DIST.parent / "Project CI" / name).read_bytes())
             with zipfile.ZipFile(one) as archive:
-                expected = {f"{PACK}/{name}" for name in FILES}
+                expected = {f"{PACK}/{name}" for name in generated}
                 self.assertEqual(set(archive.namelist()), expected)
                 self.assertEqual(len(archive.namelist()), len(expected))
                 self.assertIsNone(archive.testzip())
                 destination = Path(second) / "extracted"
                 archive.extractall(destination)
-                for name in FILES:
+                for name in generated:
                     self.assertEqual((destination / PACK / name).read_bytes(),
-                                     (DIST / PACK / name).read_bytes())
+                                     (Path(first) / PACK / name).read_bytes())
                 system = destination / PACK / BUILD["SYSTEM"]
                 router = yaml.safe_load((system / "TASK_ROUTER.yaml").read_text(encoding="utf-8"))
                 refs = [router["task_paths"]["ID2"]["owner"],
