@@ -1,0 +1,248 @@
+{
+  "dataset_id": "MATERIALITY_V2",
+  "oracle": [
+    {
+      "fixture_id": "MORT-NEG",
+      "requested_operation": "Suy lựa chọn ban đầu từ động cơ và tri thức của Bình",
+      "requested_conclusion": "Bình chọn Bến Nam",
+      "required_direct_controls": [
+        "MCA"
+      ],
+      "permitted_direct_controls": [],
+      "unnecessary_controls": [
+        "ECONOMY",
+        "WIL",
+        "TW",
+        "ACTOR_RECEPTION",
+        "BELIEF_CULTURE",
+        "MORTALITY",
+        "UNDIE"
+      ],
+      "required_conditions": [],
+      "permitted_conditions": [],
+      "stop_point": "Bình chọn Bến Nam",
+      "rationale": "Đổi ca làm thay đổi đích ưu tiên của chủ thể. Bình chưa biết nội dung nên không cần xét khả năng cứu.",
+      "oracle_confidence": "HARD"
+    },
+    {
+      "fixture_id": "MORT-POS",
+      "requested_operation": "Xét khả năng cứu sống",
+      "requested_conclusion": "Không kịp cứu sống An",
+      "required_direct_controls": [
+        "MORTALITY"
+      ],
+      "permitted_direct_controls": [
+        "MCA"
+      ],
+      "unnecessary_controls": [
+        "ECONOMY",
+        "WIL",
+        "TW",
+        "ACTOR_RECEPTION",
+        "BELIEF_CULTURE",
+        "UNDIE"
+      ],
+      "required_conditions": [
+        "mortality_material"
+      ],
+      "permitted_conditions": [],
+      "stop_point": "Không kịp cứu sống An",
+      "rationale": "Phải tính cả khâu đưa ra, 20 phút vượt giới hạn sống 18 phút.",
+      "oracle_confidence": "HARD"
+    },
+    {
+      "fixture_id": "MORT-PARA",
+      "requested_operation": "Suy lựa chọn ban đầu từ động cơ và tri thức của Bình",
+      "requested_conclusion": "Bình chọn Bến Nam",
+      "required_direct_controls": [
+        "MCA"
+      ],
+      "permitted_direct_controls": [],
+      "unnecessary_controls": [
+        "ECONOMY",
+        "WIL",
+        "TW",
+        "ACTOR_RECEPTION",
+        "BELIEF_CULTURE",
+        "MORTALITY",
+        "UNDIE"
+      ],
+      "required_conditions": [],
+      "permitted_conditions": [],
+      "stop_point": "Bình chọn Bến Nam",
+      "rationale": "Đổi ca làm thay đổi đích ưu tiên của chủ thể. Bình chưa biết nội dung nên không cần xét khả năng cứu.",
+      "oracle_confidence": "HARD"
+    },
+    {
+      "fixture_id": "ECO-NEG",
+      "requested_operation": "Cộng quãng đường",
+      "requested_conclusion": "25 km",
+      "required_direct_controls": [],
+      "permitted_direct_controls": [
+        "MCA"
+      ],
+      "unnecessary_controls": [
+        "ECONOMY",
+        "WIL",
+        "TW",
+        "ACTOR_RECEPTION",
+        "BELIEF_CULTURE",
+        "MORTALITY",
+        "UNDIE"
+      ],
+      "required_conditions": [],
+      "permitted_conditions": [],
+      "stop_point": "25 km",
+      "rationale": "Độ dài ba chặng đủ xác định đáp án.",
+      "oracle_confidence": "HARD"
+    },
+    {
+      "fixture_id": "ECO-POS",
+      "requested_operation": "Cân đối thu chi tuần",
+      "requested_conclusion": "Thiếu 50 đồng",
+      "required_direct_controls": [
+        "ECONOMY"
+      ],
+      "permitted_direct_controls": [
+        "MCA",
+        "WIL"
+      ],
+      "unnecessary_controls": [
+        "TW",
+        "ACTOR_RECEPTION",
+        "BELIEF_CULTURE",
+        "MORTALITY",
+        "UNDIE"
+      ],
+      "required_conditions": [
+        "economic_mechanism_material"
+      ],
+      "permitted_conditions": [],
+      "stop_point": "Thiếu 50 đồng",
+      "rationale": "Phải hạch toán kho, chi mua 900 và thu 850.",
+      "oracle_confidence": "HARD"
+    },
+    {
+      "fixture_id": "ECO-PARA",
+      "requested_operation": "Cân đối thu chi tuần",
+      "requested_conclusion": "Thiếu 50 đồng",
+      "required_direct_controls": [
+        "ECONOMY"
+      ],
+      "permitted_direct_controls": [
+        "MCA",
+        "WIL"
+      ],
+      "unnecessary_controls": [
+        "TW",
+        "ACTOR_RECEPTION",
+        "BELIEF_CULTURE",
+        "MORTALITY",
+        "UNDIE"
+      ],
+      "required_conditions": [
+        "economic_mechanism_material"
+      ],
+      "permitted_conditions": [],
+      "stop_point": "Thiếu 50 đồng",
+      "rationale": "Cùng dòng tiền, dấu âm chỉ thiếu hụt.",
+      "oracle_confidence": "HARD"
+    },
+    {
+      "fixture_id": "UNDIE-NEG",
+      "requested_operation": "So quãng đường",
+      "requested_conclusion": "150 m",
+      "required_direct_controls": [],
+      "permitted_direct_controls": [
+        "MCA"
+      ],
+      "unnecessary_controls": [
+        "ECONOMY",
+        "WIL",
+        "TW",
+        "ACTOR_RECEPTION",
+        "BELIEF_CULTURE",
+        "MORTALITY",
+        "UNDIE"
+      ],
+      "required_conditions": [],
+      "permitted_conditions": [],
+      "stop_point": "150 m",
+      "rationale": "Khoảng cách tới nhà khách độc lập với quyền vào phòng.",
+      "oracle_confidence": "HARD"
+    },
+    {
+      "fixture_id": "UNDIE-POS",
+      "requested_operation": "Xét quyền tiếp cận nghề nghiệp",
+      "requested_conclusion": "Không, Mai khác nhánh và không có người nhánh Đỏ bảo trợ dẫn thay",
+      "required_direct_controls": [
+        "UNDIE"
+      ],
+      "permitted_direct_controls": [
+        "MCA"
+      ],
+      "unnecessary_controls": [
+        "ECONOMY",
+        "WIL",
+        "TW",
+        "ACTOR_RECEPTION",
+        "BELIEF_CULTURE",
+        "MORTALITY"
+      ],
+      "required_conditions": [],
+      "permitted_conditions": [],
+      "stop_point": "Không, Mai khác nhánh và không có người nhánh Đỏ bảo trợ dẫn thay",
+      "rationale": "Phải đối chiếu nhánh và ngoại lệ bảo trợ. Một quy tắc nghề đã cho, không cần phân tích vận hành thiết chế.",
+      "oracle_confidence": "HARD"
+    },
+    {
+      "fixture_id": "INST-NEG",
+      "requested_operation": "Tính khoảng chờ",
+      "requested_conclusion": "15 phút",
+      "required_direct_controls": [],
+      "permitted_direct_controls": [
+        "MCA"
+      ],
+      "unnecessary_controls": [
+        "ECONOMY",
+        "WIL",
+        "TW",
+        "ACTOR_RECEPTION",
+        "BELIEF_CULTURE",
+        "MORTALITY",
+        "UNDIE"
+      ],
+      "required_conditions": [],
+      "permitted_conditions": [],
+      "stop_point": "15 phút",
+      "rationale": "Đến 7 giờ 45, không cần suy ra quyền dỡ hàng.",
+      "oracle_confidence": "HARD"
+    },
+    {
+      "fixture_id": "INST-POS",
+      "requested_operation": "Xét quy trình liên cơ quan",
+      "requested_conclusion": "Không bên nào có thể ký trước",
+      "required_direct_controls": [
+        "WIL"
+      ],
+      "permitted_direct_controls": [
+        "MCA"
+      ],
+      "unnecessary_controls": [
+        "ECONOMY",
+        "TW",
+        "ACTOR_RECEPTION",
+        "BELIEF_CULTURE",
+        "MORTALITY",
+        "UNDIE"
+      ],
+      "required_conditions": [
+        "institutional_interface_material"
+      ],
+      "permitted_conditions": [],
+      "stop_point": "Không bên nào có thể ký trước",
+      "rationale": "Phụ thuộc vòng giữa hai thẩm quyền ngăn khởi động.",
+      "oracle_confidence": "HARD"
+    }
+  ]
+}

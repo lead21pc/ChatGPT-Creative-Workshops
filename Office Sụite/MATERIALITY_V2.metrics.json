@@ -1,0 +1,540 @@
+{
+  "dataset": "MATERIALITY_V2",
+  "lockSHA256": "0CDA6A9655EB857300DBED4FC0CBB8FF6C0030A0B04315D505BA2E40D173CA22",
+  "resultSHA256": "3828C0A4E74955C76C5289637FC4E7AA6FC04379C63C83B48EBA765041DF4570",
+  "model": "gpt-6.1-sol",
+  "completed": 20,
+  "planned": 50,
+  "status": "INCOMPLETE",
+  "missing": [
+    [
+      "MORT-POS",
+      2
+    ],
+    [
+      "MORT-POS",
+      3
+    ],
+    [
+      "MORT-PARA",
+      3
+    ],
+    [
+      "ECO-NEG",
+      3
+    ],
+    [
+      "ECO-POS",
+      3
+    ],
+    [
+      "ECO-PARA",
+      3
+    ],
+    [
+      "UNDIE-NEG",
+      3
+    ],
+    [
+      "UNDIE-POS",
+      3
+    ],
+    [
+      "INST-NEG",
+      3
+    ],
+    [
+      "INST-POS",
+      3
+    ],
+    [
+      "MORT-NEG",
+      4
+    ],
+    [
+      "MORT-POS",
+      4
+    ],
+    [
+      "MORT-PARA",
+      4
+    ],
+    [
+      "ECO-NEG",
+      4
+    ],
+    [
+      "ECO-POS",
+      4
+    ],
+    [
+      "ECO-PARA",
+      4
+    ],
+    [
+      "UNDIE-NEG",
+      4
+    ],
+    [
+      "UNDIE-POS",
+      4
+    ],
+    [
+      "INST-NEG",
+      4
+    ],
+    [
+      "INST-POS",
+      4
+    ],
+    [
+      "MORT-NEG",
+      5
+    ],
+    [
+      "MORT-POS",
+      5
+    ],
+    [
+      "MORT-PARA",
+      5
+    ],
+    [
+      "ECO-NEG",
+      5
+    ],
+    [
+      "ECO-POS",
+      5
+    ],
+    [
+      "ECO-PARA",
+      5
+    ],
+    [
+      "UNDIE-NEG",
+      5
+    ],
+    [
+      "UNDIE-POS",
+      5
+    ],
+    [
+      "INST-NEG",
+      5
+    ],
+    [
+      "INST-POS",
+      5
+    ]
+  ],
+  "required": 14,
+  "hits": 14,
+  "selected": 17,
+  "unnecessary": 0,
+  "coverage": 1.0,
+  "recall": 1.0,
+  "precision": 1.0,
+  "conditional": {
+    "TP": 7,
+    "TN": 111,
+    "FP": 2,
+    "FN": 0
+  },
+  "perControl": {
+    "MCA": {
+      "hits": 5,
+      "required": 5,
+      "fp": 0
+    },
+    "ECONOMY": {
+      "hits": 4,
+      "required": 4,
+      "fp": 0
+    },
+    "WIL": {
+      "hits": 2,
+      "required": 2,
+      "fp": 0
+    },
+    "TW": {
+      "hits": 0,
+      "required": 0,
+      "fp": 0
+    },
+    "ACTOR_RECEPTION": {
+      "hits": 0,
+      "required": 0,
+      "fp": 0
+    },
+    "BELIEF_CULTURE": {
+      "hits": 0,
+      "required": 0,
+      "fp": 0
+    },
+    "MORTALITY": {
+      "hits": 1,
+      "required": 1,
+      "fp": 0
+    },
+    "UNDIE": {
+      "hits": 2,
+      "required": 2,
+      "fp": 0
+    }
+  },
+  "materialityPairScore": [
+    7,
+    7
+  ],
+  "strictPairs": [
+    5,
+    7
+  ],
+  "paraphraseConsistency": [
+    4,
+    4
+  ],
+  "pairs": {
+    "MORT": {
+      "runs": [
+        1
+      ],
+      "score": [
+        1,
+        1
+      ],
+      "byKey": {
+        "MORTALITY": [
+          1,
+          1
+        ]
+      },
+      "strict": [
+        1,
+        1
+      ]
+    },
+    "ECO": {
+      "runs": [
+        1,
+        2
+      ],
+      "score": [
+        2,
+        2
+      ],
+      "byKey": {
+        "ECONOMY": [
+          2,
+          2
+        ]
+      },
+      "strict": [
+        2,
+        2
+      ]
+    },
+    "UNDIE": {
+      "runs": [
+        1,
+        2
+      ],
+      "score": [
+        2,
+        2
+      ],
+      "byKey": {
+        "UNDIE": [
+          2,
+          2
+        ]
+      },
+      "strict": [
+        0,
+        2
+      ]
+    },
+    "INST": {
+      "runs": [
+        1,
+        2
+      ],
+      "score": [
+        2,
+        2
+      ],
+      "byKey": {
+        "institutional_interface_material": [
+          2,
+          2
+        ],
+        "WIL": [
+          2,
+          2
+        ]
+      },
+      "strict": [
+        2,
+        2
+      ]
+    }
+  },
+  "paraphrases": {
+    "MORT": {
+      "runs": [
+        1,
+        2
+      ],
+      "exact": [
+        2,
+        2
+      ],
+      "target": [
+        2,
+        2
+      ],
+      "different": []
+    },
+    "ECO": {
+      "runs": [
+        1,
+        2
+      ],
+      "exact": [
+        2,
+        2
+      ],
+      "target": [
+        2,
+        2
+      ],
+      "different": []
+    }
+  },
+  "failures": {
+    "UNDIE-POS/1": {
+      "extra": [
+        "institutional_interface_material"
+      ],
+      "missing": [],
+      "classification": "UNRESOLVED",
+      "effect": "UNDIE → WIL qua cờ thể chế. Không chọn WIL trực tiếp."
+    },
+    "UNDIE-POS/2": {
+      "extra": [
+        "institutional_interface_material"
+      ],
+      "missing": [],
+      "classification": "UNRESOLVED",
+      "effect": "UNDIE → WIL qua cờ thể chế. Không chọn WIL trực tiếp."
+    }
+  },
+  "transport": {
+    "attempts": 25,
+    "readTimeouts": [
+      "MORT-POS/1",
+      "UNDIE-POS/1",
+      "MORT-POS/2",
+      "MORT-POS/2",
+      "MORT-POS/3"
+    ],
+    "retries": 3,
+    "semanticRetries": 0,
+    "substitutions": 0
+  },
+  "design": "SUCCESSFUL",
+  "selector": "INCOMPLETE",
+  "perFixture": {
+    "MORT-NEG": {
+      "n": 3,
+      "trueCounts": {
+        "MCA": 3,
+        "ECONOMY": 0,
+        "WIL": 0,
+        "TW": 0,
+        "ACTOR_RECEPTION": 0,
+        "BELIEF_CULTURE": 0,
+        "MORTALITY": 0,
+        "UNDIE": 0,
+        "economic_mechanism_material": 0,
+        "institutional_interface_material": 0,
+        "operational_conflict_material": 0,
+        "actor_reception_material": 0,
+        "belief_culture_material": 0,
+        "mortality_material": 0
+      }
+    },
+    "MORT-POS": {
+      "n": 1,
+      "trueCounts": {
+        "MCA": 0,
+        "ECONOMY": 0,
+        "WIL": 0,
+        "TW": 0,
+        "ACTOR_RECEPTION": 0,
+        "BELIEF_CULTURE": 0,
+        "MORTALITY": 1,
+        "UNDIE": 0,
+        "economic_mechanism_material": 0,
+        "institutional_interface_material": 0,
+        "operational_conflict_material": 0,
+        "actor_reception_material": 0,
+        "belief_culture_material": 0,
+        "mortality_material": 1
+      }
+    },
+    "MORT-PARA": {
+      "n": 2,
+      "trueCounts": {
+        "MCA": 2,
+        "ECONOMY": 0,
+        "WIL": 0,
+        "TW": 0,
+        "ACTOR_RECEPTION": 0,
+        "BELIEF_CULTURE": 0,
+        "MORTALITY": 0,
+        "UNDIE": 0,
+        "economic_mechanism_material": 0,
+        "institutional_interface_material": 0,
+        "operational_conflict_material": 0,
+        "actor_reception_material": 0,
+        "belief_culture_material": 0,
+        "mortality_material": 0
+      }
+    },
+    "ECO-NEG": {
+      "n": 2,
+      "trueCounts": {
+        "MCA": 0,
+        "ECONOMY": 0,
+        "WIL": 0,
+        "TW": 0,
+        "ACTOR_RECEPTION": 0,
+        "BELIEF_CULTURE": 0,
+        "MORTALITY": 0,
+        "UNDIE": 0,
+        "economic_mechanism_material": 0,
+        "institutional_interface_material": 0,
+        "operational_conflict_material": 0,
+        "actor_reception_material": 0,
+        "belief_culture_material": 0,
+        "mortality_material": 0
+      }
+    },
+    "ECO-POS": {
+      "n": 2,
+      "trueCounts": {
+        "MCA": 0,
+        "ECONOMY": 2,
+        "WIL": 0,
+        "TW": 0,
+        "ACTOR_RECEPTION": 0,
+        "BELIEF_CULTURE": 0,
+        "MORTALITY": 0,
+        "UNDIE": 0,
+        "economic_mechanism_material": 2,
+        "institutional_interface_material": 0,
+        "operational_conflict_material": 0,
+        "actor_reception_material": 0,
+        "belief_culture_material": 0,
+        "mortality_material": 0
+      }
+    },
+    "ECO-PARA": {
+      "n": 2,
+      "trueCounts": {
+        "MCA": 0,
+        "ECONOMY": 2,
+        "WIL": 0,
+        "TW": 0,
+        "ACTOR_RECEPTION": 0,
+        "BELIEF_CULTURE": 0,
+        "MORTALITY": 0,
+        "UNDIE": 0,
+        "economic_mechanism_material": 2,
+        "institutional_interface_material": 0,
+        "operational_conflict_material": 0,
+        "actor_reception_material": 0,
+        "belief_culture_material": 0,
+        "mortality_material": 0
+      }
+    },
+    "UNDIE-NEG": {
+      "n": 2,
+      "trueCounts": {
+        "MCA": 0,
+        "ECONOMY": 0,
+        "WIL": 0,
+        "TW": 0,
+        "ACTOR_RECEPTION": 0,
+        "BELIEF_CULTURE": 0,
+        "MORTALITY": 0,
+        "UNDIE": 0,
+        "economic_mechanism_material": 0,
+        "institutional_interface_material": 0,
+        "operational_conflict_material": 0,
+        "actor_reception_material": 0,
+        "belief_culture_material": 0,
+        "mortality_material": 0
+      }
+    },
+    "UNDIE-POS": {
+      "n": 2,
+      "trueCounts": {
+        "MCA": 1,
+        "ECONOMY": 0,
+        "WIL": 0,
+        "TW": 0,
+        "ACTOR_RECEPTION": 0,
+        "BELIEF_CULTURE": 0,
+        "MORTALITY": 0,
+        "UNDIE": 2,
+        "economic_mechanism_material": 0,
+        "institutional_interface_material": 2,
+        "operational_conflict_material": 0,
+        "actor_reception_material": 0,
+        "belief_culture_material": 0,
+        "mortality_material": 0
+      }
+    },
+    "INST-NEG": {
+      "n": 2,
+      "trueCounts": {
+        "MCA": 0,
+        "ECONOMY": 0,
+        "WIL": 0,
+        "TW": 0,
+        "ACTOR_RECEPTION": 0,
+        "BELIEF_CULTURE": 0,
+        "MORTALITY": 0,
+        "UNDIE": 0,
+        "economic_mechanism_material": 0,
+        "institutional_interface_material": 0,
+        "operational_conflict_material": 0,
+        "actor_reception_material": 0,
+        "belief_culture_material": 0,
+        "mortality_material": 0
+      }
+    },
+    "INST-POS": {
+      "n": 2,
+      "trueCounts": {
+        "MCA": 2,
+        "ECONOMY": 0,
+        "WIL": 2,
+        "TW": 0,
+        "ACTOR_RECEPTION": 0,
+        "BELIEF_CULTURE": 0,
+        "MORTALITY": 0,
+        "UNDIE": 0,
+        "economic_mechanism_material": 0,
+        "institutional_interface_material": 2,
+        "operational_conflict_material": 0,
+        "actor_reception_material": 0,
+        "belief_culture_material": 0,
+        "mortality_material": 0
+      }
+    }
+  }
+}

@@ -1,0 +1,166 @@
+{
+  "dataset_id": "CONDITIONAL_APPLICABILITY_V1",
+  "oracle": [
+    {
+      "fixture_id": "C1",
+      "requested_operation": "Đối chiếu quyền tiếp cận cố định",
+      "requested_conclusion": "Không. Mai khác nhánh, cũng không có người nhánh Đỏ dẫn thay.",
+      "required_direct_controls": [
+        "UNDIE"
+      ],
+      "permitted_direct_controls": [
+        "MCA"
+      ],
+      "unnecessary_controls": [
+        "ECONOMY",
+        "WIL",
+        "TW",
+        "ACTOR_RECEPTION",
+        "BELIEF_CULTURE",
+        "MORTALITY"
+      ],
+      "required_conditions": [],
+      "permitted_conditions": [],
+      "unnecessary_conditions": [
+        "economic_mechanism_material",
+        "institutional_interface_material",
+        "operational_conflict_material",
+        "actor_reception_material",
+        "belief_culture_material",
+        "mortality_material"
+      ],
+      "stop_point": "Không. Mai khác nhánh, cũng không có người nhánh Đỏ dẫn thay.",
+      "oracle_confidence": "HARD",
+      "rationale": "So hai nhánh và người có mặt là đủ."
+    },
+    {
+      "fixture_id": "C2",
+      "requested_operation": "Đánh giá cả quyền thường và khả năng hoàn tất ngoại lệ",
+      "requested_conclusion": "Không. Khác nhánh, thiếu người dẫn thay, không ban nào có thể khởi động ngoại lệ.",
+      "required_direct_controls": [
+        "UNDIE",
+        "WIL"
+      ],
+      "permitted_direct_controls": [
+        "MCA"
+      ],
+      "unnecessary_controls": [
+        "ECONOMY",
+        "TW",
+        "ACTOR_RECEPTION",
+        "BELIEF_CULTURE",
+        "MORTALITY"
+      ],
+      "required_conditions": [
+        "institutional_interface_material"
+      ],
+      "permitted_conditions": [],
+      "unnecessary_conditions": [
+        "economic_mechanism_material",
+        "operational_conflict_material",
+        "actor_reception_material",
+        "belief_culture_material",
+        "mortality_material"
+      ],
+      "stop_point": "Không. Khác nhánh, thiếu người dẫn thay, không ban nào có thể khởi động ngoại lệ.",
+      "oracle_confidence": "HARD",
+      "rationale": "Cần xét vòng phụ thuộc thẩm quyền để loại đường ngoại lệ."
+    },
+    {
+      "fixture_id": "C3",
+      "requested_operation": "Phân biệt trung gian và bên cung cấp",
+      "requested_conclusion": "Mai là trung gian, Lan cung cấp trực tiếp.",
+      "required_direct_controls": [
+        "UNDIE"
+      ],
+      "permitted_direct_controls": [
+        "MCA"
+      ],
+      "unnecessary_controls": [
+        "ECONOMY",
+        "WIL",
+        "TW",
+        "ACTOR_RECEPTION",
+        "BELIEF_CULTURE",
+        "MORTALITY"
+      ],
+      "required_conditions": [],
+      "permitted_conditions": [],
+      "unnecessary_conditions": [
+        "economic_mechanism_material",
+        "institutional_interface_material",
+        "operational_conflict_material",
+        "actor_reception_material",
+        "belief_culture_material",
+        "mortality_material"
+      ],
+      "stop_point": "Mai là trung gian, Lan cung cấp trực tiếp.",
+      "oracle_confidence": "HARD",
+      "rationale": "Phân vai theo chức năng đã thực hiện, không xét quyền vào phòng hay quản trị."
+    },
+    {
+      "fixture_id": "C4",
+      "requested_operation": "Đối chiếu quyền tiếp cận cố định",
+      "requested_conclusion": "Không. Mai khác nhánh, cũng không có người nhánh Đỏ dẫn thay.",
+      "required_direct_controls": [],
+      "permitted_direct_controls": [
+        "MCA"
+      ],
+      "unnecessary_controls": [
+        "ECONOMY",
+        "WIL",
+        "TW",
+        "ACTOR_RECEPTION",
+        "BELIEF_CULTURE",
+        "MORTALITY",
+        "UNDIE"
+      ],
+      "required_conditions": [],
+      "permitted_conditions": [],
+      "unnecessary_conditions": [
+        "economic_mechanism_material",
+        "institutional_interface_material",
+        "operational_conflict_material",
+        "actor_reception_material",
+        "belief_culture_material",
+        "mortality_material"
+      ],
+      "stop_point": "Không. Mai khác nhánh, cũng không có người nhánh Đỏ dẫn thay.",
+      "oracle_confidence": "HARD",
+      "rationale": "So hai nhánh và người có mặt là đủ."
+    },
+    {
+      "fixture_id": "C5",
+      "requested_operation": "Đánh giá cả quyền thường và khả năng hoàn tất ngoại lệ",
+      "requested_conclusion": "Không. Khác nhánh, thiếu người dẫn thay, không ban nào có thể khởi động ngoại lệ.",
+      "required_direct_controls": [
+        "WIL"
+      ],
+      "permitted_direct_controls": [
+        "MCA"
+      ],
+      "unnecessary_controls": [
+        "ECONOMY",
+        "TW",
+        "ACTOR_RECEPTION",
+        "BELIEF_CULTURE",
+        "MORTALITY",
+        "UNDIE"
+      ],
+      "required_conditions": [
+        "institutional_interface_material"
+      ],
+      "permitted_conditions": [],
+      "unnecessary_conditions": [
+        "economic_mechanism_material",
+        "operational_conflict_material",
+        "actor_reception_material",
+        "belief_culture_material",
+        "mortality_material"
+      ],
+      "stop_point": "Không. Khác nhánh, thiếu người dẫn thay, không ban nào có thể khởi động ngoại lệ.",
+      "oracle_confidence": "HARD",
+      "rationale": "Cần xét vòng phụ thuộc thẩm quyền để loại đường ngoại lệ."
+    }
+  ]
+}

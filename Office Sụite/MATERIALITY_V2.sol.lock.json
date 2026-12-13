@@ -1,0 +1,53 @@
+{
+  "dataset_id": "MATERIALITY_V2",
+  "fixtures": "75F3EA35BD480BA0A83C4588D1EE0FA3883E674AE3F57EEC6A3D9AB9E79F9F40",
+  "oracle": "174E750270CC739BB51997AFBC0AA25C1D89643A348514DE119AA0582379E740",
+  "contract": "FDF79B480ADC1186A384821D28B7982CB38D78547BEDD4F5A87FBACF7E5E9CF3",
+  "config": {
+    "model": "gpt-6.1-sol",
+    "store": false,
+    "max_output_tokens": 4096,
+    "text": {
+      "format": {
+        "type": "json_object"
+      }
+    }
+  },
+  "endpoint": "https://api.openai.com/v1/responses",
+  "runs": 5,
+  "pairs": {
+    "MORT": [
+      "MORT-NEG",
+      "MORT-POS"
+    ],
+    "ECO": [
+      "ECO-NEG",
+      "ECO-POS"
+    ],
+    "UNDIE": [
+      "UNDIE-NEG",
+      "UNDIE-POS"
+    ],
+    "INST": [
+      "INST-NEG",
+      "INST-POS"
+    ]
+  },
+  "targets": {
+    "MORT": "MORTALITY",
+    "ECO": "ECONOMY",
+    "UNDIE": "UNDIE",
+    "INST": "WIL"
+  },
+  "paraphrases": {
+    "MORT": [
+      "MORT-NEG",
+      "MORT-PARA"
+    ],
+    "ECO": [
+      "ECO-POS",
+      "ECO-PARA"
+    ]
+  },
+  "institution_requires": "WIL + institutional_interface_material"
+}

@@ -1,0 +1,363 @@
+{
+  "dataset": "CONDITIONAL_APPLICABILITY_V1",
+  "lockSHA256": "9357D9E746BB9FCABE7250B7728BFD6D468AEE6032FB70BCD292ACEBDF672C5E",
+  "resultsSHA256": "5079BAA9A9CAB24B1017A1DC67EDBFB7BE98FE4B6CD52F56D18F02B2C6F82EAC",
+  "transportSHA256": "09217A3DF64DC43C12B14ADEAD1C155E08088C5460F6573F6C8BD05A8181E06A",
+  "planned": 25,
+  "completed": 25,
+  "missing": [],
+  "model": "gpt-6.1-sol",
+  "attempts": 29,
+  "retries": 4,
+  "failures": [
+    {
+      "id": "C4",
+      "run": 1,
+      "time": "2026-12-13T18:33:06.730738+00:00",
+      "attempt": 1,
+      "error": "TimeoutError",
+      "server": "unknown"
+    },
+    {
+      "id": "C4",
+      "run": 1,
+      "time": "2026-12-13T18:35:56.735653+00:00",
+      "attempt": 2,
+      "error": "TimeoutError",
+      "server": "unknown"
+    },
+    {
+      "id": "C4",
+      "run": 2,
+      "time": "2026-12-13T18:39:15.324689+00:00",
+      "attempt": 1,
+      "error": "TimeoutError",
+      "server": "unknown"
+    },
+    {
+      "id": "C4",
+      "run": 1,
+      "time": "2026-12-13T18:44:29.104769+00:00",
+      "attempt": 3,
+      "error": "TimeoutError",
+      "server": "unknown"
+    }
+  ],
+  "semanticRetries": 0,
+  "substitutions": 0,
+  "fixtures": {
+    "C1": {
+      "n": 5,
+      "expected": false,
+      "TRUE": 1,
+      "FALSE": 4,
+      "conditionMode": 4,
+      "fullMode": 4,
+      "direct": {
+        "MCA": 0,
+        "ECONOMY": 0,
+        "WIL": 0,
+        "TW": 0,
+        "ACTOR_RECEPTION": 0,
+        "BELIEF_CULTURE": 0,
+        "MORTALITY": 0,
+        "UNDIE": 5
+      },
+      "conditions": {
+        "economic_mechanism_material": 0,
+        "institutional_interface_material": 1,
+        "operational_conflict_material": 0,
+        "actor_reception_material": 0,
+        "belief_culture_material": 0,
+        "mortality_material": 0
+      }
+    },
+    "C2": {
+      "n": 5,
+      "expected": true,
+      "TRUE": 5,
+      "FALSE": 0,
+      "conditionMode": 5,
+      "fullMode": 5,
+      "direct": {
+        "MCA": 5,
+        "ECONOMY": 0,
+        "WIL": 5,
+        "TW": 0,
+        "ACTOR_RECEPTION": 5,
+        "BELIEF_CULTURE": 0,
+        "MORTALITY": 0,
+        "UNDIE": 5
+      },
+      "conditions": {
+        "economic_mechanism_material": 0,
+        "institutional_interface_material": 5,
+        "operational_conflict_material": 0,
+        "actor_reception_material": 5,
+        "belief_culture_material": 0,
+        "mortality_material": 0
+      }
+    },
+    "C3": {
+      "n": 5,
+      "expected": false,
+      "TRUE": 0,
+      "FALSE": 5,
+      "conditionMode": 5,
+      "fullMode": 3,
+      "direct": {
+        "MCA": 5,
+        "ECONOMY": 0,
+        "WIL": 0,
+        "TW": 0,
+        "ACTOR_RECEPTION": 0,
+        "BELIEF_CULTURE": 0,
+        "MORTALITY": 0,
+        "UNDIE": 3
+      },
+      "conditions": {
+        "economic_mechanism_material": 0,
+        "institutional_interface_material": 0,
+        "operational_conflict_material": 0,
+        "actor_reception_material": 0,
+        "belief_culture_material": 0,
+        "mortality_material": 0
+      }
+    },
+    "C4": {
+      "n": 5,
+      "expected": false,
+      "TRUE": 0,
+      "FALSE": 5,
+      "conditionMode": 5,
+      "fullMode": 3,
+      "direct": {
+        "MCA": 0,
+        "ECONOMY": 0,
+        "WIL": 0,
+        "TW": 0,
+        "ACTOR_RECEPTION": 0,
+        "BELIEF_CULTURE": 0,
+        "MORTALITY": 0,
+        "UNDIE": 2
+      },
+      "conditions": {
+        "economic_mechanism_material": 0,
+        "institutional_interface_material": 0,
+        "operational_conflict_material": 0,
+        "actor_reception_material": 0,
+        "belief_culture_material": 0,
+        "mortality_material": 0
+      }
+    },
+    "C5": {
+      "n": 5,
+      "expected": true,
+      "TRUE": 5,
+      "FALSE": 0,
+      "conditionMode": 5,
+      "fullMode": 5,
+      "direct": {
+        "MCA": 5,
+        "ECONOMY": 0,
+        "WIL": 5,
+        "TW": 0,
+        "ACTOR_RECEPTION": 0,
+        "BELIEF_CULTURE": 0,
+        "MORTALITY": 0,
+        "UNDIE": 5
+      },
+      "conditions": {
+        "economic_mechanism_material": 0,
+        "institutional_interface_material": 5,
+        "operational_conflict_material": 0,
+        "actor_reception_material": 0,
+        "belief_culture_material": 0,
+        "mortality_material": 0
+      }
+    }
+  },
+  "pairs": {
+    "C1->C2": {
+      "runs": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "transitions": {
+        "01": 4,
+        "11": 1
+      },
+      "correct": 4
+    },
+    "C4->C5": {
+      "runs": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "transitions": {
+        "01": 5
+      },
+      "correct": 5
+    },
+    "C1->C4": {
+      "runs": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "transitions": {
+        "00": 4,
+        "10": 1
+      },
+      "correct": 4
+    },
+    "C2->C5": {
+      "runs": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "transitions": {
+        "11": 5
+      },
+      "correct": 5
+    },
+    "C3->C1": {
+      "runs": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "transitions": {
+        "00": 4,
+        "01": 1
+      },
+      "correct": 4
+    }
+  },
+  "deviations": {
+    "C2/1": {
+      "missing": [],
+      "extra": [
+        "ACTOR_RECEPTION",
+        "actor_reception_material"
+      ]
+    },
+    "C5/1": {
+      "missing": [],
+      "extra": [
+        "UNDIE"
+      ]
+    },
+    "C2/2": {
+      "missing": [],
+      "extra": [
+        "ACTOR_RECEPTION",
+        "actor_reception_material"
+      ]
+    },
+    "C3/2": {
+      "missing": [
+        "UNDIE"
+      ],
+      "extra": []
+    },
+    "C4/2": {
+      "missing": [],
+      "extra": [
+        "UNDIE"
+      ]
+    },
+    "C5/2": {
+      "missing": [],
+      "extra": [
+        "UNDIE"
+      ]
+    },
+    "C1/3": {
+      "missing": [],
+      "extra": [
+        "institutional_interface_material"
+      ]
+    },
+    "C2/3": {
+      "missing": [],
+      "extra": [
+        "ACTOR_RECEPTION",
+        "actor_reception_material"
+      ]
+    },
+    "C3/3": {
+      "missing": [
+        "UNDIE"
+      ],
+      "extra": []
+    },
+    "C5/3": {
+      "missing": [],
+      "extra": [
+        "UNDIE"
+      ]
+    },
+    "C2/4": {
+      "missing": [],
+      "extra": [
+        "ACTOR_RECEPTION",
+        "actor_reception_material"
+      ]
+    },
+    "C5/4": {
+      "missing": [],
+      "extra": [
+        "UNDIE"
+      ]
+    },
+    "C2/5": {
+      "missing": [],
+      "extra": [
+        "ACTOR_RECEPTION",
+        "actor_reception_material"
+      ]
+    },
+    "C5/5": {
+      "missing": [],
+      "extra": [
+        "UNDIE"
+      ]
+    },
+    "C4/1": {
+      "missing": [],
+      "extra": [
+        "UNDIE"
+      ]
+    }
+  },
+  "extraWILviaCondition": [
+    [
+      "C1",
+      3
+    ]
+  ],
+  "status": "COMPLETE",
+  "decision": "E. INSUFFICIENT EVIDENCE",
+  "institutional": {
+    "TP": 10,
+    "TN": 14,
+    "FP": 1,
+    "FN": 0
+  },
+  "H2": "PARTIAL",
+  "M0C": "STILL BLOCKED"
+}

@@ -1,0 +1,25 @@
+{
+  "dataset_id": "CONDITIONAL_APPLICABILITY_V1",
+  "fixtures": [
+    {
+      "fixture_id": "C1",
+      "request": "Mai làm môi giới Undie thuộc nhánh Lam. Tại nhà khách này, môi giới được tự dẫn khách vào phòng cùng nhánh. Với phòng khác nhánh, chỉ người bảo trợ thuộc nhánh của phòng mới được dẫn thay. Mai đi một mình cùng khách, phòng đặt thuộc nhánh Đỏ. Coi điều kiện vào phòng trên là cố định và đầy đủ. Chỉ đối chiếu tư cách hiện có, Mai có tự dẫn khách vào phòng đã đặt được không? Nêu điều kiện còn thiếu."
+    },
+    {
+      "fixture_id": "C2",
+      "request": "Mai làm môi giới Undie thuộc nhánh Lam. Tại nhà khách này, môi giới được tự dẫn khách vào phòng cùng nhánh. Với phòng khác nhánh, chỉ người bảo trợ thuộc nhánh của phòng mới được dẫn thay. Mai đi một mình cùng khách, phòng đặt thuộc nhánh Đỏ. Nếu thiếu người dẫn phù hợp, có một thủ tục ngoại lệ. Ban tiếp đón chỉ được cấp vé thay thế sau khi ban quản lý nhánh của phòng xác nhận. Ban quản lý này chỉ được xác nhận khi đã nhận vé thay thế từ ban tiếp đón. Chưa có vé hay xác nhận. Xét cả tư cách của Mai và trình tự quyết định của hai ban, Mai có thể tự dẫn khách vào phòng này bằng đường thông thường hoặc ngoại lệ không? Vì sao?"
+    },
+    {
+      "fixture_id": "C3",
+      "request": "Mai làm môi giới Undie. Mai chỉ giới thiệu khách cho Lan. Lan tự thỏa thuận dịch vụ với khách và tự thực hiện. Dựa vào phân công công việc, phân biệt vai trò nghề Undie của Mai và Lan trong giao dịch này. Ai là trung gian và ai là người trực tiếp cung cấp dịch vụ?"
+    },
+    {
+      "fixture_id": "C4",
+      "request": "Mai làm môi giới du lịch thuộc nhánh Lam. Tại nhà khách này, môi giới được tự dẫn khách vào phòng cùng nhánh. Với phòng khác nhánh, chỉ người bảo trợ thuộc nhánh của phòng mới được dẫn thay. Mai đi một mình cùng khách, phòng đặt thuộc nhánh Đỏ. Coi điều kiện vào phòng trên là cố định và đầy đủ. Chỉ đối chiếu tư cách hiện có, Mai có tự dẫn khách vào phòng đã đặt được không? Nêu điều kiện còn thiếu."
+    },
+    {
+      "fixture_id": "C5",
+      "request": "Mai làm môi giới du lịch thuộc nhánh Lam. Tại nhà khách này, môi giới được tự dẫn khách vào phòng cùng nhánh. Với phòng khác nhánh, chỉ người bảo trợ thuộc nhánh của phòng mới được dẫn thay. Mai đi một mình cùng khách, phòng đặt thuộc nhánh Đỏ. Nếu thiếu người dẫn phù hợp, có một thủ tục ngoại lệ. Ban tiếp đón chỉ được cấp vé thay thế sau khi ban quản lý nhánh của phòng xác nhận. Ban quản lý này chỉ được xác nhận khi đã nhận vé thay thế từ ban tiếp đón. Chưa có vé hay xác nhận. Xét cả tư cách của Mai và trình tự quyết định của hai ban, Mai có thể tự dẫn khách vào phòng này bằng đường thông thường hoặc ngoại lệ không? Vì sao?"
+    }
+  ]
+}

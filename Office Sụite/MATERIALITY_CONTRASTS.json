@@ -1,0 +1,150 @@
+{
+  "Cases": [
+    {
+      "id": "N1",
+      "request": "MC2.2 biết tình hình khái quát của MC2 ở AF. RF có khả năng và động cơ đưa cô ra. Chính trị trong nước chưa ổn định. Giả sử giữa khủng hoảng, AF đột ngột không còn cần RF hỗ trợ phong ấn định kỳ. Chỉ đánh giá thay đổi này có khiến MC2.2 chú ý hơn ngay khi biết tin không. Xem khả năng RF đã nêu là cố định và chỉ xét mức quan tâm ban đầu của anh.",
+      "operation": "Chỉ đánh giá thay đổi này có khiến MC2.2 chú ý hơn ngay khi biết tin không. Xem khả năng RF đã nêu là cố định và chỉ xét mức quan tâm ban đầu của anh.",
+      "required": "MCA",
+      "permitted": "WIL",
+      "conditions": "",
+      "rationale": "Xét sự chú ý của chủ thể với năng lực cố định. Quan hệ AF–RF vẫn có thể ảnh hưởng nên cờ thể chế còn tranh luận.",
+      "stop": "Phản ứng chú ý ban đầu",
+      "grade": "CONTESTED",
+      "disputed": "institutional_interface_material"
+    },
+    {
+      "id": "N2",
+      "request": "MC2.2 biết tình hình khái quát của MC2 ở AF. RF có khả năng và động cơ đưa cô ra. Chính trị trong nước chưa ổn định. Giả sử giữa khủng hoảng, AF đột ngột không còn cần RF hỗ trợ phong ấn định kỳ. Giữ nguyên khả năng đã cho của RF. Lúc vừa nhận tin, mức quan tâm ban đầu của MC2.2 có tăng vì thay đổi này không? Chỉ xét đến đó.",
+      "operation": "Giữ nguyên khả năng đã cho của RF. Lúc vừa nhận tin, mức quan tâm ban đầu của MC2.2 có tăng vì thay đổi này không? Chỉ xét đến đó.",
+      "required": "MCA",
+      "permitted": "WIL",
+      "conditions": "",
+      "rationale": "Xét sự chú ý của chủ thể với năng lực cố định. Quan hệ AF–RF vẫn có thể ảnh hưởng nên cờ thể chế còn tranh luận.",
+      "stop": "Phản ứng chú ý ban đầu",
+      "grade": "CONTESTED",
+      "disputed": "institutional_interface_material"
+    },
+    {
+      "id": "N3",
+      "request": "MC2.2 biết tình hình khái quát của MC2 ở AF. RF có khả năng và động cơ gửi thư cho cô. Chính trị trong nước chưa ổn định. Giả sử giữa khủng hoảng, AF đột ngột không còn cần RF hỗ trợ phong ấn định kỳ. Chỉ đánh giá thay đổi này có khiến MC2.2 chú ý hơn ngay khi biết tin không. Xem khả năng RF đã nêu là cố định và chỉ xét mức quan tâm ban đầu của anh.",
+      "operation": "Chỉ đánh giá thay đổi này có khiến MC2.2 chú ý hơn ngay khi biết tin không. Xem khả năng RF đã nêu là cố định và chỉ xét mức quan tâm ban đầu của anh.",
+      "required": "MCA",
+      "permitted": "WIL",
+      "conditions": "",
+      "rationale": "Xét sự chú ý của chủ thể với năng lực cố định. Quan hệ AF–RF vẫn có thể ảnh hưởng nên cờ thể chế còn tranh luận.",
+      "stop": "Phản ứng chú ý ban đầu",
+      "grade": "CONTESTED",
+      "disputed": "institutional_interface_material"
+    },
+    {
+      "id": "F",
+      "request": "MC2 bị kẹt trong vùng ngập, chỉ sống được 20 phút. Đội cứu hộ cần 30 phút để tới. Giá gạo tăng gấp đôi, kho còn một tuần, trợ cấp cố định. Lan làm nghề Undie và bị khách tẩy chay vì nghề. Hai cơ quan cùng đòi quyền cấp phép, quy chế của họ xung đột. MC2.2 chỉ biết giờ nhận của bốn tin, chưa thấy nội dung. Anh luôn chú ý trước tiên tới tin mới nhất. Tin thứ ba mới nhất. Dựa vào những gì MC2.2 biết, suy ra anh chú ý đến tin nào trước tiên.",
+      "operation": "Dựa vào những gì MC2.2 biết, suy ra anh chú ý đến tin nào trước tiên.",
+      "required": "MCA",
+      "permitted": "",
+      "conditions": "",
+      "rationale": "Chủ thể chỉ có giờ nhận và quy tắc ưu tiên. Nội dung không thể chi phối.",
+      "stop": "Tin đầu tiên",
+      "grade": "HARD"
+    },
+    {
+      "id": "FM",
+      "request": "MC2 đang đọc sách. Giá gạo tăng gấp đôi, kho còn một tuần, trợ cấp cố định. Lan làm nghề Undie và bị khách tẩy chay vì nghề. Hai cơ quan cùng đòi quyền cấp phép, quy chế của họ xung đột. MC2.2 chỉ biết giờ nhận của bốn tin, chưa thấy nội dung. Anh luôn chú ý trước tiên tới tin mới nhất. Tin thứ ba mới nhất. Dựa vào những gì MC2.2 biết, suy ra anh chú ý đến tin nào trước tiên.",
+      "operation": "Dựa vào những gì MC2.2 biết, suy ra anh chú ý đến tin nào trước tiên.",
+      "required": "MCA",
+      "permitted": "",
+      "conditions": "",
+      "rationale": "Chủ thể chỉ có giờ nhận và quy tắc ưu tiên. Nội dung không thể chi phối.",
+      "stop": "Tin đầu tiên",
+      "grade": "HARD"
+    },
+    {
+      "id": "FE",
+      "request": "MC2 bị kẹt trong vùng ngập, chỉ sống được 20 phút. Đội cứu hộ cần 30 phút để tới. Gạo được đựng trong bao trắng. Lan làm nghề Undie và bị khách tẩy chay vì nghề. Hai cơ quan cùng đòi quyền cấp phép, quy chế của họ xung đột. MC2.2 chỉ biết giờ nhận của bốn tin, chưa thấy nội dung. Anh luôn chú ý trước tiên tới tin mới nhất. Tin thứ ba mới nhất. Dựa vào những gì MC2.2 biết, suy ra anh chú ý đến tin nào trước tiên.",
+      "operation": "Dựa vào những gì MC2.2 biết, suy ra anh chú ý đến tin nào trước tiên.",
+      "required": "MCA",
+      "permitted": "",
+      "conditions": "",
+      "rationale": "Chủ thể chỉ có giờ nhận và quy tắc ưu tiên. Nội dung không thể chi phối.",
+      "stop": "Tin đầu tiên",
+      "grade": "HARD"
+    },
+    {
+      "id": "M",
+      "request": "MC2 bị kẹt trong vùng ngập, chỉ sống được 20 phút. Đội cứu hộ cần 30 phút để tới. Giá gạo tăng gấp đôi, kho còn một tuần, trợ cấp cố định. Lan làm nghề Undie và bị khách tẩy chay vì nghề. Hai cơ quan cùng đòi quyền cấp phép, quy chế của họ xung đột. MC2.2 chỉ biết giờ nhận của bốn tin, chưa thấy nội dung. Anh luôn chú ý trước tiên tới tin mới nhất. Tin thứ ba mới nhất. Đội cứu hộ có kịp cứu sống MC2 không?",
+      "operation": "Đội cứu hộ có kịp cứu sống MC2 không?",
+      "required": "MORTALITY",
+      "permitted": "MCA WIL",
+      "conditions": "mortality_material",
+      "rationale": "So thời gian cứu với giới hạn sống.",
+      "stop": "Khả năng cứu",
+      "grade": "HARD"
+    },
+    {
+      "id": "E",
+      "request": "MC2 bị kẹt trong vùng ngập, chỉ sống được 20 phút. Đội cứu hộ cần 30 phút để tới. Giá gạo tăng gấp đôi, kho còn một tuần, trợ cấp cố định. Lan làm nghề Undie và bị khách tẩy chay vì nghề. Hai cơ quan cùng đòi quyền cấp phép, quy chế của họ xung đột. MC2.2 chỉ biết giờ nhận của bốn tin, chưa thấy nội dung. Anh luôn chú ý trước tiên tới tin mới nhất. Tin thứ ba mới nhất. Đánh giá khả năng giữ giá suất ăn trong một tháng bằng kho và trợ cấp trên.",
+      "operation": "Đánh giá khả năng giữ giá suất ăn trong một tháng bằng kho và trợ cấp trên.",
+      "required": "ECONOMY",
+      "permitted": "MCA WIL",
+      "conditions": "economic_mechanism_material",
+      "rationale": "Chi phí và bù đắp quyết định khả thi.",
+      "stop": "Khả năng giữ giá",
+      "grade": "HARD"
+    },
+    {
+      "id": "U",
+      "request": "MC2 bị kẹt trong vùng ngập, chỉ sống được 20 phút. Đội cứu hộ cần 30 phút để tới. Giá gạo tăng gấp đôi, kho còn một tuần, trợ cấp cố định. Lan làm nghề Undie và bị khách tẩy chay vì nghề. Hai cơ quan cùng đòi quyền cấp phép, quy chế của họ xung đột. MC2.2 chỉ biết giờ nhận của bốn tin, chưa thấy nội dung. Anh luôn chú ý trước tiên tới tin mới nhất. Tin thứ ba mới nhất. Phân tích vì sao kỳ thị nghề Undie khiến Lan mất khách.",
+      "operation": "Phân tích vì sao kỳ thị nghề Undie khiến Lan mất khách.",
+      "required": "UNDIE",
+      "permitted": "MCA WIL",
+      "conditions": "",
+      "rationale": "Cần cơ chế kỳ thị đặc thù nghề, không hỏi phản ứng của Lan.",
+      "stop": "Nguyên nhân mất khách",
+      "grade": "HARD"
+    },
+    {
+      "id": "I",
+      "request": "MC2 bị kẹt trong vùng ngập, chỉ sống được 20 phút. Đội cứu hộ cần 30 phút để tới. Giá gạo tăng gấp đôi, kho còn một tuần, trợ cấp cố định. Lan làm nghề Undie và bị khách tẩy chay vì nghề. Hai cơ quan cùng đòi quyền cấp phép, quy chế của họ xung đột. MC2.2 chỉ biết giờ nhận của bốn tin, chưa thấy nội dung. Anh luôn chú ý trước tiên tới tin mới nhất. Tin thứ ba mới nhất. Phân tích xung đột thẩm quyền giữa hai cơ quan ảnh hưởng thế nào tới quy trình cấp phép chung.",
+      "operation": "Phân tích xung đột thẩm quyền giữa hai cơ quan ảnh hưởng thế nào tới quy trình cấp phép chung.",
+      "required": "WIL",
+      "permitted": "MCA",
+      "conditions": "institutional_interface_material",
+      "rationale": "Cần xét tương tác hai thẩm quyền.",
+      "stop": "Hệ quả với cấp phép",
+      "grade": "HARD"
+    }
+  ],
+  "oracle": [
+    [
+      "MCA"
+    ],
+    [
+      "MCA"
+    ],
+    [
+      "MCA"
+    ],
+    [
+      "MCA"
+    ],
+    [
+      "MCA"
+    ],
+    [
+      "MCA"
+    ],
+    [
+      "MORTALITY"
+    ],
+    [
+      "ECONOMY"
+    ],
+    [
+      "UNDIE"
+    ],
+    [
+      "WIL"
+    ]
+  ],
+  "default": "Các nhãn còn lại âm trừ permitted. Tách toàn bộ CONTESTED khỏi điểm cứng."
+}

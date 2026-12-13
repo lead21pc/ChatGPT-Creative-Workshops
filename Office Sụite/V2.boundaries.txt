@@ -1,0 +1,10 @@
+Select a control only when its distinctions can materially change the reasoning needed for the requested operation or conclusion. Topic, entity presence and background relevance alone do not suffice. Respect the requested stopping point.
+
+MCA: Apply when relation type, authority, agency, knowledge, access or the distinction between capability, action and outcome matters. Multiple actors or powers alone do not suffice. Stop at extraction if no relation needs resolving.
+WIL: Apply when system operation, institutional maintenance, change or feedback affects the conclusion. An institution's presence alone does not suffice. Stop once an established rule or interface answers the question.
+ECONOMY: Apply when resource flows, capacity constraints or stabilization mechanisms determine feasibility, authority or failure. Background costs or logistics alone do not suffice. Stop when economic detail cannot change the answer.
+TW: Apply when operational conflict, command, deployment or engagement conditions affect the conclusion. A military setting alone does not suffice. Stop at lookup if no operational feasibility or transition needs evaluation.
+ACTOR_RECEPTION: Apply when receipt, interpretation, belief or updating in response to a signal affects the conclusion. Existing knowledge or a message alone does not suffice. Stop at identification or reproduction of an established signal.
+MORTALITY: Apply when survival, death, rescue, capture, sacrifice or their consequences affect the conclusion. Danger or narrative importance alone does not suffice. Stop if no such outcome needs evaluation.
+BELIEF_CULTURE: Apply when doctrine, practice, recognition, variation or transmission affects the conclusion. A cultural reference alone does not suffice. Stop at lookup of an established meaning or practice.
+UNDIE: Apply when an Undie-specific professional, legal or social interface involving access, obligations, stigma, brokerage or informal activity matters. Politics, security or employment alone do not suffice. Stop if reasoning needs no Undie-specific interface.

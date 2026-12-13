@@ -1,0 +1,41 @@
+{
+  "baseline_id": "SOL_V1_PRIMARY_BASELINE",
+  "status": "LOCKED AS COMPARISON BASELINE",
+  "established_date": "2026-12-13",
+  "model_requested": "gpt-6.1-sol",
+  "model_actual": "gpt-6.1-sol",
+  "contract_version": "V1",
+  "fixture_set_reference": "V1.sol.lock.json#/Cases",
+  "oracle_reference": "V1.sol.lock.json#/oracle",
+  "lock_artifact": "V1.sol.lock.json",
+  "result_artifact": "V1.sol.jsonl",
+  "metrics_reference": "V2.sol.metrics.json#/V1",
+  "artifact_hashes": {
+    "SHA256": {
+      "Program.cs": "ED798497452A3C64FA0BBE58BC1A93978E9884803CC6FB39487CD1A93B8C9C78",
+      "Runtime.cs": "E159830C245E6120009DAC4F57C0635144422C22146C5F348EFC7CAB3209C3FE",
+      "Selection.cs": "4082A7568040A4D79223EA17E64217CFB769A6DF9DB13E3581F01C1368918A16",
+      "RouterV1.json": "002F27D85E0BAF89D900CF564FC3C62CE61C6B6E88A5AF200E0C7B12B63654C6",
+      "V1.sol.jsonl": "70BB50F1ED066FA8CA25FE69C8363E261A9F7A73AD14F834BDDC05ED974BEA01",
+      "V1.sol.lock.json": "FDF79B480ADC1186A384821D28B7982CB38D78547BEDD4F5A87FBACF7E5E9CF3",
+      "V2.sol.metrics.json": "7078431BA5FE4465EAFB3BBC171F7E372A6AD0C384D364BFDACDED5A8339C4A1",
+      "V2.sol.lock.json": "718578B0CFD8A7CC310B270FE3030836576A2062D1550128B6188AA8F58BE02A"
+    }
+  },
+  "metrics": {
+    "fixtures": 11,
+    "fresh_contexts_per_fixture": 5,
+    "calls": 55,
+    "direct_recall": "100%",
+    "direct_precision": "79.86%",
+    "final_dependency_coverage": "100%",
+    "balanced_conditional_accuracy": "91.23%",
+    "unnecessary_selections": 29,
+    "missing_judgments": 0
+  },
+  "scope": "Chỉ dùng làm mốc so sánh M0-B. H1 được hỗ trợ trong phạm vi đã thử, H2 PARTIAL, M0-C BLOCKED. Không cấp quyền quyết định canon, sự thật dự án, thực thi hay triển khai. Không suy rộng sang nhiệm vụ hoặc nhà cung cấp khác.",
+  "unresolved": "COMPLEX-SCENARIO MATERIALITY. Phân biệt MORTALITY ở B01/B02 chỉ đạt 1/5. Vẫn chọn thừa khi nhiều yếu tố tương tác.",
+  "comparisons": "Mọi thử nghiệm M0-B mặc định so với SOL_V1_PRIMARY_BASELINE, lưu ứng viên riêng. Luna V1 là mốc lịch sử có năng lực thấp hơn. Sol V2 là bằng chứng thử nghiệm, bị bác bỏ làm thay thế toàn cục do precision giảm và dương tính giả tăng dù độ ổn định tăng từ 7/11 lên 9/11.",
+  "ablation": "A0 = SOL_V1_PRIMARY_BASELINE. A1–A4 lần lượt chỉ thêm một ranh giới UNDIE, ECONOMY, ACTOR_RECEPTION, MORTALITY vào V1. Chưa chạy và chưa được cấp phép.",
+  "supersession_rule": "Giữ bất biến dữ liệu, cấu hình, hợp đồng, phụ thuộc, định dạng đầu ra, phản hồi, quy tắc chấm và kết quả gốc. Nếu phát hiện lỗi, ghi xung đột, giữ bản gốc, tạo phiên bản mới, tính lại mọi so sánh bị ảnh hưởng và ghi lý do thay thế. Cần bằng chứng mới và quyết định riêng. Ứng viên phải cải thiện đủ rộng theo H2, xét recall bắt buộc, độ phủ phụ thuộc cuối, precision trực tiếp, lựa chọn thừa, phân biệt theo cặp, dương tính giả có điều kiện và hồi quy theo từng nhóm và từng fixture. Không chấp nhận hồi quy đáng kể ở hành vi đang tốt trừ khi đánh đổi được duyệt rõ ràng. Thử nghiệm đạt không tự thay mốc."
+}

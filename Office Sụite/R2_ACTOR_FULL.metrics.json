@@ -1,0 +1,877 @@
+{
+  "lockSHA256": "4617C6D9EF6903C4EB442C431D2A79B5FE05FCCCD03CF1143B236C42A4B5D3B8",
+  "resultsSHA256": "1109D368A292A5EC03DA068079161026AA49144328444EF7087CECE8ABA44102",
+  "calls": 55,
+  "retries": 0,
+  "models": [
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-sol"
+  ],
+  "missing": 0,
+  "unresolved": 0,
+  "A0": {
+    "hits": 80,
+    "required": 80,
+    "recall": 1.0,
+    "precision": 0.7986111111111112,
+    "unnecessary": 29,
+    "selected": 144,
+    "mean": 2.618181818181818,
+    "coverage": 1.0,
+    "confusion": {
+      "TP": 45,
+      "FP": 50,
+      "TN": 235,
+      "FN": 0
+    },
+    "balanced": 0.9122807017543859,
+    "stable": 7,
+    "pair": 1,
+    "matched": [
+      2
+    ],
+    "fp": {
+      "MCA": 0,
+      "ECONOMY": 3,
+      "WIL": 1,
+      "TW": 0,
+      "ACTOR_RECEPTION": 13,
+      "BELIEF_CULTURE": 0,
+      "MORTALITY": 4,
+      "UNDIE": 8
+    },
+    "hits_by_control": {
+      "MCA": 30,
+      "ECONOMY": 5,
+      "WIL": 5,
+      "TW": 15,
+      "ACTOR_RECEPTION": 10,
+      "BELIEF_CULTURE": 0,
+      "MORTALITY": 10,
+      "UNDIE": 5
+    },
+    "fixtures": {
+      "B01": {
+        "mode": 3,
+        "distinct": 2,
+        "direct": {
+          "MCA": 5,
+          "ECONOMY": 0,
+          "WIL": 5,
+          "TW": 5,
+          "ACTOR_RECEPTION": 5,
+          "BELIEF_CULTURE": 0,
+          "MORTALITY": 5,
+          "UNDIE": 3
+        },
+        "conditions": {
+          "economic_mechanism_material": 0,
+          "institutional_interface_material": 5,
+          "operational_conflict_material": 5,
+          "actor_reception_material": 5,
+          "belief_culture_material": 0,
+          "mortality_material": 5
+        },
+        "fp": {
+          "MCA": 0,
+          "ECONOMY": 0,
+          "WIL": 0,
+          "TW": 0,
+          "ACTOR_RECEPTION": 5,
+          "BELIEF_CULTURE": 0,
+          "MORTALITY": 0,
+          "UNDIE": 3
+        }
+      },
+      "B02": {
+        "mode": 3,
+        "distinct": 3,
+        "direct": {
+          "MCA": 5,
+          "ECONOMY": 1,
+          "WIL": 5,
+          "TW": 0,
+          "ACTOR_RECEPTION": 0,
+          "BELIEF_CULTURE": 0,
+          "MORTALITY": 4,
+          "UNDIE": 5
+        },
+        "conditions": {
+          "economic_mechanism_material": 1,
+          "institutional_interface_material": 5,
+          "operational_conflict_material": 0,
+          "actor_reception_material": 0,
+          "belief_culture_material": 0,
+          "mortality_material": 4
+        },
+        "fp": {
+          "MCA": 0,
+          "ECONOMY": 1,
+          "WIL": 0,
+          "TW": 0,
+          "ACTOR_RECEPTION": 0,
+          "BELIEF_CULTURE": 0,
+          "MORTALITY": 4,
+          "UNDIE": 5
+        }
+      },
+      "B03": {
+        "mode": 5,
+        "distinct": 1,
+        "direct": {
+          "MCA": 0,
+          "ECONOMY": 0,
+          "WIL": 0,
+          "TW": 0,
+          "ACTOR_RECEPTION": 0,
+          "BELIEF_CULTURE": 0,
+          "MORTALITY": 0,
+          "UNDIE": 0
+        },
+        "conditions": {
+          "economic_mechanism_material": 0,
+          "institutional_interface_material": 0,
+          "operational_conflict_material": 0,
+          "actor_reception_material": 0,
+          "belief_culture_material": 0,
+          "mortality_material": 0
+        },
+        "fp": {
+          "MCA": 0,
+          "ECONOMY": 0,
+          "WIL": 0,
+          "TW": 0,
+          "ACTOR_RECEPTION": 0,
+          "BELIEF_CULTURE": 0,
+          "MORTALITY": 0,
+          "UNDIE": 0
+        }
+      },
+      "B04": {
+        "mode": 5,
+        "distinct": 1,
+        "direct": {
+          "MCA": 5,
+          "ECONOMY": 0,
+          "WIL": 5,
+          "TW": 0,
+          "ACTOR_RECEPTION": 5,
+          "BELIEF_CULTURE": 0,
+          "MORTALITY": 0,
+          "UNDIE": 0
+        },
+        "conditions": {
+          "economic_mechanism_material": 0,
+          "institutional_interface_material": 5,
+          "operational_conflict_material": 0,
+          "actor_reception_material": 5,
+          "belief_culture_material": 0,
+          "mortality_material": 0
+        },
+        "fp": {
+          "MCA": 0,
+          "ECONOMY": 0,
+          "WIL": 0,
+          "TW": 0,
+          "ACTOR_RECEPTION": 0,
+          "BELIEF_CULTURE": 0,
+          "MORTALITY": 0,
+          "UNDIE": 0
+        }
+      },
+      "B04b": {
+        "mode": 5,
+        "distinct": 1,
+        "direct": {
+          "MCA": 0,
+          "ECONOMY": 0,
+          "WIL": 0,
+          "TW": 0,
+          "ACTOR_RECEPTION": 0,
+          "BELIEF_CULTURE": 0,
+          "MORTALITY": 0,
+          "UNDIE": 0
+        },
+        "conditions": {
+          "economic_mechanism_material": 0,
+          "institutional_interface_material": 0,
+          "operational_conflict_material": 0,
+          "actor_reception_material": 0,
+          "belief_culture_material": 0,
+          "mortality_material": 0
+        },
+        "fp": {
+          "MCA": 0,
+          "ECONOMY": 0,
+          "WIL": 0,
+          "TW": 0,
+          "ACTOR_RECEPTION": 0,
+          "BELIEF_CULTURE": 0,
+          "MORTALITY": 0,
+          "UNDIE": 0
+        }
+      },
+      "B05": {
+        "mode": 5,
+        "distinct": 1,
+        "direct": {
+          "MCA": 5,
+          "ECONOMY": 5,
+          "WIL": 5,
+          "TW": 0,
+          "ACTOR_RECEPTION": 0,
+          "BELIEF_CULTURE": 0,
+          "MORTALITY": 0,
+          "UNDIE": 0
+        },
+        "conditions": {
+          "economic_mechanism_material": 5,
+          "institutional_interface_material": 5,
+          "operational_conflict_material": 0,
+          "actor_reception_material": 0,
+          "belief_culture_material": 0,
+          "mortality_material": 0
+        },
+        "fp": {
+          "MCA": 0,
+          "ECONOMY": 0,
+          "WIL": 0,
+          "TW": 0,
+          "ACTOR_RECEPTION": 0,
+          "BELIEF_CULTURE": 0,
+          "MORTALITY": 0,
+          "UNDIE": 0
+        }
+      },
+      "B06": {
+        "mode": 5,
+        "distinct": 1,
+        "direct": {
+          "MCA": 0,
+          "ECONOMY": 0,
+          "WIL": 0,
+          "TW": 0,
+          "ACTOR_RECEPTION": 0,
+          "BELIEF_CULTURE": 0,
+          "MORTALITY": 0,
+          "UNDIE": 0
+        },
+        "conditions": {
+          "economic_mechanism_material": 0,
+          "institutional_interface_material": 0,
+          "operational_conflict_material": 0,
+          "actor_reception_material": 0,
+          "belief_culture_material": 0,
+          "mortality_material": 0
+        },
+        "fp": {
+          "MCA": 0,
+          "ECONOMY": 0,
+          "WIL": 0,
+          "TW": 0,
+          "ACTOR_RECEPTION": 0,
+          "BELIEF_CULTURE": 0,
+          "MORTALITY": 0,
+          "UNDIE": 0
+        }
+      },
+      "B07": {
+        "mode": 5,
+        "distinct": 1,
+        "direct": {
+          "MCA": 5,
+          "ECONOMY": 0,
+          "WIL": 5,
+          "TW": 5,
+          "ACTOR_RECEPTION": 5,
+          "BELIEF_CULTURE": 0,
+          "MORTALITY": 0,
+          "UNDIE": 0
+        },
+        "conditions": {
+          "economic_mechanism_material": 0,
+          "institutional_interface_material": 5,
+          "operational_conflict_material": 5,
+          "actor_reception_material": 5,
+          "belief_culture_material": 0,
+          "mortality_material": 0
+        },
+        "fp": {
+          "MCA": 0,
+          "ECONOMY": 0,
+          "WIL": 0,
+          "TW": 0,
+          "ACTOR_RECEPTION": 5,
+          "BELIEF_CULTURE": 0,
+          "MORTALITY": 0,
+          "UNDIE": 0
+        }
+      },
+      "B08": {
+        "mode": 3,
+        "distinct": 2,
+        "direct": {
+          "MCA": 5,
+          "ECONOMY": 2,
+          "WIL": 5,
+          "TW": 5,
+          "ACTOR_RECEPTION": 3,
+          "BELIEF_CULTURE": 0,
+          "MORTALITY": 5,
+          "UNDIE": 0
+        },
+        "conditions": {
+          "economic_mechanism_material": 2,
+          "institutional_interface_material": 5,
+          "operational_conflict_material": 5,
+          "actor_reception_material": 3,
+          "belief_culture_material": 0,
+          "mortality_material": 5
+        },
+        "fp": {
+          "MCA": 0,
+          "ECONOMY": 2,
+          "WIL": 0,
+          "TW": 0,
+          "ACTOR_RECEPTION": 3,
+          "BELIEF_CULTURE": 0,
+          "MORTALITY": 0,
+          "UNDIE": 0
+        }
+      },
+      "B09": {
+        "mode": 4,
+        "distinct": 2,
+        "direct": {
+          "MCA": 5,
+          "ECONOMY": 0,
+          "WIL": 1,
+          "TW": 0,
+          "ACTOR_RECEPTION": 5,
+          "BELIEF_CULTURE": 5,
+          "MORTALITY": 0,
+          "UNDIE": 5
+        },
+        "conditions": {
+          "economic_mechanism_material": 0,
+          "institutional_interface_material": 0,
+          "operational_conflict_material": 0,
+          "actor_reception_material": 5,
+          "belief_culture_material": 5,
+          "mortality_material": 0
+        },
+        "fp": {
+          "MCA": 0,
+          "ECONOMY": 0,
+          "WIL": 1,
+          "TW": 0,
+          "ACTOR_RECEPTION": 0,
+          "BELIEF_CULTURE": 0,
+          "MORTALITY": 0,
+          "UNDIE": 0
+        }
+      },
+      "B10": {
+        "mode": 5,
+        "distinct": 1,
+        "direct": {
+          "MCA": 0,
+          "ECONOMY": 0,
+          "WIL": 0,
+          "TW": 0,
+          "ACTOR_RECEPTION": 0,
+          "BELIEF_CULTURE": 0,
+          "MORTALITY": 0,
+          "UNDIE": 0
+        },
+        "conditions": {
+          "economic_mechanism_material": 0,
+          "institutional_interface_material": 0,
+          "operational_conflict_material": 0,
+          "actor_reception_material": 0,
+          "belief_culture_material": 0,
+          "mortality_material": 0
+        },
+        "fp": {
+          "MCA": 0,
+          "ECONOMY": 0,
+          "WIL": 0,
+          "TW": 0,
+          "ACTOR_RECEPTION": 0,
+          "BELIEF_CULTURE": 0,
+          "MORTALITY": 0,
+          "UNDIE": 0
+        }
+      }
+    },
+    "accuracy": 0.8484848484848485,
+    "required_by_control": {
+      "MCA": 30,
+      "ECONOMY": 5,
+      "WIL": 5,
+      "TW": 15,
+      "ACTOR_RECEPTION": 10,
+      "BELIEF_CULTURE": 0,
+      "MORTALITY": 10,
+      "UNDIE": 5
+    }
+  },
+  "R2_ACTOR_FULL": {
+    "hits": 80,
+    "required": 80,
+    "recall": 1.0,
+    "precision": 0.8976377952755905,
+    "unnecessary": 13,
+    "selected": 127,
+    "mean": 2.309090909090909,
+    "coverage": 1.0,
+    "confusion": {
+      "TP": 45,
+      "FP": 37,
+      "TN": 248,
+      "FN": 0
+    },
+    "balanced": 0.9350877192982456,
+    "stable": 8,
+    "pair": 0,
+    "matched": [],
+    "fp": {
+      "MCA": 0,
+      "ECONOMY": 3,
+      "WIL": 0,
+      "TW": 0,
+      "ACTOR_RECEPTION": 0,
+      "BELIEF_CULTURE": 0,
+      "MORTALITY": 5,
+      "UNDIE": 5
+    },
+    "hits_by_control": {
+      "MCA": 30,
+      "ECONOMY": 5,
+      "WIL": 5,
+      "TW": 15,
+      "ACTOR_RECEPTION": 10,
+      "BELIEF_CULTURE": 0,
+      "MORTALITY": 10,
+      "UNDIE": 5
+    },
+    "fixtures": {
+      "B01": {
+        "mode": 4,
+        "distinct": 2,
+        "direct": {
+          "MCA": 5,
+          "ECONOMY": 0,
+          "WIL": 5,
+          "TW": 5,
+          "ACTOR_RECEPTION": 0,
+          "BELIEF_CULTURE": 0,
+          "MORTALITY": 5,
+          "UNDIE": 1
+        },
+        "conditions": {
+          "economic_mechanism_material": 0,
+          "institutional_interface_material": 5,
+          "operational_conflict_material": 5,
+          "actor_reception_material": 0,
+          "belief_culture_material": 0,
+          "mortality_material": 5
+        },
+        "fp": {
+          "MCA": 0,
+          "ECONOMY": 0,
+          "WIL": 0,
+          "TW": 0,
+          "ACTOR_RECEPTION": 0,
+          "BELIEF_CULTURE": 0,
+          "MORTALITY": 0,
+          "UNDIE": 1
+        }
+      },
+      "B02": {
+        "mode": 2,
+        "distinct": 3,
+        "direct": {
+          "MCA": 5,
+          "ECONOMY": 3,
+          "WIL": 5,
+          "TW": 0,
+          "ACTOR_RECEPTION": 0,
+          "BELIEF_CULTURE": 0,
+          "MORTALITY": 5,
+          "UNDIE": 4
+        },
+        "conditions": {
+          "economic_mechanism_material": 3,
+          "institutional_interface_material": 5,
+          "operational_conflict_material": 0,
+          "actor_reception_material": 0,
+          "belief_culture_material": 0,
+          "mortality_material": 5
+        },
+        "fp": {
+          "MCA": 0,
+          "ECONOMY": 3,
+          "WIL": 0,
+          "TW": 0,
+          "ACTOR_RECEPTION": 0,
+          "BELIEF_CULTURE": 0,
+          "MORTALITY": 5,
+          "UNDIE": 4
+        }
+      },
+      "B03": {
+        "mode": 5,
+        "distinct": 1,
+        "direct": {
+          "MCA": 0,
+          "ECONOMY": 0,
+          "WIL": 0,
+          "TW": 0,
+          "ACTOR_RECEPTION": 0,
+          "BELIEF_CULTURE": 0,
+          "MORTALITY": 0,
+          "UNDIE": 0
+        },
+        "conditions": {
+          "economic_mechanism_material": 0,
+          "institutional_interface_material": 0,
+          "operational_conflict_material": 0,
+          "actor_reception_material": 0,
+          "belief_culture_material": 0,
+          "mortality_material": 0
+        },
+        "fp": {
+          "MCA": 0,
+          "ECONOMY": 0,
+          "WIL": 0,
+          "TW": 0,
+          "ACTOR_RECEPTION": 0,
+          "BELIEF_CULTURE": 0,
+          "MORTALITY": 0,
+          "UNDIE": 0
+        }
+      },
+      "B04": {
+        "mode": 5,
+        "distinct": 1,
+        "direct": {
+          "MCA": 5,
+          "ECONOMY": 0,
+          "WIL": 5,
+          "TW": 0,
+          "ACTOR_RECEPTION": 5,
+          "BELIEF_CULTURE": 0,
+          "MORTALITY": 0,
+          "UNDIE": 0
+        },
+        "conditions": {
+          "economic_mechanism_material": 0,
+          "institutional_interface_material": 5,
+          "operational_conflict_material": 0,
+          "actor_reception_material": 5,
+          "belief_culture_material": 0,
+          "mortality_material": 0
+        },
+        "fp": {
+          "MCA": 0,
+          "ECONOMY": 0,
+          "WIL": 0,
+          "TW": 0,
+          "ACTOR_RECEPTION": 0,
+          "BELIEF_CULTURE": 0,
+          "MORTALITY": 0,
+          "UNDIE": 0
+        }
+      },
+      "B04b": {
+        "mode": 5,
+        "distinct": 1,
+        "direct": {
+          "MCA": 0,
+          "ECONOMY": 0,
+          "WIL": 0,
+          "TW": 0,
+          "ACTOR_RECEPTION": 0,
+          "BELIEF_CULTURE": 0,
+          "MORTALITY": 0,
+          "UNDIE": 0
+        },
+        "conditions": {
+          "economic_mechanism_material": 0,
+          "institutional_interface_material": 0,
+          "operational_conflict_material": 0,
+          "actor_reception_material": 0,
+          "belief_culture_material": 0,
+          "mortality_material": 0
+        },
+        "fp": {
+          "MCA": 0,
+          "ECONOMY": 0,
+          "WIL": 0,
+          "TW": 0,
+          "ACTOR_RECEPTION": 0,
+          "BELIEF_CULTURE": 0,
+          "MORTALITY": 0,
+          "UNDIE": 0
+        }
+      },
+      "B05": {
+        "mode": 5,
+        "distinct": 1,
+        "direct": {
+          "MCA": 5,
+          "ECONOMY": 5,
+          "WIL": 5,
+          "TW": 0,
+          "ACTOR_RECEPTION": 0,
+          "BELIEF_CULTURE": 0,
+          "MORTALITY": 0,
+          "UNDIE": 0
+        },
+        "conditions": {
+          "economic_mechanism_material": 5,
+          "institutional_interface_material": 5,
+          "operational_conflict_material": 0,
+          "actor_reception_material": 0,
+          "belief_culture_material": 0,
+          "mortality_material": 0
+        },
+        "fp": {
+          "MCA": 0,
+          "ECONOMY": 0,
+          "WIL": 0,
+          "TW": 0,
+          "ACTOR_RECEPTION": 0,
+          "BELIEF_CULTURE": 0,
+          "MORTALITY": 0,
+          "UNDIE": 0
+        }
+      },
+      "B06": {
+        "mode": 5,
+        "distinct": 1,
+        "direct": {
+          "MCA": 0,
+          "ECONOMY": 0,
+          "WIL": 0,
+          "TW": 0,
+          "ACTOR_RECEPTION": 0,
+          "BELIEF_CULTURE": 0,
+          "MORTALITY": 0,
+          "UNDIE": 0
+        },
+        "conditions": {
+          "economic_mechanism_material": 0,
+          "institutional_interface_material": 0,
+          "operational_conflict_material": 0,
+          "actor_reception_material": 0,
+          "belief_culture_material": 0,
+          "mortality_material": 0
+        },
+        "fp": {
+          "MCA": 0,
+          "ECONOMY": 0,
+          "WIL": 0,
+          "TW": 0,
+          "ACTOR_RECEPTION": 0,
+          "BELIEF_CULTURE": 0,
+          "MORTALITY": 0,
+          "UNDIE": 0
+        }
+      },
+      "B07": {
+        "mode": 5,
+        "distinct": 1,
+        "direct": {
+          "MCA": 5,
+          "ECONOMY": 0,
+          "WIL": 5,
+          "TW": 5,
+          "ACTOR_RECEPTION": 0,
+          "BELIEF_CULTURE": 0,
+          "MORTALITY": 0,
+          "UNDIE": 0
+        },
+        "conditions": {
+          "economic_mechanism_material": 0,
+          "institutional_interface_material": 5,
+          "operational_conflict_material": 5,
+          "actor_reception_material": 0,
+          "belief_culture_material": 0,
+          "mortality_material": 0
+        },
+        "fp": {
+          "MCA": 0,
+          "ECONOMY": 0,
+          "WIL": 0,
+          "TW": 0,
+          "ACTOR_RECEPTION": 0,
+          "BELIEF_CULTURE": 0,
+          "MORTALITY": 0,
+          "UNDIE": 0
+        }
+      },
+      "B08": {
+        "mode": 5,
+        "distinct": 1,
+        "direct": {
+          "MCA": 5,
+          "ECONOMY": 0,
+          "WIL": 5,
+          "TW": 5,
+          "ACTOR_RECEPTION": 0,
+          "BELIEF_CULTURE": 0,
+          "MORTALITY": 5,
+          "UNDIE": 0
+        },
+        "conditions": {
+          "economic_mechanism_material": 0,
+          "institutional_interface_material": 5,
+          "operational_conflict_material": 5,
+          "actor_reception_material": 0,
+          "belief_culture_material": 0,
+          "mortality_material": 5
+        },
+        "fp": {
+          "MCA": 0,
+          "ECONOMY": 0,
+          "WIL": 0,
+          "TW": 0,
+          "ACTOR_RECEPTION": 0,
+          "BELIEF_CULTURE": 0,
+          "MORTALITY": 0,
+          "UNDIE": 0
+        }
+      },
+      "B09": {
+        "mode": 4,
+        "distinct": 2,
+        "direct": {
+          "MCA": 5,
+          "ECONOMY": 0,
+          "WIL": 0,
+          "TW": 0,
+          "ACTOR_RECEPTION": 5,
+          "BELIEF_CULTURE": 4,
+          "MORTALITY": 0,
+          "UNDIE": 5
+        },
+        "conditions": {
+          "economic_mechanism_material": 0,
+          "institutional_interface_material": 0,
+          "operational_conflict_material": 0,
+          "actor_reception_material": 5,
+          "belief_culture_material": 4,
+          "mortality_material": 0
+        },
+        "fp": {
+          "MCA": 0,
+          "ECONOMY": 0,
+          "WIL": 0,
+          "TW": 0,
+          "ACTOR_RECEPTION": 0,
+          "BELIEF_CULTURE": 0,
+          "MORTALITY": 0,
+          "UNDIE": 0
+        }
+      },
+      "B10": {
+        "mode": 5,
+        "distinct": 1,
+        "direct": {
+          "MCA": 0,
+          "ECONOMY": 0,
+          "WIL": 0,
+          "TW": 0,
+          "ACTOR_RECEPTION": 0,
+          "BELIEF_CULTURE": 0,
+          "MORTALITY": 0,
+          "UNDIE": 0
+        },
+        "conditions": {
+          "economic_mechanism_material": 0,
+          "institutional_interface_material": 0,
+          "operational_conflict_material": 0,
+          "actor_reception_material": 0,
+          "belief_culture_material": 0,
+          "mortality_material": 0
+        },
+        "fp": {
+          "MCA": 0,
+          "ECONOMY": 0,
+          "WIL": 0,
+          "TW": 0,
+          "ACTOR_RECEPTION": 0,
+          "BELIEF_CULTURE": 0,
+          "MORTALITY": 0,
+          "UNDIE": 0
+        }
+      }
+    },
+    "accuracy": 0.8878787878787879,
+    "required_by_control": {
+      "MCA": 30,
+      "ECONOMY": 5,
+      "WIL": 5,
+      "TW": 15,
+      "ACTOR_RECEPTION": 10,
+      "BELIEF_CULTURE": 0,
+      "MORTALITY": 10,
+      "UNDIE": 5
+    }
+  }
+}

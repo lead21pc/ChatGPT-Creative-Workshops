@@ -1,0 +1,132 @@
+{
+  "sha256": "9a18dd0822be985b0e4f8f1f92d805a47fb4e68fac32faef5303c2ab4a0ba9a7",
+  "controls": [
+    {
+      "id": "MCA",
+      "stem": "FTH_Anti_Drift_Modular_Concept_Architecture",
+      "select_when": "modular concept architecture, actor agency or mechanism/end-point distinctions matter",
+      "requires": [],
+      "conditional_requires": []
+    },
+    {
+      "id": "ECONOMY",
+      "stem": "FTH_Anti_Drift_Interface_Economy_State_Stabilization",
+      "select_when": "economic interface or state stabilization mechanism matters",
+      "requires": [],
+      "conditional_requires": []
+    },
+    {
+      "id": "WIL",
+      "stem": "FTH_Anti_Drift_Worldbuilding_Internal_Logic",
+      "select_when": "ecosystem, institution, coherence, change or feedback audit; not closed-interface fact lookup alone",
+      "requires": [],
+      "conditional_requires": [
+        {
+          "when": "economic_mechanism_material",
+          "target": "ECONOMY"
+        }
+      ]
+    },
+    {
+      "id": "TW",
+      "stem": "FTH_Anti_Drift_Total_War_RP",
+      "select_when": "war, combat, command or an operational conflict interface matters",
+      "requires": [],
+      "conditional_requires": []
+    },
+    {
+      "id": "ACTOR_RECEPTION",
+      "stem": "FTH_Anti_Drift_Actor_Reception_Normative_Signals",
+      "select_when": "receipt, appraisal or response to normative signals by actors matters",
+      "requires": [
+        "MCA"
+      ],
+      "conditional_requires": [
+        {
+          "when": "institutional_interface_material",
+          "target": "WIL"
+        },
+        {
+          "when": "operational_conflict_material",
+          "target": "TW"
+        },
+        {
+          "when": "economic_mechanism_material",
+          "target": "ECONOMY"
+        }
+      ]
+    },
+    {
+      "id": "BELIEF_CULTURE",
+      "stem": "FTH_Anti_Drift_Belief_Culture",
+      "select_when": "doctrine/practice, cultural extent/variation, transmission/change or symbolic recognition materially decides a conclusion; neither a label nor a direct fact lookup alone",
+      "requires": [],
+      "conditional_requires": [
+        {
+          "when": "actor_reception_material",
+          "target": "ACTOR_RECEPTION"
+        },
+        {
+          "when": "institutional_interface_material",
+          "target": "WIL"
+        },
+        {
+          "when": "economic_mechanism_material",
+          "target": "ECONOMY"
+        },
+        {
+          "when": "operational_conflict_material",
+          "target": "TW"
+        }
+      ]
+    },
+    {
+      "id": "MORTALITY",
+      "stem": "FTH_Anti_Drift_Mortality_Relationship_Plot_Immunity",
+      "select_when": "mortality, survival, rescue, sacrifice or relationship-based plot immunity matters",
+      "requires": [
+        "MCA"
+      ],
+      "conditional_requires": [
+        {
+          "when": "operational_conflict_material",
+          "target": "TW"
+        }
+      ]
+    },
+    {
+      "id": "UNDIE",
+      "stem": "FTH_Anti_Drift_Undie_Professional_Gray_Zone",
+      "select_when": "Undie affiliation, branches, entry/exit, intermediaries, contracts, gray activity, venues/access, consent, Undi, stigma, resistance/security/intelligence or political consequences materially decide reasoning; not a simple sourced mention",
+      "requires": [
+        "MCA"
+      ],
+      "conditional_requires": [
+        {
+          "when": "institutional_interface_material",
+          "target": "WIL"
+        },
+        {
+          "when": "economic_mechanism_material",
+          "target": "ECONOMY"
+        },
+        {
+          "when": "actor_reception_material",
+          "target": "ACTOR_RECEPTION"
+        },
+        {
+          "when": "belief_culture_material",
+          "target": "BELIEF_CULTURE"
+        },
+        {
+          "when": "mortality_material",
+          "target": "MORTALITY"
+        },
+        {
+          "when": "operational_conflict_material",
+          "target": "TW"
+        }
+      ]
+    }
+  ]
+}

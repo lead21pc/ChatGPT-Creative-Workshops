@@ -1,0 +1,1 @@
+{"arm":"B2","baseline":"SOL_V1_PRIMARY_BASELINE","V1":"FDF79B480ADC1186A384821D28B7982CB38D78547BEDD4F5A87FBACF7E5E9CF3","fixtures":"49B716593FA44455326724C0653621163CD8568D5E0BF1F9E897ED853EFBCC35","config":{"model":"gpt-6.1-sol","store":false,"max_output_tokens":4096,"text":{"format":{"type":"json_object"}}},"runs":5,"endpoint":"https://api.openai.com/v1/responses"}

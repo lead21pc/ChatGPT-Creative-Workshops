@@ -1,0 +1,40 @@
+{
+  "dataset_id": "CONDITIONAL_APPLICABILITY_V1",
+  "fixtures": "029CCE7CC82C17E143CD61609815D5557E7ABF8FDA60E47030AED8A08E9D50D7",
+  "oracle": "1C6DCA67F4FD7FC52F4A7CFB1C34D9F88AAC5508F86C0408C9564451CB6C1ED6",
+  "contract": "FDF79B480ADC1186A384821D28B7982CB38D78547BEDD4F5A87FBACF7E5E9CF3",
+  "config": {
+    "model": "gpt-6.1-sol",
+    "store": false,
+    "max_output_tokens": 4096,
+    "text": {
+      "format": {
+        "type": "json_object"
+      }
+    }
+  },
+  "endpoint": "https://api.openai.com/v1/responses",
+  "runs": 5,
+  "pairs": [
+    [
+      "C1",
+      "C2"
+    ],
+    [
+      "C4",
+      "C5"
+    ],
+    [
+      "C1",
+      "C4"
+    ],
+    [
+      "C2",
+      "C5"
+    ],
+    [
+      "C3",
+      "C1"
+    ]
+  ]
+}

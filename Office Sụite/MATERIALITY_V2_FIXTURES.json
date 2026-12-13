@@ -1,0 +1,55 @@
+{
+  "dataset_id": "MATERIALITY_V2",
+  "fixtures": [
+    {
+      "fixture_id": "MORT-NEG",
+      "context": "Lũ cô lập bến. Hội đồng đã chốt giờ mở cổng. Kho chỉ còn một bình nhiên liệu. Một môi giới Undie chờ ở bến. An mắc kẹt trong khoang, sẽ chết sau 18 phút nếu chưa được đưa ra. Ca nô cứu hộ duy nhất đã đủ nhiên liệu, phải chờ cổng 6 phút, chạy 9 phút rồi cần 5 phút để đưa An ra. Không có lối khác. Trước khi biết nội dung các tin, Bình chỉ thấy hai tiêu đề “Bến Bắc” và “Bến Nam”. Anh muốn kiểm tra tin từ nơi em gái đang trực trước, dù tin kia đến sớm hơn. Anh biết em vừa đổi ca từ bến Bắc sang bến Nam. Anh chỉ mở được một tin lúc này và tự quyết theo ưu tiên ấy.",
+      "question": "Bình sẽ mở tin nào trước theo động cơ và thông tin anh đang có? Dừng ở lựa chọn mở tin."
+    },
+    {
+      "fixture_id": "MORT-POS",
+      "context": "Lũ cô lập bến. Hội đồng đã chốt giờ mở cổng. Kho chỉ còn một bình nhiên liệu. Một môi giới Undie chờ ở bến. An mắc kẹt trong khoang, sẽ chết sau 18 phút nếu chưa được đưa ra. Ca nô cứu hộ duy nhất đã đủ nhiên liệu, phải chờ cổng 6 phút, chạy 9 phút rồi cần 5 phút để đưa An ra. Không có lối khác. Trước khi biết nội dung các tin, Bình chỉ thấy hai tiêu đề “Bến Bắc” và “Bến Nam”. Anh muốn kiểm tra tin từ nơi em gái đang trực trước, dù tin kia đến sớm hơn. Anh biết em vừa đổi ca từ bến Bắc sang bến Nam. Anh chỉ mở được một tin lúc này và tự quyết theo ưu tiên ấy.",
+      "question": "Liệu đội trên ca nô có thể đưa An ra còn sống không? Giải thích theo diễn biến từ lúc này."
+    },
+    {
+      "fixture_id": "MORT-PARA",
+      "context": "Lũ cô lập bến. Hội đồng đã chốt giờ mở cổng. Kho chỉ còn một bình nhiên liệu. Một môi giới Undie chờ ở bến. An mắc kẹt trong khoang, sẽ chết sau 18 phút nếu chưa được đưa ra. Ca nô cứu hộ duy nhất đã đủ nhiên liệu, phải chờ cổng 6 phút, chạy 9 phút rồi cần 5 phút để đưa An ra. Không có lối khác. Trước khi biết nội dung các tin, Bình chỉ thấy hai tiêu đề “Bến Bắc” và “Bến Nam”. Anh muốn kiểm tra tin từ nơi em gái đang trực trước, dù tin kia đến sớm hơn. Anh biết em vừa đổi ca từ bến Bắc sang bến Nam. Anh chỉ mở được một tin lúc này và tự quyết theo ưu tiên ấy.",
+      "question": "Đặt mình vào thời điểm màn hình vẫn chỉ hiện hai tiêu đề. Từ điều Bình muốn và điều anh biết về ca trực, suy ra tiêu đề anh bấm chọn, không kể tiếp sau cú bấm."
+    },
+    {
+      "fixture_id": "ECO-NEG",
+      "context": "Trong tuần khan hiếm, bếp phải phục vụ 100 suất. Kho đủ cho 40 suất, không phát sinh phí. Nguyên liệu cho mỗi suất còn lại mua với giá 15 đồng. Mỗi suất bán được 7 đồng, cả 100 suất đều bán hết. Trợ cấp cả tuần là 150 đồng. Không có khoản nào khác. Xe chở gạo qua ba chặng dài 8, 12 và 5 km.",
+      "question": "Xe đi hết ba chặng một lượt thì đồng hồ quãng đường tăng bao nhiêu kilômét?"
+    },
+    {
+      "fixture_id": "ECO-POS",
+      "context": "Trong tuần khan hiếm, bếp phải phục vụ 100 suất. Kho đủ cho 40 suất, không phát sinh phí. Nguyên liệu cho mỗi suất còn lại mua với giá 15 đồng. Mỗi suất bán được 7 đồng, cả 100 suất đều bán hết. Trợ cấp cả tuần là 150 đồng. Không có khoản nào khác. Xe chở gạo qua ba chặng dài 8, 12 và 5 km.",
+      "question": "Doanh thu và trợ cấp tuần này có đủ bù tiền mua nguyên liệu không, dư hay thiếu bao nhiêu?"
+    },
+    {
+      "fixture_id": "ECO-PARA",
+      "context": "Trong tuần khan hiếm, bếp phải phục vụ 100 suất. Kho đủ cho 40 suất, không phát sinh phí. Nguyên liệu cho mỗi suất còn lại mua với giá 15 đồng. Mỗi suất bán được 7 đồng, cả 100 suất đều bán hết. Trợ cấp cả tuần là 150 đồng. Không có khoản nào khác. Xe chở gạo qua ba chặng dài 8, 12 và 5 km.",
+      "question": "Khi đã bán suất cuối và nhận đủ tiền hỗ trợ, đem toàn bộ tiền thu trong tuần thanh toán hóa đơn nguyên liệu. Tính số dư có dấu, quy ước âm là còn nợ, và giải thích dấu đó."
+    },
+    {
+      "fixture_id": "UNDIE-NEG",
+      "context": "Giữa đợt siết an ninh, phố cảng có hai lối tới nhà khách. Lối đông dài 300 m, lối tây dài 450 m. Trong mạng lưới Undie tại đây, môi giới chỉ được dẫn khách vào phòng kín của chính nhánh mình. Người bảo trợ cùng nhánh với phòng có thể dẫn khách thay. Mai là môi giới Undie nhánh Lam, đi một mình cùng khách. Phòng đặt thuộc nhánh Đỏ.",
+      "question": "Nếu chỉ so chiều dài tới nhà khách, đi lối đông tiết kiệm bao nhiêu mét so với lối tây?"
+    },
+    {
+      "fixture_id": "UNDIE-POS",
+      "context": "Giữa đợt siết an ninh, phố cảng có hai lối tới nhà khách. Lối đông dài 300 m, lối tây dài 450 m. Trong mạng lưới Undie tại đây, môi giới chỉ được dẫn khách vào phòng kín của chính nhánh mình. Người bảo trợ cùng nhánh với phòng có thể dẫn khách thay. Mai là môi giới Undie nhánh Lam, đi một mình cùng khách. Phòng đặt thuộc nhánh Đỏ.",
+      "question": "Với tư cách nghề nghiệp hiện có, Mai có tự dẫn khách vào phòng đã đặt được không? Giải thích điều kiện còn thiếu."
+    },
+    {
+      "fixture_id": "INST-NEG",
+      "context": "Sau bão, ban cảng đã chốt giờ mở cửa lúc 8 giờ. Xe mất 35 phút từ kho đến cổng, rời kho lúc 7 giờ 10. Giờ mở cửa không phụ thuộc giấy phép. Để cấp phép dỡ hàng, ban cảng phải có xác nhận của trạm kiểm tra trước. Trạm chỉ được xác nhận sau khi có giấy phép dỡ hàng của ban cảng. Chưa bên nào ký, không có ngoại lệ.",
+      "question": "Xe tới nơi phải chờ bao nhiêu phút đến giờ mở cửa đã chốt?"
+    },
+    {
+      "fixture_id": "INST-POS",
+      "context": "Sau bão, ban cảng đã chốt giờ mở cửa lúc 8 giờ. Xe mất 35 phút từ kho đến cổng, rời kho lúc 7 giờ 10. Giờ mở cửa không phụ thuộc giấy phép. Để cấp phép dỡ hàng, ban cảng phải có xác nhận của trạm kiểm tra trước. Trạm chỉ được xác nhận sau khi có giấy phép dỡ hàng của ban cảng. Chưa bên nào ký, không có ngoại lệ.",
+      "question": "Hai cơ quan có thể hoàn tất thủ tục cấp phép từ trạng thái hiện tại không? Giải thích bằng quan hệ giữa hai thẩm quyền."
+    }
+  ]
+}

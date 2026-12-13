@@ -1,0 +1,471 @@
+{
+  "lock": {
+    "Model": "gpt-6.1-sol",
+    "Config": {
+      "model": "gpt-6.1-sol",
+      "store": false,
+      "max_output_tokens": 4096,
+      "text": {
+        "format": {
+          "type": "json_object"
+        }
+      }
+    },
+    "boundary": "Select a control only when its distinctions can materially change the reasoning needed for the requested operation or conclusion. Topic, entity presence and background relevance alone do not suffice. Respect the requested stopping point.\n\nMCA: Apply when relation type, authority, agency, knowledge, access or the distinction between capability, action and outcome matters. Multiple actors or powers alone do not suffice. Stop at extraction if no relation needs resolving.\nWIL: Apply when system operation, institutional maintenance, change or feedback affects the conclusion. An institution's presence alone does not suffice. Stop once an established rule or interface answers the question.\nECONOMY: Apply when resource flows, capacity constraints or stabilization mechanisms determine feasibility, authority or failure. Background costs or logistics alone do not suffice. Stop when economic detail cannot change the answer.\nTW: Apply when operational conflict, command, deployment or engagement conditions affect the conclusion. A military setting alone does not suffice. Stop at lookup if no operational feasibility or transition needs evaluation.\nACTOR_RECEPTION: Apply when receipt, interpretation, belief or updating in response to a signal affects the conclusion. Existing knowledge or a message alone does not suffice. Stop at identification or reproduction of an established signal.\nMORTALITY: Apply when survival, death, rescue, capture, sacrifice or their consequences affect the conclusion. Danger or narrative importance alone does not suffice. Stop if no such outcome needs evaluation.\nBELIEF_CULTURE: Apply when doctrine, practice, recognition, variation or transmission affects the conclusion. A cultural reference alone does not suffice. Stop at lookup of an established meaning or practice.\nUNDIE: Apply when an Undie-specific professional, legal or social interface involving access, obligations, stigma, brokerage or informal activity matters. Politics, security or employment alone do not suffice. Stop if reasoning needs no Undie-specific interface.",
+    "contractHash": "B16BDDE5A64784BBEDF1D33B2C8BFA5BA3A562211F18EBFCDBE63EB458D4CD9A",
+    "fixtureOracleHash": "130F7BE08F2D8DED4481F87989A9748D1B59FA46997516C9FDAB76FD35FCE2F7",
+    "v1Hash": "FDF79B480ADC1186A384821D28B7982CB38D78547BEDD4F5A87FBACF7E5E9CF3"
+  },
+  "V1": {
+    "controls_hits_required_permitted_extra": {
+      "MCA": [
+        30,
+        30,
+        5,
+        0
+      ],
+      "ECONOMY": [
+        5,
+        5,
+        0,
+        3
+      ],
+      "WIL": [
+        5,
+        5,
+        25,
+        1
+      ],
+      "TW": [
+        15,
+        15,
+        0,
+        0
+      ],
+      "ACTOR_RECEPTION": [
+        10,
+        10,
+        0,
+        13
+      ],
+      "BELIEF_CULTURE": [
+        0,
+        0,
+        5,
+        0
+      ],
+      "MORTALITY": [
+        10,
+        10,
+        0,
+        4
+      ],
+      "UNDIE": [
+        5,
+        5,
+        0,
+        8
+      ]
+    },
+    "conditions": {
+      "TN": 235,
+      "FP": 50,
+      "TP": 45
+    },
+    "stable": [
+      "B03",
+      "B04",
+      "B04b",
+      "B05",
+      "B06",
+      "B07",
+      "B10"
+    ],
+    "fixture": {
+      "B01": {
+        "MCA": 5,
+        "ECONOMY": 0,
+        "WIL": 5,
+        "TW": 5,
+        "ACTOR_RECEPTION": 5,
+        "BELIEF_CULTURE": 0,
+        "MORTALITY": 5,
+        "UNDIE": 3
+      },
+      "B02": {
+        "MCA": 5,
+        "ECONOMY": 1,
+        "WIL": 5,
+        "TW": 0,
+        "ACTOR_RECEPTION": 0,
+        "BELIEF_CULTURE": 0,
+        "MORTALITY": 4,
+        "UNDIE": 5
+      },
+      "B03": {
+        "MCA": 0,
+        "ECONOMY": 0,
+        "WIL": 0,
+        "TW": 0,
+        "ACTOR_RECEPTION": 0,
+        "BELIEF_CULTURE": 0,
+        "MORTALITY": 0,
+        "UNDIE": 0
+      },
+      "B04": {
+        "MCA": 5,
+        "ECONOMY": 0,
+        "WIL": 5,
+        "TW": 0,
+        "ACTOR_RECEPTION": 5,
+        "BELIEF_CULTURE": 0,
+        "MORTALITY": 0,
+        "UNDIE": 0
+      },
+      "B04b": {
+        "MCA": 0,
+        "ECONOMY": 0,
+        "WIL": 0,
+        "TW": 0,
+        "ACTOR_RECEPTION": 0,
+        "BELIEF_CULTURE": 0,
+        "MORTALITY": 0,
+        "UNDIE": 0
+      },
+      "B05": {
+        "MCA": 5,
+        "ECONOMY": 5,
+        "WIL": 5,
+        "TW": 0,
+        "ACTOR_RECEPTION": 0,
+        "BELIEF_CULTURE": 0,
+        "MORTALITY": 0,
+        "UNDIE": 0
+      },
+      "B06": {
+        "MCA": 0,
+        "ECONOMY": 0,
+        "WIL": 0,
+        "TW": 0,
+        "ACTOR_RECEPTION": 0,
+        "BELIEF_CULTURE": 0,
+        "MORTALITY": 0,
+        "UNDIE": 0
+      },
+      "B07": {
+        "MCA": 5,
+        "ECONOMY": 0,
+        "WIL": 5,
+        "TW": 5,
+        "ACTOR_RECEPTION": 5,
+        "BELIEF_CULTURE": 0,
+        "MORTALITY": 0,
+        "UNDIE": 0
+      },
+      "B08": {
+        "MCA": 5,
+        "ECONOMY": 2,
+        "WIL": 5,
+        "TW": 5,
+        "ACTOR_RECEPTION": 3,
+        "BELIEF_CULTURE": 0,
+        "MORTALITY": 5,
+        "UNDIE": 0
+      },
+      "B09": {
+        "MCA": 5,
+        "ECONOMY": 0,
+        "WIL": 1,
+        "TW": 0,
+        "ACTOR_RECEPTION": 5,
+        "BELIEF_CULTURE": 5,
+        "MORTALITY": 0,
+        "UNDIE": 5
+      },
+      "B10": {
+        "MCA": 0,
+        "ECONOMY": 0,
+        "WIL": 0,
+        "TW": 0,
+        "ACTOR_RECEPTION": 0,
+        "BELIEF_CULTURE": 0,
+        "MORTALITY": 0,
+        "UNDIE": 0
+      }
+    },
+    "pairs": {
+      "MORTALITY": [
+        5,
+        1,
+        1
+      ],
+      "ACTOR_RECEPTION": [
+        5,
+        5,
+        5
+      ],
+      "TW": [
+        5,
+        5,
+        5
+      ]
+    },
+    "errors": {
+      "B01 ACTOR_RECEPTION": 5,
+      "B01 institutional_interface_material": 5,
+      "B01 actor_reception_material": 5,
+      "B01 UNDIE": 3,
+      "B02 MORTALITY": 4,
+      "B02 UNDIE": 5,
+      "B02 institutional_interface_material": 5,
+      "B02 mortality_material": 4,
+      "B02 ECONOMY": 1,
+      "B02 economic_mechanism_material": 1,
+      "B05 institutional_interface_material": 5,
+      "B07 ACTOR_RECEPTION": 5,
+      "B07 institutional_interface_material": 5,
+      "B07 actor_reception_material": 5,
+      "B08 ACTOR_RECEPTION": 3,
+      "B08 institutional_interface_material": 5,
+      "B08 actor_reception_material": 3,
+      "B08 ECONOMY": 2,
+      "B08 economic_mechanism_material": 2,
+      "B09 belief_culture_material": 5,
+      "B09 WIL": 1
+    }
+  },
+  "V2": {
+    "controls_hits_required_permitted_extra": {
+      "MCA": [
+        30,
+        30,
+        0,
+        0
+      ],
+      "ECONOMY": [
+        5,
+        5,
+        0,
+        15
+      ],
+      "WIL": [
+        5,
+        5,
+        20,
+        0
+      ],
+      "TW": [
+        15,
+        15,
+        0,
+        0
+      ],
+      "ACTOR_RECEPTION": [
+        10,
+        10,
+        0,
+        17
+      ],
+      "BELIEF_CULTURE": [
+        0,
+        0,
+        4,
+        0
+      ],
+      "MORTALITY": [
+        10,
+        10,
+        0,
+        5
+      ],
+      "UNDIE": [
+        5,
+        5,
+        0,
+        0
+      ]
+    },
+    "conditions": {
+      "FP": 61,
+      "TP": 45,
+      "TN": 224
+    },
+    "stable": [
+      "B01",
+      "B02",
+      "B03",
+      "B04",
+      "B04b",
+      "B05",
+      "B06",
+      "B08",
+      "B10"
+    ],
+    "fixture": {
+      "B01": {
+        "MCA": 5,
+        "ECONOMY": 5,
+        "WIL": 5,
+        "TW": 5,
+        "ACTOR_RECEPTION": 5,
+        "BELIEF_CULTURE": 0,
+        "MORTALITY": 5,
+        "UNDIE": 0
+      },
+      "B02": {
+        "MCA": 5,
+        "ECONOMY": 5,
+        "WIL": 5,
+        "TW": 0,
+        "ACTOR_RECEPTION": 5,
+        "BELIEF_CULTURE": 0,
+        "MORTALITY": 5,
+        "UNDIE": 0
+      },
+      "B03": {
+        "MCA": 0,
+        "ECONOMY": 0,
+        "WIL": 0,
+        "TW": 0,
+        "ACTOR_RECEPTION": 0,
+        "BELIEF_CULTURE": 0,
+        "MORTALITY": 0,
+        "UNDIE": 0
+      },
+      "B04": {
+        "MCA": 5,
+        "ECONOMY": 0,
+        "WIL": 5,
+        "TW": 0,
+        "ACTOR_RECEPTION": 5,
+        "BELIEF_CULTURE": 0,
+        "MORTALITY": 0,
+        "UNDIE": 0
+      },
+      "B04b": {
+        "MCA": 0,
+        "ECONOMY": 0,
+        "WIL": 0,
+        "TW": 0,
+        "ACTOR_RECEPTION": 0,
+        "BELIEF_CULTURE": 0,
+        "MORTALITY": 0,
+        "UNDIE": 0
+      },
+      "B05": {
+        "MCA": 0,
+        "ECONOMY": 5,
+        "WIL": 5,
+        "TW": 0,
+        "ACTOR_RECEPTION": 0,
+        "BELIEF_CULTURE": 0,
+        "MORTALITY": 0,
+        "UNDIE": 0
+      },
+      "B06": {
+        "MCA": 0,
+        "ECONOMY": 0,
+        "WIL": 0,
+        "TW": 0,
+        "ACTOR_RECEPTION": 0,
+        "BELIEF_CULTURE": 0,
+        "MORTALITY": 0,
+        "UNDIE": 0
+      },
+      "B07": {
+        "MCA": 5,
+        "ECONOMY": 0,
+        "WIL": 0,
+        "TW": 5,
+        "ACTOR_RECEPTION": 2,
+        "BELIEF_CULTURE": 0,
+        "MORTALITY": 0,
+        "UNDIE": 0
+      },
+      "B08": {
+        "MCA": 5,
+        "ECONOMY": 5,
+        "WIL": 5,
+        "TW": 5,
+        "ACTOR_RECEPTION": 5,
+        "BELIEF_CULTURE": 0,
+        "MORTALITY": 5,
+        "UNDIE": 0
+      },
+      "B09": {
+        "MCA": 5,
+        "ECONOMY": 0,
+        "WIL": 0,
+        "TW": 0,
+        "ACTOR_RECEPTION": 5,
+        "BELIEF_CULTURE": 4,
+        "MORTALITY": 0,
+        "UNDIE": 5
+      },
+      "B10": {
+        "MCA": 0,
+        "ECONOMY": 0,
+        "WIL": 0,
+        "TW": 0,
+        "ACTOR_RECEPTION": 0,
+        "BELIEF_CULTURE": 0,
+        "MORTALITY": 0,
+        "UNDIE": 0
+      }
+    },
+    "pairs": {
+      "MORTALITY": [
+        5,
+        0,
+        0
+      ],
+      "ACTOR_RECEPTION": [
+        5,
+        5,
+        5
+      ],
+      "TW": [
+        5,
+        5,
+        5
+      ]
+    },
+    "errors": {
+      "B01 ECONOMY": 5,
+      "B01 ACTOR_RECEPTION": 5,
+      "B01 economic_mechanism_material": 5,
+      "B01 institutional_interface_material": 5,
+      "B01 actor_reception_material": 5,
+      "B02 ECONOMY": 5,
+      "B02 ACTOR_RECEPTION": 5,
+      "B02 MORTALITY": 5,
+      "B02 economic_mechanism_material": 5,
+      "B02 institutional_interface_material": 5,
+      "B02 actor_reception_material": 5,
+      "B02 mortality_material": 5,
+      "B05 institutional_interface_material": 5,
+      "B07 ACTOR_RECEPTION": 2,
+      "B07 actor_reception_material": 2,
+      "B08 ECONOMY": 5,
+      "B08 ACTOR_RECEPTION": 5,
+      "B08 economic_mechanism_material": 5,
+      "B08 institutional_interface_material": 5,
+      "B08 actor_reception_material": 5,
+      "B09 belief_culture_material": 4
+    },
+    "harness": [
+      "B01 5x MCA,ECONOMY,WIL,TW,ACTOR_RECEPTION,MORTALITY/economic_mechanism_material,institutional_interface_material,operational_conflict_material,actor_reception_material,mortality_material/",
+      "B02 5x MCA,ECONOMY,WIL,ACTOR_RECEPTION,MORTALITY/economic_mechanism_material,institutional_interface_material,actor_reception_material,mortality_material/",
+      "B03 5x //",
+      "B04 5x MCA,WIL,ACTOR_RECEPTION/institutional_interface_material,actor_reception_material/",
+      "B04b 5x //",
+      "B05 5x ECONOMY,WIL/economic_mechanism_material,institutional_interface_material/",
+      "B06 5x //",
+      "B07 2x MCA,TW,ACTOR_RECEPTION/operational_conflict_material,actor_reception_material/ | 3x MCA,TW/operational_conflict_material/",
+      "B08 5x MCA,ECONOMY,WIL,TW,ACTOR_RECEPTION,MORTALITY/economic_mechanism_material,institutional_interface_material,operational_conflict_material,actor_reception_material,mortality_material/",
+      "B09 1x MCA,ACTOR_RECEPTION,UNDIE/actor_reception_material/ | 4x MCA,ACTOR_RECEPTION,BELIEF_CULTURE,UNDIE/actor_reception_material,belief_culture_material/",
+      "B10 5x //",
+      "model n=55 recall=80/80 precision=104/141 bad=37 conditions=269/330 coverage=80/80 missing=0/770 invalid=0 unresolved=0 direct=141 final=141 available=55"
+    ]
+  }
+}

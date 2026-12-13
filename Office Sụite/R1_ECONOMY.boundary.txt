@@ -1,0 +1,1 @@
+ECONOMY: Apply only if the requested conclusion depends on how an economic mechanism works, such as pricing, financing, exchange or budget allocation. Scarcity, limited capacity and operational logistics alone do not qualify. Return FALSE if omitting economic reasoning leaves the answer unchanged.

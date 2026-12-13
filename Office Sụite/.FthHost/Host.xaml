@@ -1,0 +1,60 @@
+<Window x:Class="Host" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="FTH  /  Bàn biên tập" Width="1160" Height="820" MinWidth="920" MinHeight="650" Background="#F2F5F7" FontSize="14" FontFamily="Segoe UI">
+ <Window.Resources>
+  <Style TargetType="Button"><Setter Property="Padding" Value="9,5"/><Setter Property="Margin" Value="3"/><Setter Property="Background" Value="#164E55"/><Setter Property="Foreground" Value="White"/></Style>
+  <Style TargetType="TextBox"><Setter Property="Padding" Value="7"/><Setter Property="Margin" Value="3"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="AcceptsReturn" Value="True"/><Setter Property="VerticalScrollBarVisibility" Value="Auto"/></Style>
+  <Style TargetType="TextBlock"><Setter Property="Margin" Value="5"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
+ </Window.Resources>
+ <DockPanel Margin="12">
+  <DockPanel DockPanel.Dock="Bottom">
+   <Button DockPanel.Dock="Right" Name="CancelRun" Click="Cancel" Content="Hủy lượt" IsEnabled="False"/>
+   <TextBox Name="Status" IsReadOnly="True" Height="52" Text="Chọn thư mục Project Feather Core để bắt đầu."/>
+  </DockPanel>
+  <DockPanel Name="Body">
+   <DockPanel DockPanel.Dock="Top">
+    <Button Click="Choose" Content="Chọn FTH"/>
+    <Button Click="ConnectClick" Content="Kết nối Codex"/>
+    <ComboBox Name="Models" DisplayMemberPath="Name" Width="209" SelectionChanged="ModelChanged" Margin="4"/>
+    <TextBlock Text="Suy luận"/>
+    <ComboBox Name="Efforts" Width="100" Margin="4"/>
+    <TextBlock Name="LocationLabel" TextTrimming="CharacterEllipsis"/>
+   </DockPanel>
+   <Grid>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="4*"/><ColumnDefinition Width="5*"/></Grid.ColumnDefinitions>
+    <Grid.RowDefinitions><RowDefinition Height="3*"/><RowDefinition Height="2*"/></Grid.RowDefinitions>
+    <DockPanel>
+     <TextBlock DockPanel.Dock="Top" Text="TRAO ĐỔI   /   Bôi chọn đề xuất trong hội thoại" FontWeight="SemiBold"/>
+     <DockPanel DockPanel.Dock="Bottom"><Button DockPanel.Dock="Right" Click="ChatClick" Content="Gửi"/><TextBox Name="Input" Height="70"/></DockPanel>
+     <TextBox Name="History" IsReadOnly="True"/>
+    </DockPanel>
+    <DockPanel Grid.Row="1">
+     <DockPanel DockPanel.Dock="Top"><Button Click="CopySelection" Content="Lấy phần đã chọn"/><Button Click="CanonClick" Content="Accept Canon"/><TextBlock Text="Bản chọn có thể sửa"/></DockPanel>
+     <TextBox DockPanel.Dock="Top" Name="Draft" Height="82"/>
+     <TextBlock DockPanel.Dock="Top" Text="CANON ĐÃ NHẬN TRONG PHIÊN" FontWeight="SemiBold"/>
+     <TextBox Name="Accepted" IsReadOnly="True" Background="#E2F1EB"/>
+    </DockPanel>
+    <DockPanel Grid.Column="1">
+     <DockPanel DockPanel.Dock="Top">
+      <Button Click="OpenClick" Content="Mở đích"/>
+      <Button Click="SaveClick" Content="Lưu"/>
+      <Button Click="UndoClick" Content="Hoàn tác"/>
+      <Button Click="RedoClick" Content="Làm lại"/>
+      <Button DockPanel.Dock="Right" Click="FindClick" Content="Tìm"/>
+      <TextBox Name="Query" AcceptsReturn="False" Height="37"/>
+     </DockPanel>
+     <TextBlock Name="FileLabel" DockPanel.Dock="Top" Text="Chọn tệp lore và bôi đoạn cần thay."/>
+     <TextBox Name="Editor" FontFamily="Consolas" IsEnabled="False"/>
+    </DockPanel>
+    <DockPanel Grid.Column="1" Grid.Row="1">
+     <StackPanel Orientation="Horizontal" DockPanel.Dock="Top">
+      <Button Click="ApplyClick" Content="Apply to Lore"/>
+      <Button Name="Approve" Click="ApproveClick" Content="Accept Edit" IsEnabled="False"/>
+      <Button Name="Decline" Click="RejectClick" Content="Reject Edit" IsEnabled="False"/>
+     </StackPanel>
+     <TextBlock DockPanel.Dock="Top" Name="DiffLabel" Text="Phạm vi chỉ gồm đoạn đã bôi trong trình soạn thảo." TextWrapping="Wrap"/>
+     <UniformGrid Columns="2"><TextBox Name="Before" Background="#FFF0EA" IsReadOnly="True"/><TextBox Name="After" Background="#E4F6EC" IsReadOnly="True"/></UniformGrid>
+    </DockPanel>
+   </Grid>
+  </DockPanel>
+ </DockPanel>
+</Window>
