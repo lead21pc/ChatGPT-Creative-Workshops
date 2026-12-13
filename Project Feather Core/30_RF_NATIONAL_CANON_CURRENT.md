@@ -43,6 +43,8 @@ strongest bloc already seeks secession
 
 The relevant inner circle of the strongest bloc knows that the Trưởng công chúa's fetus is Prince 9's child. It sends the Trưởng công chúa and fetus to AetherFire for an alliance/patronage route, long-term dynastic leverage and a possible future-marriage route. That future marriage is an option, not a locked outcome, and does not erase MC2's agency.
 
+Theo `03`, đọc riêng hai nhóm quan hệ. Ý định ly khai có trước việc thao túng dẫn tới cái chết Prince 9 và việc dùng cái chết ấy làm lý do ly khai. Ở tuyến thai kỳ, nhóm biết thân thế thai nhi gửi mẹ và thai nhi sang AF với các mục tiêu đã nêu. Mục tiêu liên minh không định ngày hình thành liên minh. Mỗi tuyến giữ thứ tự chính (TRUNG_BÌNH). Khi đối chiếu hai tuyến (THÔ), thời điểm tương đối giữa cái chết, tình trạng thai kỳ, việc chuyển sang AF, hình thành liên minh và leo thang ly khai ngoài các quan hệ đã chốt vẫn mở (`92` AF-OPEN-019).
+
 Do not write “RF knew” for this information. Knowledge of pregnancy, father identity and the full operation differs among blocs and actors. The Trưởng công chúa's own knowledge of the manipulation remains `UNKNOWN`.
 
 

@@ -31,6 +31,8 @@ AetherFire mới thành lập khoảng **200 năm**. Trước khi AF tồn tại
 
 AetherFire được xây trên long mạch nơi Giant bị phong ấn. Mô tả cũ về thực thể cổ xưa/tận thế bị phong ấn giữ độc lập; danh tính so với Giant vẫn UNKNOWN, không đồng nhất chỉ vì cùng long mạch. Dòng Raging Phoenix của hoàng tộc có chức năng trấn áp/phong ấn liên quan tới cấu trúc này. Ontology huyết hệ và nguồn gốc Giant/tường lửa ở `01`; việc vận hành và thẩm quyền phong ấn ở `12_POLITICS_DYNASTIC_SECURITY_CURRENT.md`.
 
+Theo quy tắc niên biểu `03` và các khoảng ở `40` §2, phong ấn Giant có trước việc AF lập quốc trên long mạch. Chưa rõ hai mốc cách nhau bao lâu. Từ lập quốc đến hiện tại là khoảng mở dài xấp xỉ 200 năm. Chỉ giữ những diễn biến đã chốt.
+
 Phía Bắc AF được chặn bởi **tường lửa phát sinh từ phong ấn Giant**, có liên quan Raging Phoenix dưới long mạch. Sinh vật được phân loại không phải humanoid khi đi qua bị thiêu đốt liên tục và tiêu hao rất lớn sức mạnh/tinh thần. Không suy mọi chủng tộc phía Bắc đều non-humanoid hoặc firewall chắc chắn giết/ngăn mọi đối tượng. Dữ kiện độc lập hiện hành về huyết thống Raging Fire, bảo trì qua trụ tinh thể dưới lãnh thổ AF, chi phí và nhượng bộ chính trị–thương mại cho RF vẫn giữ; nguồn mới không xác nhận thêm ritual, actor cụ thể, authorization, chu kỳ hoặc điều kiện vô hiệu hóa, không gộp với Saint's Fresh thành một hợp đồng.
 
 ```text
@@ -113,6 +115,8 @@ Exact degree mà Hội đồng biết provenance thật của từng specialist,
 **CANON / SHARED PRE-DIVERGENCE STATE**
 
 Serpent Strike đã trà trộn vào POW-specialist pipeline **từ trước khi MC3 bị kéo vào Fiction 1** và đã có người lọt vào bên trong AF. Vì vậy infiltration này không phải hậu quả của HOPE/Clash #1; cả authored trajectory và live trajectory đều phải được đọc trên nền một state đã có Serpent Strike penetration từ trước, trừ khi một event sau đó thay đổi tình trạng đó.
+
+Mốc trà trộn và sự tồn tại của Tiring Slope chỉ khóa phần đã biết trước phân kỳ. Không đưa mọi hoạt động tại đó về trước Clash #1. Vị trí từng hoạt động trong Canon 1 hay Canon 2 còn mở nếu chưa được xác lập riêng.
 
 ### 20A.5 Z2–Z4 — strategic placement, sabotage production và teleport-gate vulnerability
 

@@ -2,6 +2,12 @@
 
 > Audit/control layer only. Part I summarizes the completed reconciliation. Part II preserves assertion-level conflicts, provenance, priority and resolutions.
 
+## Khóa cấu trúc niên biểu FTH — v0.1
+
+Theo yêu cầu tác giả và `FTH_DELTA_CHRONOLOGY_LOCK_v0.1.md`, `03` khóa cách đọc mốc, loại quan hệ, khoảng mở có ranh giới và độ phân giải trên bốn trục riêng. `01`, `10`, `12`, `14`, `30` và `40` áp dụng trong phạm vi từng miền. Khoảng mở không cấp quyền tự điền sự kiện.
+
+Không thêm lore, không đổi tuổi ML hay AF, không đổi kết quả Canon 1 hoặc Canon 2. Không đóng vấn đề nào trong `92`, không giải xung đột AF-WMG-CHRON-001 (CONFLICTED / CHRONOLOGY OPEN). Giả thuyết Clash #1 tác động toàn miền `0 → V0.5` vẫn là đề xuất chưa khóa, chưa thành canon.
+
 ## Đồng bộ tóm tắt ML sau nhập delta — 2026-11-27
 
 Tác giả chỉ ra §21 của `40` còn để toàn bộ kết quả xung đột là UNKNOWN dù §28 đã chốt ly khai/phân mảnh. Đối chiếu cùng file phát hiện §24 còn mô tả tương tự. Sửa hai bản tóm tắt theo đúng §28, gồm ly khai, Tây phân mảnh, Đông liên minh TE, phe hữu tuyên chiến AF và chặn ba cửa ngõ. UNKNOWN thu hẹp về phản ứng/quy tụ từng phe, địa lý/quản trị, custody tài sản/thánh vật, cơ chế split-self, phong tỏa và hệ quả sâu hơn.

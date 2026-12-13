@@ -7,6 +7,28 @@
 > Cross-domain owner boundary: Narrator, POV, and humor presentation is controlled by `AFM-005`; detailed dynastic politics and MC2 security pathway by `AFM-011`; actor/domain-specific current canon remains controlled by its relevant module.
 > Load mode: `FULL_FILE`
 
+## Quy tắc đọc niên biểu FTH
+
+**MỐC ĐÃ KHÓA ≠ TOÀN KHOẢNG ĐÃ KHÓA.** Quy tắc này áp dụng cho cả sơ đồ, công thức và tóm tắt ở các miền. Nguồn chủ quản từng miền vẫn quyết định nội dung.
+
+- **Mốc khóa** chỉ xác lập sự kiện, trạng thái hoặc tọa độ đã nêu, trên đúng trục và trong đúng canon.
+- **Quan hệ khóa** giữ nguyên loại. “A trước B” chỉ cho biết thứ tự. Không suy A gây ra B, hai việc liền nhau hay mất bao lâu. Phân biệt gây ra, cho phép, xảy ra trong, cùng nguồn và giao nhau tại một điểm.
+- **Khoảng mở có ranh giới** nằm giữa hai mốc hoặc trạng thái đã khóa. Khi ghi một khoảng, nêu hai biên, ràng buộc phải giữ, phần đã biết, phần chưa biết và xung đột nếu có. Giữ mọi chi tiết đã chốt bên trong. Sự im lặng của nguồn không chứng minh khoảng đó trống, cũng không cho phép tự điền sự kiện.
+- **Độ phân giải** đo mức chi tiết, không đo tầm quan trọng. `RẤT_THÔ` dùng cho hàng thế kỷ, tuổi quốc gia và mốc xấp xỉ lớn. `THÔ` dùng cho nhiều năm hoặc giai đoạn dài. `TRUNG_BÌNH` cho biết thứ tự chính nhưng thiếu ngày tháng hoặc bước trung gian. `MỊN` giữ quan hệ nhân quả trực tiếp hoặc chuỗi hành động gần nhau đã chốt. Một quan hệ mịn vẫn có thể chưa biết ngày.
+
+### Bốn trục độc lập
+
+| Trục | Mốc và quan hệ đã khóa | Phần còn mở giữa các mốc |
+| --- | --- | --- |
+| A · QUÁ_TRÌNH_SOẠN | MC1 và MC3 cùng làm Project Feather Core (THÔ). Đến V0.5 đã có quỹ đạo tử vong gốc của MC2 (TRUNG_BÌNH). MC1 viết tiếp lịch sử sau cái chết ấy tới V1.0. | Từ khởi đầu tới V0.5 và từ V0.5 tới V1.0 chưa có lịch soạn chi tiết. MC1 viết đầu và đuôi trước rồi hoàn thiện dần phần giữa (`12`). Hai đầu đã viết không ấn định một diễn biến duy nhất. |
+| B · NHÂN_QUẢ_FICTION_0 | Ở V0.5, MC3 bí mật dùng POC đưa HOPE vào, dẫn tới Clash #1 (MỊN). Giữ riêng các hệ quả đã chốt ở Phần II. Theo thứ tự này, Matriarch bị cưỡng ép chuyển đi sau Clash #1. | Giữa Clash #1 và lần chuyển ấy chưa biết thời lượng hay thứ tự của lần chuyển so với từng hoạt động sau Clash của MC1. |
+| C · LỊCH_SỬ_FICTION_1 | Matriarch xuất hiện khoảng 500 năm trước hiện tại. Các mốc từ đó đến hiện tại và xung đột AF-WMG-CHRON-001 được ghi tại `40` §2. | Tọa độ đến không định ngày cho Clash #1 hay cho MC3. Giữ riêng từng trường hợp chuyển tầng ở Phần IV, không mượn cơ chế hoặc thời điểm của nhau. |
+| D · HIỆN_THỰC_HÓA | Phân biệt nội dung đã viết, V1.0 được MC1 dùng Fictionize chạy thử trong Canon 1 và lịch sử sống của Canon 2 từ phân kỳ V0.5 tới vùng Clash #2. | Chưa định lượng thời gian từ hoàn tất bản thảo qua chạy thử. Hai canon cùng nguồn V0.5 vẫn có lịch sử riêng. Không quy đổi thời gian soạn hay chạy thử theo lịch sử sống. |
+
+Mốc xấp xỉ không ấn định ngày, cùng điểm bắt đầu hoặc thời lượng bằng không. Không gộp bốn trục thành một đồng hồ. **ĐỀ_XUẤT / CHƯA_KHÓA** cho giả thuyết Clash #1 tác động toàn miền `0 → V0.5` với các điểm đến khác nhau. Không suy quyền viết lại quá khứ, tùy chọn điểm rơi, thay đổi toàn bộ lịch sử trước V0.5 hay quy mọi khoảng mở cho Clash.
+
+Khi đối chiếu, xác định từng mốc, quan hệ, thời lượng và độ xấp xỉ trước khi kết luận có xung đột. Kiểm tra phần còn mở giữa các biên. Nếu giữ được mọi ràng buộc, chỉ đề xuất tăng độ phân giải. Nếu phải thay một mốc hoặc quan hệ, chỉ rõ chỗ cần tác giả quyết định riêng. Giữ `UNKNOWN`, `DEFERRED` và `CONFLICTED` cho đến khi có quyết định đó.
+
 
 ## Part I — Fiction layers, actors and ability boundaries
 
@@ -521,6 +543,8 @@ LIVE(V0.5)
 
 ### 7. Canon 1 — trajectory V1.0 của MC1
 
+Đọc chuỗi dưới đây như đồ thị thứ tự và nhân quả (TRUNG_BÌNH). Mỗi cặp nút nối nhau giới hạn một khoảng mở. Giữ quan hệ ghi trên cạnh và chi tiết đã chốt ở `12` §24A, `30` §24A0. Các bước trung gian, thứ tự tiết lộ và số năm chưa nêu vẫn mở.
+
 Canon 1 hiện thực hóa quỹ đạo gốc của V0.5. MC2 chết khi đang là Nữ hoàng. V1.0 phát triển lịch sử sau mốc tử vong đó.
 
 Chuỗi cốt lõi đã chốt:
@@ -578,7 +602,9 @@ Canon 1 không phải “false history”.
 
 ---
 
-### 9. Canon 2 — 5 năm sống từ V0.5
+### 9. Canon 2 — khoảng 5 năm sống từ V0.5
+
+Từ phân kỳ V0.5 tại Clash #1 tới vùng hiện tại quanh Clash #2 là khoảng mở ở độ phân giải THÔ. Khoảng năm năm đo lịch sử sống tích lũy của Canon 2. Không dùng nó làm tuổi Fiction 1, thời gian từ mọi hệ quả xuyên fiction, thời gian Elena theo học hoặc lịch chia sẵn từng năm. Các mốc chính ở §§14–14.1 có độ phân giải TRUNG_BÌNH. Hai tuyến Học viện và khủng hoảng khu vực chỉ nối theo các quan hệ đã nêu. Giữa từng cặp mốc, giữ phần đã biết và để mở diễn biến, khoảng cách chưa chốt, kể cả hiệu ứng POC trước Clash #2.
 
 Trong Fiction 1, V0.5 không được MC1 viết nửa sau trực tiếp.
 
@@ -597,7 +623,7 @@ V0.5
 → current Canon 2
 ```
 
-Trong 5 năm đó:
+Trong khoảng 5 năm đó:
 
 - Project Feather Core không đi đúng implementation của Canon 1;
 - MC2 còn sống qua mốc tử vong theo quỹ đạo Canon 1. POC làm lệch quỹ đạo và điều kiện tử vong từ V0.5 vẫn bị trì hoãn;
@@ -624,7 +650,7 @@ V1.0 là:
 AUTHORED COMPLETION
 ```
 
-Còn 5 năm là:
+Còn khoảng 5 năm là:
 
 ```text
 HISTORICAL ACCUMULATION
@@ -637,7 +663,7 @@ A(V0.5)
 = MC1 viết tiếp
 = V1.0 / Canon 1
 
-H(V0.5, HOPE, MC3, actors, institutions, 5y)
+H(V0.5, HOPE, MC3, actors, institutions, ≈5y)
 = current Canon 2
 ```
 
@@ -808,7 +834,7 @@ Phía Canon 2 đã có:
 
 ```text
 V0.5
-→ 5 năm live history
+→ khoảng 5 năm live history
 → MC2 còn sống
 → điều kiện tử vong từ V0.5 vẫn bị trì hoãn
 ```
@@ -911,7 +937,7 @@ MC1 đang gặp:
 ```text
 một world-state khác V1.0
 +
-một history 5 năm mình không biết
+một history khoảng 5 năm mình không biết
 +
 một số causal structure mình nhận ra
 +
@@ -1007,7 +1033,7 @@ Biết:
 
 Không biết khi vừa bị gọi:
 
-- 5 năm live history Canon 2;
+- khoảng 5 năm live history Canon 2;
 - institution đã tiến hóa ra sao;
 - POC đã làm divergence cụ thể thế nào;
 - phần nào Canon 1 còn active.
@@ -1100,7 +1126,7 @@ Fictionize session / stress test
 
 ```text
 persistent live Fiction 1
-→ actor/institution sống qua 5 năm
+→ actor/institution sống qua khoảng 5 năm
 ```
 
 Cả hai đều “đã xảy ra”, nhưng không theo cùng mode.
@@ -1301,7 +1327,7 @@ EXACT CANON-1 IMPLEMENTATION IS GUARANTEED.
 
 | Trục | Canon 1 — MC1 | Canon 2 — MC3/Fiction 1 |
 |---|---|---|
-| **Nguồn thông tin chính** | MC1 / V1.0 do MC1 hoàn thiện | MC3 + 5 năm live history trong Fiction 1 |
+| **Nguồn thông tin chính** | MC1 / V1.0 do MC1 hoàn thiện | MC3 + khoảng 5 năm live history trong Fiction 1 |
 | **Điểm bắt đầu tách** | tiếp tục từ project sau khi MC3 biến mất | can thiệp Proof of Concept ở ~V0.5 |
 | **Vai trò MC3** | MC1 nghĩ MC3 đã bỏ đi | MC3 bị kéo vào và trở thành actor lịch sử |
 | **AetherFire** | đi tới collapse cuối Arc 1 | vẫn tồn tại tại lúc MC1 được gọi |

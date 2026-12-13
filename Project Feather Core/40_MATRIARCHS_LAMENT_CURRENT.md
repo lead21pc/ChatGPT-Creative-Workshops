@@ -62,6 +62,20 @@ ML tồn tại trước AF khoảng 300 năm
 
 Tuổi ML khoảng 500 năm và AF khoảng 200 năm vẫn giữ. Matriarch đến Fiction 1 khoảng 500 năm trước rồi trải qua biến đổi, thờ phụng, ám sát và cộng đồng hình thành polity (§25). Mệnh đề đã xác nhận về việc bất bình của một số bộ phận AF góp phần vào vụ ám sát chưa thể xếp vào chuỗi này mà không thêm tiền đề. Giữ `CONFLICTED / CHRONOLOGY OPEN`; không tự tạo AF tiền thân, đổi tuổi, thêm Matriarch/vụ ám sát hoặc tráo chủ thể.
 
+### Các khoảng mở trên trục lịch sử Fiction 1
+
+Theo `03`, tuổi quốc gia và mốc đến xấp xỉ có độ phân giải RẤT_THÔ. Vụ ám sát, phong ấn và lập quốc được đặt theo thứ tự chính (TRUNG_BÌNH). Hai mốc cùng xấp xỉ 500 năm không buộc quá trình từ khi Matriarch đến tới khi ML hình thành diễn ra tức thời.
+
+| Khoảng và hai biên | Điều đã biết phải giữ | Phần chưa khóa |
+| --- | --- | --- |
+| W-A · Matriarch đến → bị ám sát | Năng lực chữa lành tương tác với phép thuật, thánh lực, sự thờ phụng và thần tính theo §25 | Khoảng cách giữa các bước và vấn đề tên “hệ phép thuật AetherFire” trong AF-ML-ORIGIN-006 |
+| W-B · Ám sát → ML năm 0 | Có tang thương thực sự, cộng đồng quanh di sản của bà rồi hình thành chính thể | Thời lượng và các bước chuyển chưa mô tả |
+| W-C · ML năm 0 → phong ấn Giant | Khoảng 300 năm, giữ các bên tham gia như sơ đồ trên | Lịch sử bên trong chưa được mô tả hết |
+| W-D · Phong ấn → AF lập quốc | AF lập quốc sau phong ấn trên long mạch (`10`) | Độ trễ chính xác và diễn biến trung gian |
+| W-E · AF lập quốc → hiện tại | AF khoảng 200 năm tuổi, ML khoảng 500 năm tuổi | Các diễn biến chưa ghi giữa hai biên |
+
+Xung đột giữa vai trò của một số bộ phận AF trong động cơ ám sát và thứ tự hình thành ML rồi AF vẫn là **AF-WMG-CHRON-001 — CONFLICTED / CHRONOLOGY OPEN**. Không dùng bất kỳ khoảng nào trong bảng để dung hòa hai nhóm mệnh đề.
+
 ---
 
 ## 3. Cơ cấu quyền lực

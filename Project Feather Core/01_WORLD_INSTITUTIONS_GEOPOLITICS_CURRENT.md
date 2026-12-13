@@ -451,7 +451,9 @@ Serpent Strike is not part of the Academy. It exploits the apparent-POW-to-Mage-
 - ML is approximately 500 years old; AetherFire is approximately 200 years old.
 - ML participated in the sealing event before AetherFire's foundation. An RF/Raging Fire actor also participated, but the exact lineage/union/member-state level remains `UNKNOWN`.
 
-Matriarch là người/esper chữa lành từ Fiction 0, đến Fiction 1 khoảng 500 năm trước theo thứ tự phía Fiction 0 sau Clash #1. Bà có thánh lực, thần tính thật, đã bị ám sát; thi hài bí mật dưới Thần điện trung tâm vẫn là nguồn lực. Saintess và một số tác nhân tôn giáo cấp trong biết; không suy toàn ML/AF/Under Tides biết. `40` giữ nguồn gốc/tôn giáo, `03` giữ timeline interface.
+Matriarch là người/esper chữa lành từ Fiction 0, bị cưỡng ép chuyển đi sau Clash #1 theo thứ tự nhân quả Fiction 0. Bà xuất hiện trong Fiction 1 khoảng 500 năm trước hiện tại. Bà có thánh lực, thần tính thật, đã bị ám sát; thi hài bí mật dưới Thần điện trung tâm vẫn là nguồn lực. Saintess và một số tác nhân tôn giáo cấp trong biết; không suy toàn ML/AF/Under Tides biết. `40` giữ nguồn gốc/tôn giáo, `03` giữ timeline interface.
+
+Áp dụng [quy tắc đọc niên biểu FTH](03_METAFICTION_CANON_TIMELINE_CURRENT.md#quy-tắc-đọc-niên-biểu-fth) ở mọi giao diện xuyên quốc gia. Chỉ nối các mốc theo quan hệ mà nguồn chủ quản đã xác lập. Không xếp các tuyến độc lập thành một chuỗi kín.
 
 Khung hiện hành ở `40` §26 tách xác minh lời thề, quyền tiếp cận ân điển và trừng phạt thể chế; không có oath/mass-rebellion kill-switch tự động. Tên hệ/thủ tục/capability cụ thể còn UNKNOWN; ba lớp nhà nước–Thần điện–Under Tides và các actor độc lập không bị nhập làm một. Hệ mới không thay access gate Saint's Fresh hoặc hoàn thiện luật ML.
 

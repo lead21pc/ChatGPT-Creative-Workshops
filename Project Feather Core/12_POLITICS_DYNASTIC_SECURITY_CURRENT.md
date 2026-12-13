@@ -278,6 +278,8 @@ viết đầu và đuôi trước
 
 MC3 đi vào Fiction 1 sau khi can thiệp ở V0.5. Canon 2 tích lũy khoảng năm năm lịch sử sống trước Clash #2 trong khi điều kiện tử vong của MC2 từ V0.5 vẫn bị trì hoãn. Tiến trình sụp đổi nhà nước 5–8 năm ở §25 là ràng buộc chính trị riêng.
 
+Theo `03`, hai khoảng này không mặc nhiên chung điểm đầu hay điểm cuối. Không lấy thời gian đã sống trong Canon 2 để tính thời gian còn lại đến thay chế độ. Từ khủng hoảng ML–TE qua áp lực gọi Elena về, Rumor B, thử vượt biên, phản quốc đến giam giữ, giữ thứ tự và quan hệ đã nêu ở phần Canon 2 bên dưới. Thời điểm từng bước và các đoạn chuyển tiếp chưa mô tả vẫn mở.
+
 Vì vậy trajectory sụp đổi 5–8 năm phải được thiết kế **hợp logic chính trị hiện tại**, nhưng đồng thời nó là một quả bom chậm cấp story: nếu không tồn tại tension hướng tới một trạng thái giải quyết, Fiction 1 có nguy cơ rơi vào vòng lặp nội dung không hồi kết.
 
 Điều này **không** có nghĩa mọi chi tiết phải hội tụ lại Canon 1. Cách AetherFire sụp, ai thắng, MC2 sống/chết và chính thể sau đó vẫn phải được sinh từ world-state và agency hiện tại.
