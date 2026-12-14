@@ -119,12 +119,14 @@ public partial class Host
             };
             StyleDocument(doc);
             doc.View.TextChanged+=(_,_)=>{
-                if(review.Pending?.Source==doc.Saved) { ClearPreview(); Status.Text="Đã hủy đề xuất vì tệp đích thay đổi."; }
+                if(review.Pending?.Source==doc.Saved) { ClearPreview(); SetReviewBlocked("Không thể ghi · tệp đích đã thay đổi. Hãy tạo lại bản sửa trên căn cứ mới."); Status.Text="Đã hủy đề xuất vì tệp đích thay đổi."; }
                 doc.Caption(doc.Label.Text);
                 readingTimer.Stop();readingTimer.Start();
                 UpdateState();
             };
             doc.View.TextArea.SelectionChanged+=(_,_)=>UpdateLocation();
+            doc.View.TextArea.GotKeyboardFocus+=(_,_)=>UpdateFthKeyIndicator();
+            doc.View.TextArea.LostKeyboardFocus+=(_,_)=>UpdateFthKeyIndicator();
             Tabs.Items.Add(doc);
             RefreshTabCaptions();
         }
@@ -133,7 +135,48 @@ public partial class Host
         RecentNodes();
         if (deferFocus) FocusEditorDeferred();
         else doc.View.Focus();
-        Status.Text=doc.View.IsReadOnly?"Chỉ đọc · "+(Current.GitError??"Chỉ ghi lore NN_*_CURRENT.md tại gốc (00–89)."):"Chọn đoạn cần cập nhật rồi mở Canon.";
+        UpdateDocumentStates();
+        Status.Text=doc.View.IsReadOnly?$"Đã mở (chỉ đọc) · {doc.Relative}":"Chọn đoạn cần cập nhật rồi mở Canon.";
+    }
+    bool IsFthKeyActive()=>Active is {} d && !d.View.IsReadOnly && d.View.TextArea.IsKeyboardFocused;
+    void UpdateFthKeyIndicator()
+    {
+        if(FthKeyBadge==null || FthKeyText==null) return;
+        if(Active==null){
+            FthKeyBadge.Visibility=Visibility.Collapsed;
+            FthKeyBadge.Tag="Hidden";
+            return;
+        }
+        bool active=IsFthKeyActive();
+        FthKeyBadge.Visibility=Visibility.Visible;
+        FthKeyBadge.Opacity=active?1.0:0.58;
+        FthKeyBadge.Tag=active?"Active":"Inactive";
+        FthKeyBadge.SetResourceReference(Border.BackgroundProperty,active?"DiffAdd":"Surface");
+        FthKeyBadge.SetResourceReference(Border.BorderBrushProperty,active?"Accent":"Border");
+        FthKeyText.SetResourceReference(TextBlock.ForegroundProperty,active?"Accent":"TextMuted");
+    }
+    void UpdateReadOnlyStrip()
+    {
+        if(ReadOnlyStrip==null || ReadOnlyReason==null) return;
+        if(Active is not {} d || !d.View.IsReadOnly){
+            ReadOnlyStrip.Visibility=Visibility.Collapsed;
+            ReadOnlyStrip.ToolTip=null;
+            return;
+        }
+        ReadOnlyStrip.Visibility=Visibility.Visible;
+        if(space?.GitError!=null){
+            ReadOnlyReason.Text="Chỉ đọc · Git hiện không khả dụng cho workspace này";
+            ReadOnlyStrip.ToolTip=space.GitError;
+        }
+        else{
+            ReadOnlyReason.Text="Chỉ đọc · chỉ cho phép ghi lore NN_*_CURRENT.md tại gốc (00–89)";
+            ReadOnlyStrip.ToolTip=null;
+        }
+    }
+    void UpdateDocumentStates()
+    {
+        UpdateReadOnlyStrip();
+        UpdateFthKeyIndicator();
     }
     static bool IsInsideTabHeader(DependencyObject? source)
     {
@@ -165,6 +208,7 @@ public partial class Host
             Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded,()=>{
                 Active?.BringIntoView();
                 if(Active!=null && Mode.SelectedIndex!=1 && Keyboard.FocusedElement is TabItem) Active.View.Focus();
+                UpdateFthKeyIndicator();
             });
         }
     }

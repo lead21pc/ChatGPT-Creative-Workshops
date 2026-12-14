@@ -83,13 +83,15 @@ public partial class Host
         if(msg.Role=="Codex")ActionButton("Chọn → Nháp",()=>Capture(rich.Selection.Text));
         bar.Children.Add(new TextBlock{Text=msg.Role,Margin=new Thickness(5),FontWeight=FontWeights.SemiBold,Foreground=ColorOf("Accent")});
         panel.Children.Add(bar);panel.Children.Add(rich);
-        Messages.Children.Add(new Border{Child=panel,CornerRadius=new CornerRadius(8),Margin=new Thickness(2,5,2,5),
+        Messages.Children.Add(new Border{Child=panel,CornerRadius=new CornerRadius(8),Margin=new Thickness(0,4,0,4),
+            BorderBrush=ColorOf("Border"),BorderThickness=new Thickness(1),
             Background=ColorOf(msg.Role=="Lỗi"?"Minus":msg.Role=="Codex"?"Card":"Base")});
     }
     void Capture(string text)
     {
         if(string.IsNullOrWhiteSpace(text)){Status.Text="Bôi phần đề xuất cần giữ trong câu trả lời.";return;}
         Proposal.Text=Draft.Text=text.TrimEnd('\r','\n');PanelTabs.SelectedIndex=1;Draft.Focus();
+        Status.Text="Đã chép sang Bản nháp Canon (chưa chấp nhận).";
     }
     void ClearInput(object s,RoutedEventArgs e)=>Input.Clear();
     void Disconnect()
@@ -97,7 +99,7 @@ public partial class Host
         client?.Dispose();client=null;
         foreach(Conversation session in Chats.Items)session.Thread=null;
         Models.ItemsSource=Efforts.ItemsSource=null;
-        Connection.Text="Chưa kết nối";Link.Content="Kết nối";StopLink.IsEnabled=false;
+        Connection.Text="Ngoại tuyến";Link.Content="Kết nối";StopLink.IsEnabled=false;
     }
     void Unlink(object s,RoutedEventArgs e){Disconnect();Status.Text="Đã ngắt Codex.";}
     async Task Run(Func<Task> action)
@@ -130,7 +132,7 @@ public partial class Host
             running=null;
             Busy.Visibility=Visibility.Collapsed;
             SessionBar.IsEnabled=true;Again.IsEnabled=review.After!=null;
-            if(client!=null)Connection.Text="OpenAI · ChatGPT ✓";
+            if(client!=null)Connection.Text="Đã kết nối";
             Network.IsEnabled=RootButton.IsEnabled=NewButton.IsEnabled=SendButton.IsEnabled=ApplyButton.IsEnabled=true;
             CancelRun.IsEnabled=false;
         }

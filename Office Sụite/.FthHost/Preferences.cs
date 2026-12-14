@@ -69,6 +69,7 @@ public partial class Host
         Set("TextMuted","#5C6B7E","#99A8BA");
         Set("Border","#E1E6ED","#2B3340");
         Set("Accent","#0A7463","#5FD3C0");
+        Set("AccentText","#FFFFFF","#0D161A");
         Set("Danger","#B83B3B","#F07575");
         Set("DiffAdd","#D9F5E9","#163F34");
         Set("DiffRemove","#FFE1DF","#4D242B");

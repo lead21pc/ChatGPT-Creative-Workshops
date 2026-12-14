@@ -52,10 +52,18 @@ public partial class Host : Window
     void UpdateState()
     {
         UpdateLocation();
-        Counts.Text=$"{Documents.Count(d=>d.Dirty)} chưa lưu   ·   Canon {(review.Canon==null?"—":"✓")}   ·   Bản sửa {(review.Pending==null?"—":"1")}";
-        CanonLabel.Text=review.Canon==null?"Chưa nhận canon":"ACCEPTED CANON";
-        CanonButton.Content=review.Canon==null?"Nhận canon":"Thay canon đã nhận";
+        UpdateDocumentStates();
+        int dirtyCount=Documents.Count(d=>d.Dirty);
+        Counts.Text=dirtyCount==0?"":$"{dirtyCount} chưa lưu";
+        bool hasCanon=review.Canon!=null;
+        CanonLabel.Text=hasCanon?"CANON ĐÃ CHẤP NHẬN":"CHƯA CHẤP NHẬN CANON";
+        CanonButton.Content=hasCanon?"Thay thế Canon":"Chấp nhận Canon";
+        CanonAcceptedBadge.Visibility=hasCanon?Visibility.Visible:Visibility.Collapsed;
+        CanonNotWrittenBadge.Visibility=hasCanon?Visibility.Visible:Visibility.Collapsed;
         Accepted.Text=review.Canon??"";
+        ReviewStatusText.Text=review.Pending!=null && review.After!=null?"Chờ duyệt ghi":
+            review.Pending!=null?"Đang tạo đề xuất…":
+            ReviewBlockedStrip.Visibility==Visibility.Visible?"Đã chặn ghi":"Chưa có đề xuất";
     }
     void Try(Action action)
     {
@@ -66,7 +74,7 @@ public partial class Host : Window
     {
         Status.Text=ex.Message;
         if(ex is not StaleException || Active is not {} d) return;
-        if(review.Pending?.Source==d.Saved) ClearPreview();
+        if(review.Pending?.Source==d.Saved) { ClearPreview(); SetReviewBlocked("Không thể ghi · tệp trên đĩa đã thay đổi."); }
         d.Stale=true;Stale.Visibility=Visibility.Visible;
     }
     void SelectRoot(string path)
@@ -87,10 +95,12 @@ public partial class Host : Window
         foreach(var box in new[]{Draft,Accepted,Input,Query,ReplaceWith,Line})
         {box.Clear();box.IsUndoEnabled=false;box.IsUndoEnabled=true;}
         Search.Visibility=Visibility.Collapsed;
+        ReadOnlyStrip.Visibility=Visibility.Collapsed;
         Stale.Visibility=Visibility.Collapsed;
         ResetWorkspaceSearch();
         SyncSettingsUI();
         ClearPreview();
+        UpdateDocumentStates();
         LocationLabel.ToolTip=$"{next.Root}     /     Git · {next.GitLabel}";
         LocationLabel.Text=Path.GetFileName(next.Root);
         Status.Text=next.GitError??"Nhấp đúp vào tệp để mở.";

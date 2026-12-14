@@ -37,13 +37,20 @@ public partial class Host
         review.ClearCanon(); ClearPreview();
         Status.Text="Đã xóa canon và hủy bản sửa chờ duyệt.";
     }
+    void SetReviewBlocked(string? reason)
+    {
+        bool blocked=!string.IsNullOrWhiteSpace(reason);
+        ReviewBlockedStrip.Visibility=blocked?Visibility.Visible:Visibility.Collapsed;
+        ReviewBlockedText.Text=reason??"";
+        UpdateState();
+    }
     void ClearPreview()
     {
         review.Reject();
         Changes.ItemsSource=null;Again.IsEnabled=false;
         Approve.IsEnabled=Decline.IsEnabled=false;
         DiffLabel.Text="Chưa có đề xuất. Chọn đoạn trong lore rồi mở Canon.";
-        UpdateState();
+        SetReviewBlocked(null);
     }
     async void Regenerate(object s,RoutedEventArgs e)=>await RegenerateCurrent();
     async Task RegenerateCurrent()
@@ -74,6 +81,7 @@ public partial class Host
             DiffLabel.Text=$"{r.Name} · dòng {Row(r.Start)}–{Row(r.Start+r.Count-1)} · UTF-16 [{r.Start}, {r.Start+r.Count})\n− Trước {rows.Count(x=>x.Sign=="-")}   + Sau {rows.Count(x=>x.Sign=="+")}";
             PanelTabs.SelectedIndex=2;
             if(rows.FirstOrDefault(x=>x.Sign!=" ") is {} first)Changes.ScrollIntoView(first);
+            SetReviewBlocked(null);
             Approve.IsEnabled=Decline.IsEnabled=true;
             Status.Text="Kiểm tra vùng thay thế trước khi ghi.";
         }
@@ -100,7 +108,8 @@ public partial class Host
         Tabs.SelectedItem=d;
         int length=review.After!.Length;
         try { review.AcceptEdit(d.Saved,d.View.Text); }
-        catch { ClearPreview();throw; }
+        catch(Exception ex) { ClearPreview(); SetReviewBlocked("Không thể ghi · "+ex.Message); throw; }
+        SetReviewBlocked(null);
         Approve.IsEnabled=Decline.IsEnabled=false;
         Again.IsEnabled=false;
         DiffLabel.Text+=" · Đã ghi";
