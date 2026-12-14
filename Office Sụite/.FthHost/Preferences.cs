@@ -22,8 +22,11 @@ sealed class Preferences
     {
         try {
             var p=JsonSerializer.Deserialize<Preferences>(File.ReadAllText(path));
-            if(p is {Roots:not null,Recent:not null,Open:not null,Model:not null,Effort:not null,Size:>=11 and <=32}
-                && p.Roots.Concat(p.Recent).Concat(p.Open).All(x=>!string.IsNullOrEmpty(x))) return p;
+            if(p is {Theme:not null,Roots:not null,Recent:not null,Open:not null,Model:not null,Effort:not null,Size:>=11 and <=32}
+                && p.Roots.Concat(p.Recent).Concat(p.Open).All(x=>!string.IsNullOrEmpty(x))) {
+                if(p.Theme is not ("Hệ thống" or "Sáng" or "Tối")) p.Theme="Hệ thống";
+                return p;
+            }
         } catch(Exception) {}
         return new();
     }
@@ -110,7 +113,11 @@ public partial class Host
         var model=Choice("Model ưu tiên",models.Select(m=>m.Name).Append(prefs.Model).Distinct(),prefs.Model);
         var effort=Choice("Suy luận",new[]{prefs.Effort},prefs.Effort);
         void Map(){
-            if(models.FirstOrDefault(m=>m.Name==(string)model.SelectedItem) is not {} m) return;
+            if(models.FirstOrDefault(m=>m.Name==(string)model.SelectedItem) is not {} m){
+                effort.ItemsSource=new[]{prefs.Effort};
+                effort.SelectedItem=prefs.Effort;
+                return;
+            }
             effort.ItemsSource=m.Efforts;effort.SelectedItem=m.Level(prefs.Effort);
         }
         Map();model.SelectionChanged+=(_,_)=>Map();

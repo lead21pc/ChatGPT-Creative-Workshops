@@ -60,7 +60,11 @@ public partial class Host
         var dialog=new OpenFileDialog{InitialDirectory=Current.Root,Filter="Văn bản|*.md;*.txt;*.json|Tất cả|*.*",Multiselect=true};
         if(dialog.ShowDialog(this)==true) foreach(var path in dialog.FileNames) OpenFile(path);
     });
-    void OpenFile(string path)
+    void OpenFile(string path) => OpenFile(path, false);
+    void FocusEditorDeferred() => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => {
+        if (Active != null && !Flyout.IsVisible) Active.View.Focus();
+    });
+    void OpenFile(string path, bool deferFocus)
     {
         path=Current.Target(path);
         var doc=Documents.FirstOrDefault(d=>d.Saved.PathName.Equals(path,StringComparison.OrdinalIgnoreCase));
@@ -80,7 +84,8 @@ public partial class Host
         Tabs.SelectedItem=doc;
         Preferences.Remember(prefs.Recent,path,16);
         RecentNodes();
-        doc.View.Focus();
+        if (deferFocus) FocusEditorDeferred();
+        else doc.View.Focus();
         Status.Text=doc.View.IsReadOnly?"Chỉ đọc · "+(Current.GitError??"Chỉ ghi lore NN_*_CURRENT.md tại gốc (00–89)."):"Chọn đoạn cần cập nhật rồi mở Canon.";
     }
     void TabChanged(object s,SelectionChangedEventArgs e)
@@ -158,16 +163,17 @@ public partial class Host
     void UndoClick(object s,RoutedEventArgs e){if(Active!=null && Editor.CanUndo) Editor.Undo();}
     void RedoClick(object s,RoutedEventArgs e){if(Active!=null && Editor.CanRedo) Editor.Redo();}
     void ShowFind(object s,RoutedEventArgs e){Search.Visibility=Visibility.Visible; Query.Focus();Query.SelectAll();}
-    void HideFind(object s,RoutedEventArgs e)=>Search.Visibility=Visibility.Collapsed;
-    void FindKey(object s,KeyEventArgs e){if(e.Key==Key.Enter){e.Handled=true;FindClick(s,e);}}
-    void FindClick(object s,RoutedEventArgs e)
+    void HideFind(object s,RoutedEventArgs e){Search.Visibility=Visibility.Collapsed;Active?.View.Focus();}
+    void FindKey(object s,KeyEventArgs e){if(e.Key==Key.Enter){e.Handled=true;FindNext(true);}}
+    void FindClick(object s,RoutedEventArgs e)=>FindNext(false);
+    void FindNext(bool deferFocus)
     {
         if(Active==null || Query.Text.Length==0) return;
         var text=Editor.Text;
         var i=text.IndexOf(Query.Text,Editor.SelectionStart+Editor.SelectionLength,StringComparison.OrdinalIgnoreCase);
         if(i<0) i=text.IndexOf(Query.Text,StringComparison.OrdinalIgnoreCase);
         if(i<0) {Status.Text="Không tìm thấy.";return;}
-        Jump(Row(i),i,Query.Text.Length);
+        Jump(Row(i),i,Query.Text.Length,deferFocus);
     }
     void ReplaceClick(object s,RoutedEventArgs e)=>Try(()=>{
         if(Active==null || Editor.IsReadOnly || Query.Text.Length==0) return;
@@ -179,16 +185,19 @@ public partial class Host
         }
         FindClick(s,e);
     });
-    void GoLine(object s,RoutedEventArgs e)
+    void GoLine(object s,RoutedEventArgs e)=>GoToLine(false);
+    void GoToLine(bool deferFocus)
     {
         if(Active==null || !int.TryParse(Line.Text,out int n) || n<1 || n>Editor.LineCount) {Status.Text="Số dòng không hợp lệ.";return;}
-        Jump(n,Editor.Document.GetLineByNumber(n).Offset,0);
+        Jump(n,Editor.Document.GetLineByNumber(n).Offset,0,deferFocus);
     }
     int Row(int offset)=>Editor.Document.GetLineByOffset(offset).LineNumber;
-    void Jump(int n,int start,int length)
+    void Jump(int n,int start,int length,bool deferFocus=false)
     {
         if(Mode.SelectedIndex==1)Mode.SelectedIndex=0;
-        Editor.Focus();Editor.Select(start,length);Editor.ScrollToLine(n);
+        if(deferFocus)FocusEditorDeferred();
+        else Editor.Focus();
+        Editor.Select(start,length);Editor.ScrollToLine(n);
     }
     void Previous(object s,RoutedEventArgs e)
     {
@@ -202,9 +211,10 @@ public partial class Host
     void ReplaceAll(object s,RoutedEventArgs e)=>Try(()=>{
         if(Active==null || Editor.IsReadOnly || Query.Text.Length==0)return;
         var text=Editor.Text.Replace(Query.Text,ReplaceWith.Text,StringComparison.OrdinalIgnoreCase);
+        if(text==Editor.Text){Status.Text="Không tìm thấy.";return;}
         Editor.Document.Replace(0,Editor.Document.TextLength,text);
     });
-    void LineKey(object s,KeyEventArgs e){if(e.Key==Key.Enter){e.Handled=true;GoLine(s,e);}}
+    void LineKey(object s,KeyEventArgs e){if(e.Key==Key.Enter){e.Handled=true;GoToLine(true);}}
     void Keep(object s,RoutedEventArgs e){Stale.Visibility=Visibility.Collapsed;Status.Text="Đã giữ bản soạn. Nạp lại trước khi ghi nếu căn cứ đã đổi.";}
     void Compare(object s,RoutedEventArgs e)=>Try(()=>{
         if(Active==null)return;
@@ -257,13 +267,18 @@ public partial class Host
     }
     void Keys(object s,KeyEventArgs e)
     {
-        if(e.Key==Key.Escape) {if(Flyout.IsVisible)Dismiss(s,e);else if(Search.IsVisible)HideFind(s,e);else if(running!=null)Cancel(s,e);e.Handled=true;return;}
+        if(e.Key==Key.Escape) {
+            if(Flyout.IsVisible){Dismiss(s,e);e.Handled=true;}
+            else if(Search.IsVisible){HideFind(s,e);e.Handled=true;}
+            else if(running!=null){Cancel(s,e);e.Handled=true;}
+            return;
+        }
         if(!Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) return;
         if(Flyout.IsVisible || space==null)return;
         bool shift=Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
         switch(e.Key)
         {
-            case Key.Tab: if(Tabs.Items.Count>0)Tabs.SelectedIndex=(Tabs.SelectedIndex+1)%Tabs.Items.Count;break;
+            case Key.Tab: if(Tabs.Items.Count>0)Tabs.SelectedIndex=(Tabs.SelectedIndex+(shift?-1:1)+Tabs.Items.Count)%Tabs.Items.Count;break;
             case Key.P: if(shift)CommandsClick(s,e);else QuickClick(s,e);break;
             case Key.F when shift: GlobalClick(s,e);break;
             case Key.O: OpenClick(s,e);break;

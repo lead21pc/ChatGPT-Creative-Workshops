@@ -46,11 +46,11 @@
       <ComboBox VerticalAlignment="Center" Margin="2" x:Name="Outline" Width="142" SelectionChanged="JumpHeading" ToolTip="Mục lục" DisplayMemberPath="Title"/>
      </WrapPanel>
      <WrapPanel DockPanel.Dock="Top" x:Name="Search" Visibility="Collapsed" Margin="4">
-      <TextBox VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" Margin="2" Padding="7,5" Width="138" x:Name="Query" ToolTip="Tìm chuỗi" KeyDown="FindKey"/>
+      <TextBox VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" Margin="2" Padding="7,5" Width="138" x:Name="Query" ToolTip="Tìm chuỗi" PreviewKeyDown="FindKey"/>
       <Button Padding="9,4" Margin="2" Cursor="Hand" Content="↑" Click="Previous"  /><Button Padding="9,4" Margin="2" Cursor="Hand" Content="↓" Click="FindClick"  />
       <TextBox VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" Margin="2" Padding="7,5" Width="125" x:Name="ReplaceWith" ToolTip="Thay bằng"/>
       <Button Padding="9,4" Margin="2" Cursor="Hand" Content="Thay" Click="ReplaceClick"  /><Button Padding="9,4" Margin="2" Cursor="Hand" Content="Thay hết" Click="ReplaceAll"  />
-      <TextBox VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" Margin="2" Padding="7,5" Width="60" x:Name="Line" ToolTip="Số dòng" KeyDown="LineKey"/>
+      <TextBox VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" Margin="2" Padding="7,5" Width="60" x:Name="Line" ToolTip="Số dòng" PreviewKeyDown="LineKey"/>
       <Button Padding="9,4" Margin="2" Cursor="Hand" Content="Tới dòng" Click="GoLine"  /><Button Padding="9,4" Margin="2" Cursor="Hand" Content="×" Click="HideFind"  />
      </WrapPanel>
      <WrapPanel DockPanel.Dock="Top" x:Name="Stale" Visibility="Collapsed" Background="{DynamicResource Minus}">
@@ -152,9 +152,9 @@
     <DockPanel>
      <DockPanel DockPanel.Dock="Top"><Button Padding="9,4" Margin="2" Cursor="Hand" Content="×" Click="Dismiss"  DockPanel.Dock="Right"/><TextBlock x:Name="PickerTitle" FontSize="18" FontWeight="SemiBold"/></DockPanel>
      <CheckBox DockPanel.Dock="Top" x:Name="Archive" Content="Gồm Source_Archive" Margin="4"/>
-     <TextBox VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" Margin="2" Padding="7,5" DockPanel.Dock="Top" x:Name="Filter" TextChanged="FilterChanged" KeyDown="PickerKey"/>
+     <TextBox VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" Margin="2" Padding="7,5" DockPanel.Dock="Top" x:Name="Filter" TextChanged="FilterChanged" PreviewKeyDown="PickerKey"/>
      <TextBlock x:Name="Hint" DockPanel.Dock="Bottom" Style="{StaticResource Label}"/>
-     <ListBox x:Name="Results" DisplayMemberPath="Title" KeyDown="PickerKey" PreviewMouseLeftButtonUp="PickClick"/>
+     <ListBox x:Name="Results" DisplayMemberPath="Title" PreviewKeyDown="PickerKey" PreviewMouseLeftButtonUp="PickClick"/>
     </DockPanel>
    </Border>
   </Grid>

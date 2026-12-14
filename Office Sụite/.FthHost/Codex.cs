@@ -3,6 +3,23 @@ record Model(string Name,string[] Efforts,string Default,bool Preferred)
     public string Level(string preferred)=>Efforts.Contains(preferred)?preferred:Efforts.Contains(Default)?Default:Efforts[0];
     public static Model Choose(List<Model> models,string preferred)=>models.FirstOrDefault(m=>m.Name==preferred)??
         models.FirstOrDefault(m=>m.Name=="gpt-6.1-sol")??models.FirstOrDefault(m=>m.Preferred)??models[0];
+    public static List<Model> ParseModels(JsonArray? data)
+    {
+        List<Model> models=[];
+        if(data==null) return models;
+        foreach(var item in data)
+        {
+            if(item is not JsonObject m) continue;
+            if((bool?)m["hidden"]==true) continue;
+            if(m["model"]?.ToString() is not string name || string.IsNullOrWhiteSpace(name)) continue;
+            if(m["supportedReasoningEfforts"] is not JsonArray effortArray) continue;
+            var efforts=effortArray.Select(e=>e?["reasoningEffort"]?.ToString()).Where(s=>!string.IsNullOrWhiteSpace(s)).Select(s=>s!).ToArray();
+            if(efforts.Length==0) continue;
+            string fallback=(string?)m["defaultReasoningEffort"]??efforts[0];
+            models.Add(new(name,efforts,fallback,(bool?)m["isDefault"]==true));
+        }
+        return models;
+    }
 }
 
 sealed class Codex : IDisposable
@@ -42,7 +59,11 @@ sealed class Codex : IDisposable
         while(true)
         {
             var line=await process.StandardOutput.ReadLineAsync() ?? throw new IOException("Codex đã dừng. "+lastError);
-            var msg=JsonNode.Parse(line)!;
+            if(string.IsNullOrWhiteSpace(line)) continue;
+            JsonNode? msg;
+            try { msg=JsonNode.Parse(line); }
+            catch(JsonException ex) { throw new IOException("Codex trả JSON không hợp lệ. "+lastError,ex); }
+            if(msg is not JsonObject) throw new IOException("Codex trả thông điệp không hợp lệ. "+lastError);
             if(msg["id"]!=null && msg["method"]!=null)
             {
                 await Send(new {id=msg["id"],error=new {code=-32601,message="Không cho phép công cụ hoặc cấp quyền."}});
@@ -74,13 +95,7 @@ sealed class Codex : IDisposable
         do
         {
             var page=await Call("model/list",new {cursor});
-            foreach(var item in page["data"]!.AsArray())
-            {
-                var m=item!;
-                var efforts=m["supportedReasoningEfforts"]!.AsArray().Select(e=>e!["reasoningEffort"]!.ToString()).ToArray();
-                if(efforts.Length>0 && !(bool)m["hidden"]!)
-                    models.Add(new(m["model"]!.ToString(),efforts,m["defaultReasoningEffort"]!.ToString(),(bool)m["isDefault"]!));
-            }
+            models.AddRange(Model.ParseModels(page["data"] as JsonArray));
             cursor=(string?)page["nextCursor"];
         } while(cursor!=null);
         if(models.Count==0) throw new IOException("Không có model hỗ trợ chọn mức suy luận.");
@@ -109,6 +124,7 @@ sealed class Codex : IDisposable
             input=new[]{new {type="text",text=prompt}},outputSchema=edit?schema:null});
         var id=start["turn"]!["id"]!.ToString();
         string answer="", error="";
+        var streamed=new StringBuilder();
         while(true)
         {
             var msg=await Next();
@@ -116,13 +132,15 @@ sealed class Codex : IDisposable
             if ((string?)p?["threadId"]!=thread) continue;
             switch((string?)msg["method"])
             {
-                case "item/agentMessage/delta" when !edit && (string?)p!["turnId"]==id:
-                    stream?.Invoke(p["delta"]!.ToString());break;
-                case "error": error=p!["error"]?.ToString()??""; break;
-                case "item/completed" when ((string?)p!["turnId"]==id && (string?)p["item"]?["type"]=="agentMessage"):
-                    answer=p["item"]!["text"]!.ToString(); break;
-                case "turn/completed" when ((string?)p!["turn"]?["id"]==id):
-                    var turn=p["turn"]!;
+                case "item/agentMessage/delta" when !edit && ((string?)p?["turnId"])==id:
+                    if((string?)p?["delta"] is string delta){streamed.Append(delta);stream?.Invoke(delta);}
+                    break;
+                case "error": error=p?["error"]?.ToString()??""; break;
+                case "item/completed" when (((string?)p?["turnId"])==id && ((string?)p?["item"]?["type"])=="agentMessage"):
+                    answer=(string?)p?["item"]?["text"]??answer; break;
+                case "turn/completed" when (((string?)p?["turn"]?["id"])==id):
+                    var turn=p!["turn"]!;
+                    if(string.IsNullOrWhiteSpace(answer) && !edit && streamed.Length>0) answer=streamed.ToString();
                     if((string?)turn["status"]!="completed" || string.IsNullOrWhiteSpace(answer))
                         throw new IOException($"Codex {turn["status"]} {turn["error"]} {error}");
                     return answer;

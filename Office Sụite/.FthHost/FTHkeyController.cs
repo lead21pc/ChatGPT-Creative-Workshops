@@ -7,7 +7,7 @@ sealed class FTHkeyController
 {
     readonly TextEditor editor;
     TextDocument? document;
-    string composition = "";
+    string composition = "", raw = "";
     int start;
     bool literal, applying, attached;
 
@@ -59,7 +59,7 @@ sealed class FTHkeyController
         if (document != null) document.Changed += Changed;
         Reset();
     }
-    public void Reset() { composition = ""; literal = false; }
+    public void Reset() { composition = ""; raw = ""; literal = false; }
     void DocumentChanged(object? s, EventArgs e) => BindDocument();
     void Changed(object? s, DocumentChangeEventArgs e) { if (!applying) Reset(); }
     void PositionChanged(object? s, EventArgs e) { if (!applying) Reset(); }
@@ -89,7 +89,7 @@ sealed class FTHkeyController
             start + composition.Length > document.TextLength || document.GetText(start, composition.Length) != composition) {
             Reset(); start = caret;removal = 0;
         }
-        var proposal = SimpleTelexComposer.Append(composition, e.Text[0], literal);
+        var proposal = SimpleTelexComposer.Append(composition, raw, e.Text[0], literal);
         var boundary = editor.TextArea.ReadOnlySectionProvider;
         var range = new TextSegment { StartOffset = start, Length = removal };
         var deletable = boundary.GetDeletableSegments(range).ToArray();
@@ -106,6 +106,7 @@ sealed class FTHkeyController
                 editor.TextArea.ClearSelection();
             }
             composition = proposal.Text;
+            raw = proposal.Raw;
             literal = proposal.Literal;
         }
         finally { applying = false; }

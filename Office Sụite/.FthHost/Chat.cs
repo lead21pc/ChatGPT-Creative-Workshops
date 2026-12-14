@@ -111,7 +111,9 @@ public partial class Host
         Network.IsEnabled=RootButton.IsEnabled=NewButton.IsEnabled=SendButton.IsEnabled=ApplyButton.IsEnabled=false;
         CancelRun.IsEnabled=true;
         Status.Text="Đang chờ Codex…";
-        try { await action().WaitAsync(cts.Token); }
+        var task=action();
+        _ = task.ContinueWith(t=>_ = t.Exception,TaskContinuationOptions.OnlyOnFaulted);
+        try { await task.WaitAsync(cts.Token); }
         catch(Exception e)
         {
             if(cts.IsCancellationRequested && review.After==null) ClearPreview();

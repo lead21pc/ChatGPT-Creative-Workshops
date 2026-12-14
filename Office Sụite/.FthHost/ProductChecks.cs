@@ -9,6 +9,10 @@ static class ProductChecks
         sample.Save(path);
         var read=Preferences.Read(path);
         Check(read.Theme=="Tối" && read.Size==21 && read.Bounds==sample.Bounds && read.Open.Single()==sample.Open.Single(),"Thiết lập");
+        File.WriteAllText(path,"{\"Theme\":\"Unknown\",\"Size\":18}");
+        Check(Preferences.Read(path).Theme=="Hệ thống" && Preferences.Read(path).Size==18,"Chuẩn hóa theme");
+        File.WriteAllText(path,"{\"Size\":5}");
+        Check(Preferences.Read(path).Size==16,"Cỡ chữ ngoài biên");
         File.WriteAllText(path,"{");
         Check(Preferences.Read(path).Size==16,"Cấu hình hỏng");
         var source="# **Một**\n\n## Hai\n\n> chữ thử\n\n~~~\n# code\n~~~";
@@ -30,10 +34,20 @@ static class ProductChecks
         Check(Sources.Search(w,"chữ thử",false,default).Single().Line==5 && Sources.Search(w,"chữ thử",true,default).Count()==2,"Tìm chữ");
         var heads=Reading.Outline(source);
         Check(heads.Length==2 && heads[1].Line==3 && heads[0].Title=="Một","Mục lục "+string.Join(",",heads.Select(x=>x.Title)));
+        var entityHeads=Reading.Outline("# A &amp; B <https://example.com>");
+        Check(entityHeads.Single().Title=="A & B https://example.com","Mục lục entity/autolink");
+        var mdBrush=System.Windows.Media.Brushes.Black;
+        var renderedDoc=Reading.Render("Đoạn &amp; <https://example.com> <span>x</span>\n\n| Cột 1 | Cột 2 |\n| --- | --- |\n| Tiếng Việt | Giá trị |\n",mdBrush,mdBrush,mdBrush,14);
+        var renderedText=new System.Windows.Documents.TextRange(renderedDoc.ContentStart,renderedDoc.ContentEnd).Text;
+        Check(!renderedText.Contains("Markdig.Syntax") && renderedText.Contains("&") && renderedText.Contains("https://example.com") && renderedDoc.Blocks.OfType<System.Windows.Documents.Table>().Any(),"Markdown render/table");
         var diff=ChangeRow.Build("a\nb","a\nc",5);
         Check(diff.Length==3 && diff[1].Sign=="-" && diff[2].Sign=="+","Diff");
+        var uniDiff=ChangeRow.Build("Dòng 1\r\nTiếng Việt cũ\r\n\r\nDòng 4","Dòng 1\r\nTiếng Việt mới\r\nThêm\r\nDòng 4",1);
+        Check(uniDiff.Any(x=>x.Sign=="-" && x.Text.Contains("Tiếng Việt cũ")) && uniDiff.Any(x=>x.Sign=="+" && x.Text.Contains("Thêm")),"Diff unicode/CRLF");
         var model=new Model("test",["low","high"],"high",true);
         Check(Model.Choose([model],"unknown")==model && model.Level("low")=="low" && model.Level("x")=="high","Model");
-        log.AppendLine("Settings / containment / search / outline / diff / model PASS");
+        var parsedModels=Model.ParseModels(JsonNode.Parse("[{\"model\":\"m1\",\"supportedReasoningEfforts\":[{\"reasoningEffort\":\"low\"}]},{\"model\":\"m2\",\"hidden\":true,\"supportedReasoningEfforts\":[{\"reasoningEffort\":\"high\"}]},{\"model\":\"bad\"}]")!.AsArray());
+        Check(parsedModels.Count==1 && parsedModels[0].Name=="m1" && parsedModels[0].Default=="low","ParseModels");
+        log.AppendLine("Settings / containment / search / outline / markdown / diff / model PASS");
     }
 }

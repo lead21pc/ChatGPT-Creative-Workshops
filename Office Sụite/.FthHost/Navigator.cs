@@ -52,7 +52,7 @@ public partial class Host
         } else {
             if(Current.Writable(path))node.SetResourceReference(ForegroundProperty,"Accent");
             node.MouseDoubleClick+=(_,e)=>{e.Handled=true;Try(()=>OpenFile(path));};
-            node.KeyDown+=(_,e)=>{if(e.Key==Key.Enter){e.Handled=true;Try(()=>OpenFile(path));}};
+            node.PreviewKeyDown+=(_,e)=>{if(e.Key==Key.Enter){e.Handled=true;Try(()=>OpenFile(path,true));}};
         }
         parent.Items.Add(node);
     }
@@ -76,7 +76,7 @@ public partial class Host
             var controls=Group(Tree,"Điều khiển");
             recent=Group(Tree,"Gần đây");
             RecentNodes();
-            foreach(var g in files.Where(f=>f is FileInfo && f.Name.Length>3 && char.IsDigit(f.Name[0]) && f.Name[2]=='_')
+            foreach(var g in files.Where(f=>f is FileInfo && f.Name.Length>3 && char.IsDigit(f.Name[0]) && char.IsDigit(f.Name[1]) && f.Name[2]=='_')
                 .GroupBy(f=>f.Name[0])){
                 var section=Group(lore,g.Key switch{'0'=>"00   Chung",'1'=>"10   AetherFire",'2'=>"20   Hoa Nguyệt",'3'=>"30   RF",'4'=>"40   Matriarch’s Lament",'9'=>"90   Hồ sơ",_=>g.Key+"0"});
                 foreach(var f in g) Node(section,f.FullName);
@@ -100,7 +100,8 @@ public partial class Host
         Archive.IsChecked=false; Filter.Clear();Filter.Focus();FilterChanged(this,null);
     }
     void Outside(object s,MouseButtonEventArgs e){if(e.OriginalSource==Flyout)Dismiss(s,e);}
-    void Dismiss(object s,RoutedEventArgs e){filtering?.Cancel();Flyout.Visibility=Visibility.Collapsed;Active?.View.Focus();}
+    void Dismiss(object s,RoutedEventArgs e)=>Dismiss(s,e,true);
+    void Dismiss(object s,RoutedEventArgs e,bool focusEditor){filtering?.Cancel();Flyout.Visibility=Visibility.Collapsed;if(focusEditor)Active?.View.Focus();}
     Hit[] Commands()=>[
         new("Mở tệp   Ctrl+O",Command:()=>OpenClick(this,new())),new("Lưu   Ctrl+S",Command:()=>SaveClick(this,new())),
         new("Lưu hết",Command:()=>SaveAll(this,new())),new("Tìm / thay",Command:()=>ShowFind(this,new())),
@@ -130,7 +131,7 @@ public partial class Host
     }
     void PickerKey(object s,KeyEventArgs e)
     {
-        if(e.Key==Key.Enter){e.Handled=true;Pick();}
+        if(e.Key==Key.Enter){e.Handled=true;Pick(true);}
         if(s==Filter && Results.Items.Count>0 && (e.Key==Key.Up||e.Key==Key.Down)){
             Results.SelectedIndex=Math.Clamp(Results.SelectedIndex+(e.Key==Key.Up?-1:1),0,Results.Items.Count-1);
             Results.ScrollIntoView(Results.SelectedItem);e.Handled=true;
@@ -138,14 +139,14 @@ public partial class Host
     }
     void PickClick(object s,MouseButtonEventArgs e){
         if(e.OriginalSource is DependencyObject o && ItemsControl.ContainerFromElement(Results,o) is ListBoxItem item){
-            Results.SelectedItem=item.Content;Pick();
+            Results.SelectedItem=item.Content;Pick(false);
         }
     }
-    void Pick()=>Try(()=>{
+    void Pick(bool deferFocus=false)=>Try(()=>{
         if(Results.SelectedItem is not Hit hit)return;
-        Dismiss(this,new());
+        Dismiss(this,new(),false);
         if(hit.Command!=null){hit.Command();return;}
-        OpenFile(hit.PathName);
+        OpenFile(hit.PathName,deferFocus);
         if(hit.Line==0)return;
         int offset=-1;
         if(hit.Line<=Editor.LineCount){
@@ -153,6 +154,6 @@ public partial class Host
             offset=Editor.Text.IndexOf(hit.Match,line.Offset,line.Length,StringComparison.OrdinalIgnoreCase);
         }
         if(offset<0){Status.Text="Nội dung đang mở khác kết quả tìm trên đĩa.";return;}
-        Jump(hit.Line,offset,hit.Match.Length);
+        Jump(hit.Line,offset,hit.Match.Length,deferFocus);
     });
 }

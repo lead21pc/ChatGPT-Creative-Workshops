@@ -9,19 +9,26 @@ static class FTHkeyChecks
         (string keys, string expected)[] cases = [
             ("aa","â"),("ee","ê"),("oo","ô"),("dd","đ"),("aw","ă"),("ow","ơ"),("uw","ư"),
             ("hoas","hóa"),("thuyr","thủy"),("quyeenf","quyền"),("nguowif","người"),("tieengs","tiếng"),("dduowcj","được"),
+            ("dduocwj","được"),("quow","quơ"),("giuowngf","giường"),("cuwus","cứu"),("neeus","nếu"),
+            ("huees","huế"),("huese","huế"),("ueer","uể"),("uere","uể"),
             ("w","w"),("sfrxj","sfrxj"),("bw","bw"),("asf","à"),("asr","ả"),("asx","ã"),("asj","ạ"),
             ("aaw","ă"),("awa","â"),("ass","as"),("aaa","aa"),("aww","aw"),("ooo","oo"),("eee","ee"),("ddd","dd"),
-            ("aff","af"),("arr","ar"),("axx","ax"),("ajj","aj"),("oww","ow"),("uww","uw"),
-            ("worrkspace","workspace"),("workspace","wókpace"),("Windowws","Windows"),("PasscalCase","PascalCase"),("hosan","hoán"),
-            ("gias","giá"),("gis","gí"),("quas","quá"),("khuyur","khuỷu"),("tieesng","tiếng")
+            ("aff","af"),("arr","ar"),("axx","ax"),("ajj","aj"),("oww","ow"),("uww","uw"),("raww","raw"),
+            ("workspace","workspace"),("Windows","Windows"),("Codex","Codex"),("PascalCase","PascalCase"),
+            ("camelCase","camelCase"),("SYSTEM","SYSTEM"),("CONTEXT","CONTEXT"),("Users","Users"),
+            ("Sheeplark","Sheeplark"),("Desktop","Desktop"),("review","review"),("README","README"),
+            ("GitHub","GitHub"),("WPF","WPF"),("JSON","JSON"),("add","add"),("power","power"),
+            ("owner","owner"),("main","main"),("point","point"),("export","export"),("paste","paste"),
+            ("restore","restore"),("refresh","refresh"),("verify","verify"),("version","version"),
+            ("hosan","hoán"),("gias","giá"),("gis","gí"),("quas","quá"),("khuyur","khuỷu"),("tieesng","tiếng")
         ];
         foreach (var (keys, expected) in cases) {
             Check(keys,expected);
             Check(keys.ToUpperInvariant(),expected.ToUpperInvariant());
         }
         void Check(string keys,string expected) {
-            var state=new SimpleTelexComposer.Result("",false);
-            foreach(char c in keys) state=SimpleTelexComposer.Append(state.Text,c,state.Literal);
+            var state=new SimpleTelexComposer.Result("","",false);
+            foreach(char c in keys) state=SimpleTelexComposer.Append(state.Text,state.Raw,c,state.Literal);
             if(state.Text!=expected)throw new Exception($"Telex {keys}: {state.Text} != {expected}");
         }
         log.AppendLine($"FTHkey composer {cases.Length*2} PASS");
@@ -73,9 +80,19 @@ public partial class Host
         Require(tab.View.Text=="tiếng" && tab.View.CaretOffset==5,"FTHkey input/caret");
         tab.View.Undo();Require(tab.View.Text=="tiêng","FTHkey undo");
         tab.View.Redo();Require(tab.View.Text=="tiếng","FTHkey redo");
+        tab.View.Text="";
+        Type("FTH workspace ddang chayj treen Windows.\nCodex dungf gpt-6.1-sol.\nraww input vaf review vaanx phair giuwx nguyeen.\nREADME.md FTH_SYSTEM_CONTEXT.md snake_case PascalCase camelCase GitHub WPF JSON C# .NET C:\\Users\\Sheeplark\\Desktop");
+        Require(tab.View.Text.Replace("\r\n","\n")=="FTH workspace đang chạy trên Windows.\nCodex dùng gpt-6.1-sol.\nraw input và review vẫn phải giữ nguyên.\nREADME.md FTH_SYSTEM_CONTEXT.md snake_case PascalCase camelCase GitHub WPF JSON C# .NET C:\\Users\\Sheeplark\\Desktop",
+            "FTHkey mixed prose: "+tab.View.Text);
         tab.View.Text="";Type("aa");Require(tab.View.Text=="â","FTHkey aa");
         tab.View.Undo();Require(tab.View.Text=="a","FTHkey aa undo");
         tab.View.Redo();Require(tab.View.Text=="â","FTHkey aa redo");
+        tab.View.Text="xy";tab.View.CaretOffset=0;tab.View.TextArea.OverstrikeMode=true;
+        Type("aa");Require(tab.View.Text=="aa","FTHkey overstrike native");
+        tab.View.TextArea.OverstrikeMode=false;
+        tab.View.Text="";Type("a");
+        tab.View.TextArea.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(this)!,0,Key.Back){RoutedEvent=Keyboard.PreviewKeyDownEvent});
+        Type("s");Require(tab.View.Text=="as","FTHkey backspace reset");
         tab.View.Text="";Type("a");tab.View.CaretOffset=0;tab.View.CaretOffset=1;Type("s");
         Require(tab.View.Text=="as","FTHkey navigation reset");
         tab.View.Text="";Type("a");tab.View.Select(0,1);Type("s");

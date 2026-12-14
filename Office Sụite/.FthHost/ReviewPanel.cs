@@ -49,6 +49,7 @@ public partial class Host
     async Task RegenerateCurrent()
     {
         if(review.Pending is not {} request || running!=null)return;
+        if(client==null){Status.Text="Kết nối Codex trước.";return;}
         await Run(async ()=>{
             var tab=Documents.Single(d=>d.Saved==request.Source);
             Tabs.SelectedItem=tab;
@@ -94,6 +95,7 @@ public partial class Host
     }
     void ApproveClick(object s,RoutedEventArgs e)=>Try(()=>{
         var r=review.Pending??throw new IOException("Không có đề xuất.");
+        if(review.After==null)throw new IOException("Chưa có bản xem trước.");
         var d=Documents.Single(x=>x.Saved==r.Source);
         Tabs.SelectedItem=d;
         int length=review.After!.Length;

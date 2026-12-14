@@ -74,7 +74,7 @@ public partial class Host : Window
         var git=ReadGit(next);
         if(!CloseDocuments()) return;
         Disconnect();
-        bool restore=prefs.Restore && prefs.Roots.FirstOrDefault()==next.Root;
+        bool restore=prefs.Restore && string.Equals(prefs.Roots.FirstOrDefault(),next.Root,StringComparison.OrdinalIgnoreCase);
         Preferences.Remember(prefs.Roots,next.Root,5);
         space=next;
         Welcome.Visibility=Visibility.Collapsed;
@@ -85,15 +85,19 @@ public partial class Host : Window
         Tabs.Items.Clear();
         foreach(var box in new[]{Draft,Accepted,Input,Query,ReplaceWith,Line})
         {box.Clear();box.IsUndoEnabled=false;box.IsUndoEnabled=true;}
+        Search.Visibility=Visibility.Collapsed;
+        Stale.Visibility=Visibility.Collapsed;
         ClearPreview();
         LocationLabel.ToolTip=$"{next.Root}     /     Git · {next.GitLabel}";
         LocationLabel.Text=Path.GetFileName(next.Root);
         Status.Text=next.GitError??"Nhấp đúp vào tệp để mở.";
         Browse(Tree,next.Root);
         if(restore){
-            foreach(var item in prefs.Open.Where(File.Exists).OrderBy(f=>f==prefs.Active)){
+            foreach(var item in prefs.Open.Where(File.Exists)){
                 try {OpenFile(item);}catch(Exception ex){Status.Text=ex.Message;}
             }
+            if(prefs.Active is {} activePath && Documents.FirstOrDefault(d=>d.Saved.PathName.Equals(activePath,StringComparison.OrdinalIgnoreCase)) is {} activeTab)
+                Tabs.SelectedItem=activeTab;
         }
         prefs.Open=[];prefs.Active=null;
         Title="FTH Host   /   "+Path.GetFileName(next.Root);

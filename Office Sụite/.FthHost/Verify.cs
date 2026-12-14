@@ -46,16 +46,66 @@ public partial class Host
             OpenFile(other);
             await VerifyFTHkey(log,target,other);
             OpenFile(other);
+            Search.Visibility=Visibility.Visible;
+            Query.Focus();
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             Query.Text="Giữ";
             ReplaceWith.Text="Giữ nguyên";
             var enter=new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
                 PresentationSource.FromVisual(this)!,0,System.Windows.Input.Key.Enter)
-                {RoutedEvent=System.Windows.Input.Keyboard.KeyDownEvent};
+                {RoutedEvent=System.Windows.Input.Keyboard.PreviewKeyDownEvent};
             Query.RaiseEvent(enter);
-            Require(enter.Handled && Editor.SelectedText=="Giữ" && !Active!.Dirty,"Enter khi tìm");
+            System.Windows.Input.TextCompositionManager.StartComposition(new System.Windows.Input.TextComposition(
+                System.Windows.Input.InputManager.Current,System.Windows.Input.Keyboard.FocusedElement as IInputElement??Query,"\r"));
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            Require(enter.Handled && Editor.SelectedText=="Giữ" && !Active!.Dirty && !Editor.Text.Contains('\r') && !Editor.Text.Contains('\n'),"Enter khi tìm");
+            Line.Focus();Line.Text="1";
+            var lineEnter=new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                PresentationSource.FromVisual(this)!,0,System.Windows.Input.Key.Enter)
+                {RoutedEvent=System.Windows.Input.Keyboard.PreviewKeyDownEvent};
+            Line.RaiseEvent(lineEnter);
+            System.Windows.Input.TextCompositionManager.StartComposition(new System.Windows.Input.TextComposition(
+                System.Windows.Input.InputManager.Current,System.Windows.Input.Keyboard.FocusedElement as IInputElement??Line,"\r"));
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            Require(lineEnter.Handled && Editor.CaretOffset==0 && !Active!.Dirty,"Enter tới dòng");
+            Query.Text="KHONG_CO_CHU_NAY";
+            ReplaceAll(this,new());
+            Require(!Active!.Dirty,"ReplaceAll 0 match");
+            Query.Text="Giữ";
+            FindClick(this,new());
             ReplaceClick(this,new());
             var second=Active!;
             Require(second.Dirty && Editor.Text=="Giữ nguyên" && !CanClose(second,()=>MessageBoxResult.Cancel),"Bảo vệ tab");
+            HideFind(this,new());
+            var idleEsc=new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                PresentationSource.FromVisual(this)!,0,System.Windows.Input.Key.Escape)
+                {RoutedEvent=System.Windows.Input.Keyboard.PreviewKeyDownEvent};
+            RaiseEvent(idleEsc);
+            Require(!idleEsc.Handled,"Escape khi nhàn rỗi");
+            QuickClick(this,new());
+            Filter.Text=".md";
+            await Task.Delay(250);
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            Require(Results.Items.Count>=2 && Results.SelectedIndex==0,"Quick Open kết quả");
+            var downKey=new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                PresentationSource.FromVisual(this)!,0,System.Windows.Input.Key.Down)
+                {RoutedEvent=System.Windows.Input.Keyboard.PreviewKeyDownEvent};
+            Filter.RaiseEvent(downKey);
+            Require(downKey.Handled && Results.SelectedIndex==1,"Quick Open phím xuống");
+            var upKey=new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                PresentationSource.FromVisual(this)!,0,System.Windows.Input.Key.Up)
+                {RoutedEvent=System.Windows.Input.Keyboard.PreviewKeyDownEvent};
+            Filter.RaiseEvent(upKey);
+            Require(upKey.Handled && Results.SelectedIndex==0,"Quick Open phím lên");
+            var pickEnter=new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                PresentationSource.FromVisual(this)!,0,System.Windows.Input.Key.Enter)
+                {RoutedEvent=System.Windows.Input.Keyboard.PreviewKeyDownEvent};
+            Filter.RaiseEvent(pickEnter);
+            System.Windows.Input.TextCompositionManager.StartComposition(new System.Windows.Input.TextComposition(
+                System.Windows.Input.InputManager.Current,System.Windows.Input.Keyboard.FocusedElement as IInputElement??this,"\r"));
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            Require(pickEnter.Handled && !Active!.Dirty && !Active!.View.Text.Contains('\r'),"Quick Open Enter không chèn newline");
+            OpenFile(other);
             Editor.Undo();
             Require(!second.Dirty,"Undo");
             Editor.Redo();
@@ -150,6 +200,13 @@ public partial class Host
                 Blocked(()=>review.AcceptEdit(basis,Editor.Text));
                 Require(File.ReadAllText(target)==original+"!" && review.Pending==null,"Ghi đè");
                 File.WriteAllText(target,original,Encoding.UTF8);
+                // Preserve pending preview if Regenerate is clicked while disconnected.
+                review.Preview(Begin(),Reply(),Editor.Text);
+                var savedClient=client; client=null;
+                await RegenerateCurrent();
+                Require(review.Pending!=null && review.After==canon,"Regenerate khi mất kết nối");
+                client=savedClient;
+                review.Reject();
                 log.AppendLine("E PASS");
             }
             for(int pass=0;pass<2;pass++)
@@ -188,6 +245,21 @@ public partial class Host
             NewChat(this,new());
             Require(review.Canon==canon && chat!.Log.Count==0,"Chat mới");
             if(live) { await Run(Connect); Require(client!=null && review.Canon==canon,Status.Text); }
+            var crlfFile=Path.Combine(root,"13_CRLF_CURRENT.md");
+            File.WriteAllText(crlfFile,"Đầu\r\nMàu cũ\r\nCuối",new UTF8Encoding(false));
+            OpenFile(crlfFile);
+            var crlfBasis=file!;
+            var crlfReq=review.Apply(crlfBasis,Editor.Text,5,6);
+            review.Preview(crlfReq,JsonSerializer.Serialize(new {target=Path.GetFileName(crlfFile),basis=crlfBasis.Hash,replacement=canon}),Editor.Text);
+            review.AcceptEdit(crlfBasis,Editor.Text);
+            Require(File.ReadAllBytes(crlfFile).SequenceEqual(new UTF8Encoding(false).GetBytes("Đầu\r\nMàu lam\r\nCuối")),"CRLF + no-BOM write");
+            prefs.Restore=true;
+            Preferences.Remember(prefs.Roots,root,5);
+            prefs.Open=[Path.Combine(root,"notes.md"),target,other,crlfFile];
+            prefs.Active=other;
+            SelectRoot(root);
+            Require(Documents.Select(d=>d.Saved.PathName).SequenceEqual([Path.Combine(root,"notes.md"),target,other,crlfFile]) && Active!.Saved.PathName==other,"Khôi phục 4 tab đúng thứ tự");
+            log.AppendLine("CRLF / Session restore PASS");
             SelectRoot(real);
             Require(review.Canon==null && review.Pending==null && client==null && !Documents.Any() && Draft.Text=="" && Models.Items.Count==0,"Đổi workspace");
             log.AppendLine("New chat / workspace PASS");
