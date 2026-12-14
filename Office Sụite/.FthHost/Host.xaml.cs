@@ -5,6 +5,7 @@ public partial class Host : Window
 {
     Workspace? space;
     Review review=new();
+    bool comparingDiff;
     Codex? client;
     CancellationTokenSource? running;
 
@@ -27,6 +28,7 @@ public partial class Host : Window
         Efforts.SelectionChanged+=(_,_)=>{if(Efforts.SelectedItem is string level)prefs.Effort=level;};
         Tabs.PreviewMouseWheel+=TabHeaderWheel;
         Tabs.SizeChanged+=(_,_)=>{if(Active!=null)Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded,()=>Active?.BringIntoView());};
+        Shell.SizeChanged+=(_,_)=>ClampSidePanes();
 
         Disconnect();
         ClearPreview();
@@ -63,7 +65,8 @@ public partial class Host : Window
         Accepted.Text=review.Canon??"";
         ReviewStatusText.Text=review.Pending!=null && review.After!=null?"Chờ duyệt ghi":
             review.Pending!=null?"Đang tạo đề xuất…":
-            ReviewBlockedStrip.Visibility==Visibility.Visible?"Đã chặn ghi":"Chưa có đề xuất";
+            ReviewBlockedStrip.Visibility==Visibility.Visible?"Đã chặn ghi":
+            comparingDiff?"So sánh tệp":"Chưa có đề xuất";
     }
     void Try(Action action)
     {
@@ -97,6 +100,7 @@ public partial class Host : Window
         Search.Visibility=Visibility.Collapsed;
         ReadOnlyStrip.Visibility=Visibility.Collapsed;
         Stale.Visibility=Visibility.Collapsed;
+        comparingDiff=false;
         ResetWorkspaceSearch();
         SyncSettingsUI();
         ClearPreview();
@@ -129,6 +133,41 @@ public partial class Host : Window
 
     double leftSavedWidth=260, rightSavedWidth=396;
     bool leftCollapsed, rightCollapsed;
+    void ShowRightPanel(int? tabIndex=null)
+    {
+        if(rightCollapsed) ToggleRightPane();
+        if(tabIndex is int i) PanelTabs.SelectedIndex=i;
+    }
+    void ClampSidePanes()
+    {
+        double total=Shell.ActualWidth;
+        if(total<=0) return;
+        double splitters=(leftCollapsed?0:6)+(rightCollapsed?0:6);
+        double budget=total-splitters-CenterCol.MinWidth;
+        if(budget<=0) return;
+        if(!leftCollapsed && !rightCollapsed) {
+            double lw=LeftCol.Width.IsAbsolute?LeftCol.Width.Value:LeftCol.ActualWidth;
+            double rw=RightCol.Width.IsAbsolute?RightCol.Width.Value:RightCol.ActualWidth;
+            if(lw<=0) lw=260;
+            if(rw<=0) rw=396;
+            double excess=lw+rw-budget;
+            if(excess>0) {
+                double shrinkR=Math.Min(excess,Math.Max(0,rw-RightCol.MinWidth));
+                rw-=shrinkR;
+                excess-=shrinkR;
+                double shrinkL=Math.Min(excess,Math.Max(0,lw-LeftCol.MinWidth));
+                lw-=shrinkL;
+                RightCol.Width=new GridLength(Math.Clamp(rw,RightCol.MinWidth,RightCol.MaxWidth));
+                LeftCol.Width=new GridLength(Math.Clamp(lw,LeftCol.MinWidth,LeftCol.MaxWidth));
+            }
+        } else if(!leftCollapsed) {
+            double lw=LeftCol.Width.IsAbsolute?LeftCol.Width.Value:LeftCol.ActualWidth;
+            if(lw>budget) LeftCol.Width=new GridLength(Math.Clamp(budget,LeftCol.MinWidth,LeftCol.MaxWidth));
+        } else if(!rightCollapsed) {
+            double rw=RightCol.Width.IsAbsolute?RightCol.Width.Value:RightCol.ActualWidth;
+            if(rw>budget) RightCol.Width=new GridLength(Math.Clamp(budget,RightCol.MinWidth,RightCol.MaxWidth));
+        }
+    }
     void ToggleLeftClick(object s,RoutedEventArgs e)=>ToggleLeftPane();
     void ToggleRightClick(object s,RoutedEventArgs e)=>ToggleRightPane();
     void ToggleLeftPane()
@@ -145,6 +184,7 @@ public partial class Host : Window
             LeftSplitter.Visibility=Visibility.Visible;
             LeftSplitterCol.Width=new GridLength(6);
             LeftCol.MinWidth=210;LeftCol.Width=new GridLength(Math.Clamp(leftSavedWidth,210,420));
+            ClampSidePanes();
         }
         ToggleLeftButton.Opacity=leftCollapsed?0.55:1.0;
     }
@@ -162,6 +202,7 @@ public partial class Host : Window
             RightSplitter.Visibility=Visibility.Visible;
             RightSplitterCol.Width=new GridLength(6);
             RightCol.MinWidth=330;RightCol.Width=new GridLength(Math.Clamp(rightSavedWidth,330,640));
+            ClampSidePanes();
         }
         ToggleRightButton.Opacity=rightCollapsed?0.55:1.0;
     }

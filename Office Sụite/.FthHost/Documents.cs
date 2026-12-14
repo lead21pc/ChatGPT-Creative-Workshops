@@ -184,7 +184,9 @@ public partial class Host
             if(source is FrameworkElement fe && fe.Name=="HeaderStrip") return true;
             if(source is DocumentTab) return true;
             if(source is FrameworkElement p && p.Name=="PART_SelectedContentHost") return false;
-            source=VisualTreeHelper.GetParent(source);
+            source=source is Visual or System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(source)
+                : LogicalTreeHelper.GetParent(source);
         }
         return false;
     }
@@ -267,7 +269,7 @@ public partial class Host
     }
     bool CanClose(DocumentTab d,Func<MessageBoxResult>? prompt=null)
     {
-        if(review.Pending?.Source==d.Saved) { if(review.After==null){Status.Text="Hãy hủy lượt đang chạy trước khi đóng.";return false;} PanelTabs.SelectedIndex=2; Status.Text="Duyệt hoặc từ chối đề xuất trước khi đóng."; return false; }
+        if(review.Pending?.Source==d.Saved) { if(review.After==null){Status.Text="Hãy hủy lượt đang chạy trước khi đóng.";return false;} ShowRightPanel(2); Status.Text="Duyệt hoặc từ chối đề xuất trước khi đóng."; return false; }
         if(!d.Dirty) return true;
         Tabs.SelectedItem=d;
         var result=prompt?.Invoke()??MessageBox.Show(this,$"Lưu {d.Relative}?\nYes · Lưu    No · Bỏ thay đổi    Cancel · Quay lại","FTH",MessageBoxButton.YesNoCancel,MessageBoxImage.Question,MessageBoxResult.Cancel);
@@ -334,9 +336,11 @@ public partial class Host
     void Compare(object s,RoutedEventArgs e)=>Try(()=>{
         if(Active==null)return;
         if(review.Pending!=null)ClearPreview();
+        comparingDiff=true;
         Changes.ItemsSource=ChangeRow.Build(Editor.Text,Basis.Read(Current,file!.PathName).Text,1);
         DiffLabel.Text="− Bản soạn   + Trên đĩa · "+Active.Relative;
-        PanelTabs.SelectedIndex=2;
+        ShowRightPanel(2);
+        UpdateState();
     });
     readonly System.Windows.Threading.DispatcherTimer readingTimer=new(){Interval=TimeSpan.FromMilliseconds(360)};
     void StyleDocument(DocumentTab d)
@@ -453,7 +457,7 @@ public partial class Host
     }
     bool CloseDocuments()
     {
-        if(review.Pending!=null){Status.Text="Hủy lượt hoặc xử lý bản sửa trước khi đóng.";PanelTabs.SelectedIndex=2;return false;}
+        if(review.Pending!=null){Status.Text="Hủy lượt hoặc xử lý bản sửa trước khi đóng.";ShowRightPanel(2);return false;}
         var dirty=Documents.Where(d=>d.Dirty).ToArray();
         if(dirty.Length<2)return dirty.Length==0 || CanClose(dirty[0]);
         var decision=MessageBox.Show(this,"Lưu tất cả? No để bỏ thay đổi.\n"+string.Join("\n",dirty.Select(d=>d.Relative)),"FTH Host",MessageBoxButton.YesNoCancel,MessageBoxImage.Question,MessageBoxResult.Cancel);

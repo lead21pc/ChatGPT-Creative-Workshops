@@ -46,11 +46,13 @@ public partial class Host
     }
     void ClearPreview()
     {
+        comparingDiff=false;
         review.Reject();
         Changes.ItemsSource=null;Again.IsEnabled=false;
         Approve.IsEnabled=Decline.IsEnabled=false;
         DiffLabel.Text="Chưa có đề xuất. Chọn đoạn trong lore rồi mở Canon.";
         SetReviewBlocked(null);
+        comparingDiff=false;
     }
     async void Regenerate(object s,RoutedEventArgs e)=>await RegenerateCurrent();
     async Task RegenerateCurrent()
@@ -70,6 +72,7 @@ public partial class Host
         var d=Active!;
         if(client==null) throw new IOException("Kết nối Codex trước.");
         var r=review.Apply(d.Saved,Editor.Text,Editor.SelectionStart,Editor.SelectionLength);
+        comparingDiff=false;
         UpdateState();
         try {
             var json=await Ask(r.Prompt,true);
@@ -79,7 +82,7 @@ public partial class Host
             var rows=ChangeRow.Build(r.Before,review.After!,Row(r.Start));
             Changes.ItemsSource=rows;
             DiffLabel.Text=$"{r.Name} · dòng {Row(r.Start)}–{Row(r.Start+r.Count-1)} · UTF-16 [{r.Start}, {r.Start+r.Count})\n− Trước {rows.Count(x=>x.Sign=="-")}   + Sau {rows.Count(x=>x.Sign=="+")}";
-            PanelTabs.SelectedIndex=2;
+            ShowRightPanel(2);
             if(rows.FirstOrDefault(x=>x.Sign!=" ") is {} first)Changes.ScrollIntoView(first);
             SetReviewBlocked(null);
             Approve.IsEnabled=Decline.IsEnabled=true;
@@ -110,6 +113,7 @@ public partial class Host
         try { review.AcceptEdit(d.Saved,d.View.Text); }
         catch(Exception ex) { ClearPreview(); SetReviewBlocked("Không thể ghi · "+ex.Message); throw; }
         SetReviewBlocked(null);
+        comparingDiff=false;
         Approve.IsEnabled=Decline.IsEnabled=false;
         Again.IsEnabled=false;
         DiffLabel.Text+=" · Đã ghi";

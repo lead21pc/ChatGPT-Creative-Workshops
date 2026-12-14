@@ -507,6 +507,46 @@ public partial class Host
             Require(LeftCol.ActualWidth<=420.5 && RightCol.ActualWidth<=640.5,"Slice 7 wide window keeps side panes bounded");
             Width=beforePolishWidth;Height=beforePolishHeight;WindowState=beforePolishState;UpdateLayout();
             log.AppendLine("Slice 7 responsive / layout rounding PASS");
+            Mode.SelectedIndex=1;UpdateReading();
+            Require(Active!.Preview.Document!=null && !IsInsideTabHeader(Active.Preview.Document),"F1 Preview ContentElement does not crash IsInsideTabHeader");
+            Mode.SelectedIndex=0;UpdateReading();
+            WindowState=WindowState.Normal;
+            Width=1600;Height=850;
+            LeftCol.Width=new GridLength(400);RightCol.Width=new GridLength(600);UpdateLayout();
+            Width=MinWidth;Height=MinHeight;UpdateLayout();
+            Require(LeftCol.ActualWidth+RightCol.ActualWidth+CenterCol.ActualWidth+12<=Shell.ActualWidth+1 && CenterCol.ActualWidth>=CenterCol.MinWidth-1,"F2 narrow window clamps side panes");
+            Width=1600;LeftCol.Width=new GridLength(400);RightCol.Width=new GridLength(600);UpdateLayout();
+            if(!rightCollapsed)ToggleRightPane();
+            Width=MinWidth;Height=MinHeight;UpdateLayout();
+            ToggleRightPane();UpdateLayout();
+            Require(LeftCol.ActualWidth+RightCol.ActualWidth+CenterCol.ActualWidth+12<=Shell.ActualWidth+1 && CenterCol.ActualWidth>=CenterCol.MinWidth-1,"F2 restoring widened right pane on narrow window clamps safely");
+            LeftCol.Width=new GridLength(260);RightCol.Width=new GridLength(396);
+            Width=beforePolishWidth;Height=beforePolishHeight;WindowState=beforePolishState;UpdateLayout();
+            if(!rightCollapsed)ToggleRightPane();
+            Compare(this,new());
+            Require(!rightCollapsed && PanelTabs.SelectedIndex==2 && ReviewStatusText.Text=="So sánh tệp","F3/F4 Compare auto-expands right panel and updates Review status");
+            ClearPreview();
+            Require(ReviewStatusText.Text=="Chưa có đề xuất","F4 ClearPreview resets Compare status");
+            if(!rightCollapsed)ToggleRightPane();
+            Capture("Nháp kiểm thử");
+            Require(!rightCollapsed && PanelTabs.SelectedIndex==1,"F3 Capture auto-expands right panel to Canon");
+            Draft.Clear();
+            bool oldWrapCheck=prefs.Wrap;
+            prefs.Wrap=false;Theme();UpdateAllMeasures();
+            Require(Active!.View.TextArea.Margin.Left>=12,"Cross-slice Wrap=false keeps valid writing margin");
+            prefs.Wrap=oldWrapCheck;Theme();UpdateAllMeasures();
+            for(int i=1;Tabs.Items.Count<20;i++){
+                var p=Path.Combine(root,$"tab20_{i:D2}.md");
+                if(!File.Exists(p)) File.WriteAllText(p,$"# Tab {i}");
+                OpenFile(p);
+            }
+            UpdateLayout();
+            Require(Tabs.Items.Count==20,"Cross-slice 20 tabs opened");
+            if(Tabs.Template?.FindName("HeaderScroll",Tabs) is System.Windows.Controls.ScrollViewer hScroll20){
+                Require(hScroll20.ActualHeight<=44,"Cross-slice 20 tabs single-row strip height");
+            }
+            while(Tabs.Items.Count>0) CloseTab(this,new());
+            log.AppendLine("Reverse audit F1-F4 / cross-slice PASS");
             SelectRoot(real);
             Require(review.Canon==null && review.Pending==null && client==null && !Documents.Any() && Draft.Text=="" && Models.Items.Count==0 && ReadOnlyStrip.Visibility==Visibility.Collapsed && Stale.Visibility==Visibility.Collapsed && FthKeyBadge.Visibility==Visibility.Collapsed,"Đổi workspace");
             log.AppendLine("New chat / workspace PASS");

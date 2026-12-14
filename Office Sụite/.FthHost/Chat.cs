@@ -22,16 +22,18 @@ public partial class Host
     void ResetChats()
     {
         chat=null;Chats.Items.Clear();number=0;
-        NewChat(this,new());
+        CreateChat(reveal:false);
     }
-    void NewChat(object s,RoutedEventArgs e)
+    void CreateChat(bool reveal)
     {
         if(running!=null && Models.SelectedItem==null)return;
         var model=Models.SelectedItem as Model;
         var session=new Conversation($"Chat {++number} · {model?.Name??"Ngoại tuyến"}",model);
         Chats.Items.Add(session);Chats.SelectedItem=session;
-        PanelTabs.SelectedIndex=0;
+        if(reveal) ShowRightPanel(0);
+        else PanelTabs.SelectedIndex=0;
     }
+    void NewChat(object s,RoutedEventArgs e)=>CreateChat(reveal:true);
     void CloseChat(object s,RoutedEventArgs e)
     {
         if(chat==null)return;
@@ -90,7 +92,7 @@ public partial class Host
     void Capture(string text)
     {
         if(string.IsNullOrWhiteSpace(text)){Status.Text="Bôi phần đề xuất cần giữ trong câu trả lời.";return;}
-        Proposal.Text=Draft.Text=text.TrimEnd('\r','\n');PanelTabs.SelectedIndex=1;Draft.Focus();
+        Proposal.Text=Draft.Text=text.TrimEnd('\r','\n');ShowRightPanel(1);Draft.Focus();
         Status.Text="Đã chép sang Bản nháp Canon (chưa chấp nhận).";
     }
     void ClearInput(object s,RoutedEventArgs e)=>Input.Clear();
@@ -100,6 +102,7 @@ public partial class Host
         foreach(Conversation session in Chats.Items)session.Thread=null;
         Models.ItemsSource=Efforts.ItemsSource=null;
         Connection.Text="Ngoại tuyến";Link.Content="Kết nối";StopLink.IsEnabled=false;
+        if(chat is {Log.Count:0}) RenderChat();
     }
     void Unlink(object s,RoutedEventArgs e){Disconnect();Status.Text="Đã ngắt Codex.";}
     async Task Run(Func<Task> action)
@@ -151,7 +154,7 @@ public partial class Host
         Link.Content="Kết nối lại";StopLink.IsEnabled=true;
         Status.Text=$"Đã kết nối · {models.Count} model · Chat mới.";
     }
-    async void ConnectClick(object s,RoutedEventArgs e)=>await Run(Connect);
+    async void ConnectClick(object s,RoutedEventArgs e){ShowRightPanel(0);await Run(Connect);}
     void ModelChanged(object s,RoutedEventArgs e)
     {
         if(Models.SelectedItem is not Model model)return;
