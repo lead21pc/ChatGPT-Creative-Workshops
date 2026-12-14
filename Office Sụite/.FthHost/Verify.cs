@@ -38,10 +38,27 @@ public partial class Host
             Require(Tree.Items.Count==5,"Cây nguồn thiếu nhóm");
             foreach(var f in new[]{"notes.md","guide.md"})OpenFile(Path.Combine(root,f));
             Require(Editor.IsReadOnly,"Ghi tài liệu tham khảo");
-            Mode.SelectedIndex=2;UpdateReading();Outline.SelectedIndex=1;
+            Mode.SelectedIndex=2;UpdateReading();Require(Outline.Items.Count>0 && Outline.SelectedIndex==-1,"Outline Slice 2 items");Outline.SelectedIndex=0;ActivateOutlineHeading();
             Require(Active!.Preview.Document.Blocks.Count>0,"Markdown");
             Mode.SelectedIndex=0;
-            prefs.Theme="Tối";Theme();prefs.Theme="Sáng";Theme();
+            prefs.Theme="Tối";Theme();
+            Require(Resources["Surface"] is System.Windows.Media.SolidColorBrush && Resources["SurfaceRaised"] is System.Windows.Media.SolidColorBrush && Resources["SurfaceSidebar"] is System.Windows.Media.SolidColorBrush,"Theme tokens dark");
+            prefs.Theme="Sáng";Theme();
+            prefs.Theme="Hệ thống";Theme();
+            UpdateLayout();
+            Require(LeftCol.ActualWidth is >=210 and <=420 && RightCol.ActualWidth is >=330 and <=640,"Slice 1 panel proportions");
+            LeftCol.Width=new GridLength(310);RightCol.Width=new GridLength(480);UpdateLayout();
+            double baseCenter=CenterCol.ActualWidth;
+            ToggleLeftPane();UpdateLayout();
+            Require(leftCollapsed && LeftPane.Visibility==Visibility.Collapsed && LeftCol.ActualWidth==0 && CenterCol.ActualWidth>baseCenter,"Slice 1 collapse left");
+            ToggleLeftPane();UpdateLayout();
+            Require(!leftCollapsed && Math.Abs(LeftCol.ActualWidth-310)<2,"Slice 1 restore left width");
+            ToggleLeftPane();ToggleRightPane();UpdateLayout();
+            Require(leftCollapsed && rightCollapsed && CenterCol.ActualWidth>baseCenter+600,"Slice 1 collapse both");
+            ToggleLeftPane();ToggleRightPane();UpdateLayout();
+            Require(!leftCollapsed && !rightCollapsed && Math.Abs(RightCol.ActualWidth-480)<2,"Slice 1 restore right width");
+            LeftCol.Width=new GridLength(260);RightCol.Width=new GridLength(396);UpdateLayout();
+            prefs.Theme="Sáng";Theme();
             OpenFile(target);
             OpenFile(other);
             await VerifyFTHkey(log,target,other);
@@ -105,6 +122,122 @@ public partial class Host
                 System.Windows.Input.InputManager.Current,System.Windows.Input.Keyboard.FocusedElement as IInputElement??this,"\r"));
             await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             Require(pickEnter.Handled && !Active!.Dirty && !Active!.View.Text.Contains('\r'),"Quick Open Enter không chèn newline");
+            Require(NavModes.Items.Count==4,"Slice 2 Navigator 4 modes");
+            if(!leftCollapsed)ToggleLeftPane();
+            GlobalClick(this,new());
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            Require(!leftCollapsed && NavSearchPane.Visibility==Visibility.Visible && WorkspaceQuery.IsKeyboardFocused,"Slice 2 Ctrl+Shift+F restores Navigator and focuses Search");
+            System.Windows.Input.TextCompositionManager.StartComposition(new System.Windows.Input.TextComposition(
+                System.Windows.Input.InputManager.Current,WorkspaceQuery,"workspace"));
+            await Task.Delay(250);
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            Require(WorkspaceQuery.Text=="workspace","Slice 2 FTHkey must not alter WorkspaceQuery");
+            WorkspaceQuery.Text="Màu";
+            await Task.Delay(300);
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            int hitCount=WorkspaceResults.Items.Count;
+            Require(hitCount>=1 && WorkspaceResults.SelectedIndex==0,"Slice 2 persistent search hits");
+            if(hitCount>=2){
+                var wsDown=new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                    PresentationSource.FromVisual(this)!,0,System.Windows.Input.Key.Down)
+                    {RoutedEvent=System.Windows.Input.Keyboard.PreviewKeyDownEvent};
+                WorkspaceQuery.RaiseEvent(wsDown);
+                Require(wsDown.Handled && WorkspaceResults.SelectedIndex==1,"Slice 2 search Down key");
+                var wsUp=new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                    PresentationSource.FromVisual(this)!,0,System.Windows.Input.Key.Up)
+                    {RoutedEvent=System.Windows.Input.Keyboard.PreviewKeyDownEvent};
+                WorkspaceQuery.RaiseEvent(wsUp);
+                Require(wsUp.Handled && WorkspaceResults.SelectedIndex==0,"Slice 2 search Up key");
+            }
+            var wsEnter=new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                PresentationSource.FromVisual(this)!,0,System.Windows.Input.Key.Enter)
+                {RoutedEvent=System.Windows.Input.Keyboard.PreviewKeyDownEvent};
+            WorkspaceQuery.RaiseEvent(wsEnter);
+            System.Windows.Input.TextCompositionManager.StartComposition(new System.Windows.Input.TextComposition(
+                System.Windows.Input.InputManager.Current,System.Windows.Input.Keyboard.FocusedElement as IInputElement??WorkspaceQuery,"\r"));
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            Require(wsEnter.Handled && !Active!.View.Text.Contains('\r') && WorkspaceResults.Items.Count==hitCount,"Slice 2 search Enter keeps results and avoids newline");
+            WorkspaceArchive.IsChecked=true;WorkspaceArchiveClick(this,new());
+            await Task.Delay(180);
+            WorkspaceArchive.IsChecked=false;WorkspaceArchiveClick(this,new());
+            await Task.Delay(180);
+            OpenFile(Path.Combine(root,"guide.md"));
+            SelectNavigatorMode("Outline");
+            Require(NavOutlinePane.Visibility==Visibility.Visible && Outline.Items.Count>=1,"Slice 2 Outline mode");
+            Outline.SelectedIndex=0;Outline.Focus();
+            var outEnter=new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                PresentationSource.FromVisual(this)!,0,System.Windows.Input.Key.Enter)
+                {RoutedEvent=System.Windows.Input.Keyboard.PreviewKeyDownEvent};
+            Outline.RaiseEvent(outEnter);
+            System.Windows.Input.TextCompositionManager.StartComposition(new System.Windows.Input.TextComposition(
+                System.Windows.Input.InputManager.Current,System.Windows.Input.Keyboard.FocusedElement as IInputElement??Outline,"\r"));
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            Require(outEnter.Handled && !Active!.Dirty && !Active!.View.Text.Contains('\r'),"Slice 2 Outline Enter jump");
+            SelectNavigatorMode("Settings");
+            Require(NavSettingsPane.Visibility==Visibility.Visible && GitStrip.Visibility==Visibility.Collapsed,"Slice 2 Settings mode");
+            bool HasDescendant(DependencyObject rootObj,object targetObj)=>ReferenceEquals(rootObj,targetObj) || LogicalTreeHelper.GetChildren(rootObj).OfType<DependencyObject>().Any(c=>HasDescendant(c,targetObj));
+            Require(!HasDescendant(NavSettingsPane,Models) && !HasDescendant(NavSettingsPane,Efforts),"Slice 2 no Model/Reasoning inside Settings");
+            ThemeModeList.SelectedIndex=2;
+            Require(prefs.Theme=="Tối" && Resources["Surface"] is System.Windows.Media.SolidColorBrush,"Slice 2 live Theme dark");
+            ThemeModeList.SelectedIndex=1;
+            int oldSize=prefs.Size;
+            FontLargerClick(this,new());
+            Require(prefs.Size==oldSize+1 && FontSizeValue.Text==prefs.Size.ToString(),"Slice 2 live FontSize larger");
+            FontSmallerClick(this,new());
+            Require(prefs.Size==oldSize,"Slice 2 live FontSize smaller");
+            bool oldWrap=prefs.Wrap;
+            WrapToggle.IsChecked=!oldWrap;
+            Require(prefs.Wrap==!oldWrap && Editor.WordWrap==!oldWrap,"Slice 2 live Wrap");
+            WrapToggle.IsChecked=oldWrap;
+            bool oldRestore=prefs.Restore;
+            RestoreToggle.IsChecked=!oldRestore;
+            Require(prefs.Restore==!oldRestore,"Slice 2 Restore toggle");
+            RestoreToggle.IsChecked=oldRestore;
+            SelectNavigatorMode("Files");
+            Require(NavFilesPane.Visibility==Visibility.Visible && WorkspaceResults.Items.Count==hitCount,"Slice 2 search results persist across mode switch");
+            Require(Mode.Items.Count==3,"Slice 3 Mode has 3 states");
+            OpenFile(Path.Combine(root,"guide.md"));
+            Mode.SelectedIndex=0;UpdateReading();
+            Require(Active!.View.Visibility==Visibility.Visible && Active.Preview.Visibility==Visibility.Collapsed && Active.Split.Visibility==Visibility.Collapsed,"Slice 3 Soạn visibility");
+            Mode.SelectedIndex=1;UpdateReading();
+            Require(Active.View.Visibility==Visibility.Collapsed && Active.Preview.Visibility==Visibility.Visible && Active.Split.Visibility==Visibility.Collapsed,"Slice 3 Đọc visibility");
+            Require(Active.Preview.Document.PagePadding.Left>=12,"Slice 3 Đọc measure padding");
+            Mode.SelectedIndex=2;UpdateReading();
+            Require(Active.View.Visibility==Visibility.Visible && Active.Preview.Visibility==Visibility.Visible && Active.Split.Visibility==Visibility.Visible && Active.Surface.ColumnDefinitions.Count==3,"Slice 3 Chia đôi splitter");
+            Require(Active.View.TextArea.Margin.Left==12,"Slice 3 Chia đôi compact side margin");
+            Mode.SelectedIndex=0;UpdateReading();
+            var oldWinState=WindowState;WindowState=WindowState.Normal;
+            double wideWindowSaved=Width;
+            Width=2200;UpdateLayout();UpdateAllMeasures();
+            double stdSide=Active.View.TextArea.Margin.Left;
+            Require(stdSide>12,"Slice 3 Chuẩn creates breathing room on wide viewport");
+            MeasureList.SelectedIndex=0;
+            double narrowPresetSide=Active.View.TextArea.Margin.Left;
+            MeasureList.SelectedIndex=2;
+            double widePresetSide=Active.View.TextArea.Margin.Left;
+            MeasureList.SelectedIndex=3;
+            double fullPresetSide=Active.View.TextArea.Margin.Left;
+            Require(narrowPresetSide>stdSide && stdSide>widePresetSide && fullPresetSide==12,"Slice 3 Hẹp > Chuẩn > Rộng > Toàn trang");
+            MeasureList.SelectedIndex=1;
+            ToggleLeftPane();ToggleRightPane();UpdateLayout();UpdateAllMeasures();
+            double collapsedSide=Active.View.TextArea.Margin.Left;
+            Require(collapsedSide>stdSide,"Slice 3 panel collapse expands breathing room");
+            ToggleLeftPane();ToggleRightPane();UpdateLayout();UpdateAllMeasures();
+            ApplyFontSize(24);
+            double largeFontSide=Active.View.TextArea.Margin.Left;
+            Require(largeFontSide<stdSide,"Slice 3 larger font adjusts writing measure");
+            ApplyFontSize(16);
+            Width=1020;UpdateLayout();UpdateAllMeasures();
+            double narrowViewSide=Active.View.TextArea.Margin.Left;
+            Require(narrowViewSide<stdSide && narrowViewSide>=12,"Slice 3 narrow viewport shrinks side breathing room");
+            Width=wideWindowSaved;WindowState=oldWinState;UpdateLayout();UpdateAllMeasures();
+            var oldPrefPath=Path.Combine(root,"legacy_prefs.json");
+            File.WriteAllText(oldPrefPath,"{\"Theme\":\"Sáng\",\"Size\":16}");
+            var legacyPrefs=Preferences.Read(oldPrefPath);
+            Require(legacyPrefs.Measure=="Chuẩn","Slice 3 legacy preferences default Measure to Chuẩn");
+            legacyPrefs.Measure="Rộng";
+            legacyPrefs.Save(oldPrefPath);
+            Require(Preferences.Read(oldPrefPath).Measure=="Rộng","Slice 3 Measure preference round-trip");
             OpenFile(other);
             Editor.Undo();
             Require(!second.Dirty,"Undo");
@@ -175,6 +308,9 @@ public partial class Host
             if(!live)
             {
                 Begin();
+                ToggleRightPane();
+                Require(rightCollapsed && review.Pending!=null,"Slice 1 collapse right preserves pending");
+                ToggleRightPane();
                 Require(!CanClose(Active!),"Đóng khi pending");
                 review.AcceptCanon("Khác");
                 Require(review.Pending==null,"Đổi canon");
@@ -260,6 +396,58 @@ public partial class Host
             SelectRoot(root);
             Require(Documents.Select(d=>d.Saved.PathName).SequenceEqual([Path.Combine(root,"notes.md"),target,other,crlfFile]) && Active!.Saved.PathName==other,"Khôi phục 4 tab đúng thứ tự");
             log.AppendLine("CRLF / Session restore PASS");
+            Require(Tabs.Style==TryFindResource("DocumentTabControl") && !ReferenceEquals(PanelTabs.Style,Tabs.Style),"Slice 4 right-panel TabControl isolated");
+            var restored=Documents.ToArray();
+            Require(restored.Length==4 && restored.All(d=>d.Style==TryFindResource("DocumentTabItem")),"Slice 4 DocumentTabItem style");
+            Require(restored[0].View.IsReadOnly && restored[0].ReadOnlyBadge.Visibility==Visibility.Visible,"Slice 4 read-only badge visible");
+            Require(!restored[2].View.IsReadOnly && restored[2].ReadOnlyBadge.Visibility==Visibility.Collapsed,"Slice 4 writable read-only badge hidden");
+            Tabs.SelectedItem=restored[2];
+            restored[2].View.Text+="!";
+            Require(restored[2].Dirty && restored[2].DirtyDot.Visibility==Visibility.Visible && !restored[2].Label.Text.StartsWith("●"),"Slice 4 dirty dot state");
+            Save(restored[2]);
+            Require(!restored[2].Dirty && restored[2].DirtyDot.Visibility==Visibility.Collapsed,"Slice 4 dirty clears on save");
+            var dupDir=Directory.CreateDirectory(Path.Combine(root,"sub_dup")).FullName;
+            var dupNotes=Path.Combine(dupDir,"notes.md");
+            File.WriteAllText(dupNotes,"Bản sao notes");
+            OpenFile(dupNotes);
+            Require(restored[0].Label.Text!=Active!.Label.Text && Active.Label.Text.Contains("sub_dup"),"Slice 4 duplicate tab disambiguation");
+            CloseTab(this,new());
+            Require(restored[0].Label.Text=="notes.md","Slice 4 duplicate clears on close");
+            int idx0=Tabs.SelectedIndex;
+            Tabs.SelectedIndex=(idx0+1)%Tabs.Items.Count;
+            Require(Tabs.SelectedIndex!=idx0,"Slice 4 tab forward move");
+            Tabs.SelectedIndex=(Tabs.SelectedIndex-1+Tabs.Items.Count)%Tabs.Items.Count;
+            Require(Tabs.SelectedIndex==idx0,"Slice 4 tab reverse move");
+            var tabToClose=restored[3];
+            var midClick=new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice,0,System.Windows.Input.MouseButton.Middle){RoutedEvent=UIElement.MouseDownEvent};
+            ((UIElement)tabToClose.Header).RaiseEvent(midClick);
+            Require(!Documents.Contains(tabToClose) && Documents.Count()==3,"Slice 4 middle-click close");
+            Tabs.SelectedItem=restored[1];
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            var ta=restored[1].View.TextArea;
+            restored[1].View.Focus();
+            System.Windows.Input.Keyboard.Focus(ta);
+            ta.Caret.Offset=ta.Document.TextLength;
+            foreach(char ch in " tieengs") ta.PerformTextInput(ch.ToString());
+            Require(restored[1].View.Text.EndsWith(" tiếng"),"Slice 4 FTHkey works after tab switches");
+            while(restored[1].Dirty) restored[1].View.Undo();
+            log.AppendLine("Slice 4A PASS");
+            for(int i=1;Tabs.Items.Count<12;i++){
+                var p=Path.Combine(root,$"tab4b_{i:D2}.md");
+                File.WriteAllText(p,$"# Tab {i}");
+                OpenFile(p);
+            }
+            UpdateLayout();
+            Require(Tabs.Items.Count==12,"Slice 4B 12 tabs opened");
+            if(Tabs.Template?.FindName("HeaderScroll",Tabs) is System.Windows.Controls.ScrollViewer hScroll){
+                Require(hScroll.ActualHeight<=44,"Slice 4B single-row tab strip height");
+            }
+            Tabs.SelectedIndex=0;UpdateLayout();
+            Tabs.SelectedIndex=11;UpdateLayout();
+            CloseTab(this,new());
+            Require(Tabs.Items.Count==11,"Slice 4B closing updates tab count");
+            while(Tabs.Items.Count>0) CloseTab(this,new());
+            log.AppendLine("Slice 4B PASS");
             SelectRoot(real);
             Require(review.Canon==null && review.Pending==null && client==null && !Documents.Any() && Draft.Text=="" && Models.Items.Count==0,"Đổi workspace");
             log.AppendLine("New chat / workspace PASS");

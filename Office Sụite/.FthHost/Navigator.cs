@@ -2,7 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 
-record Hit(string Title,string PathName="",int Line=0,string Match="",Action? Command=null);
+record Hit(string Title,string PathName="",int Line=0,string Match="",Action? Command=null,string Location="",string Excerpt="");
 static class Sources
 {
     public static bool Visible(FileSystemInfo f,bool archive=false)=>!f.Attributes.HasFlag(FileAttributes.ReparsePoint) &&
@@ -30,7 +30,9 @@ static class Sources
                 int pos=line.IndexOf(q,StringComparison.OrdinalIgnoreCase);
                 if(pos<0)continue;
                 int start=Math.Max(0,pos-36);
-                yield return new($"{Path.GetRelativePath(w.Root,file)}  ·  {n}    {line.Substring(start,Math.Min(132,line.Length-start)).Trim()}",file,n,q);
+                var rel=Path.GetRelativePath(w.Root,file);
+                var excerpt=line.Substring(start,Math.Min(132,line.Length-start)).Trim();
+                yield return new($"{rel}  ·  {n}    {excerpt}",file,n,q,Location:$"{rel}  ·  dòng {n}",Excerpt:excerpt);
             }
         }
     }
@@ -40,12 +42,14 @@ public partial class Host
     TreeViewItem opened=new(),recent=new();
     TreeViewItem Group(ItemsControl parent,string title,bool expand=false)
     {
-        var node=new TreeViewItem{Header=title,IsExpanded=expand,FontWeight=FontWeights.SemiBold};
+        var label=new TextBlock{Text=title,TextTrimming=TextTrimming.CharacterEllipsis};
+        var node=new TreeViewItem{Header=label,IsExpanded=expand,FontWeight=FontWeights.SemiBold};
         parent.Items.Add(node);return node;
     }
     void Node(ItemsControl parent,string path)
     {
-        var node=new TreeViewItem{Header=Path.GetFileName(path),ToolTip=Path.GetRelativePath(Current.Root,path),Tag=path,FontWeight=FontWeights.Normal};
+        var label=new TextBlock{Text=Path.GetFileName(path),TextTrimming=TextTrimming.CharacterEllipsis};
+        var node=new TreeViewItem{Header=label,ToolTip=Path.GetRelativePath(Current.Root,path),Tag=path,FontWeight=FontWeights.Normal};
         if(Directory.Exists(path)){
             node.Items.Add("…");
             node.Expanded+=(_,e)=>{if(e.OriginalSource==node)Try(()=>Browse(node,Current.Target(path)));};
@@ -88,20 +92,101 @@ public partial class Host
     }
     string picker="";
     CancellationTokenSource? filtering;
+    CancellationTokenSource? workspaceSearching;
+    void SelectNavigatorMode(string tag,bool expandLeft=true)
+    {
+        if(expandLeft && leftCollapsed)ToggleLeftPane();
+        foreach(ListBoxItem item in NavModes.Items)
+            if((string?)item.Tag==tag){NavModes.SelectedItem=item;break;}
+    }
+    void NavModeChanged(object s,SelectionChangedEventArgs e)
+    {
+        if(NavFilesPane==null || NavSearchPane==null || NavOutlinePane==null || NavSettingsPane==null)return;
+        var tag=(NavModes.SelectedItem as ListBoxItem)?.Tag as string ?? "Files";
+        NavFilesPane.Visibility=tag=="Files"?Visibility.Visible:Visibility.Collapsed;
+        NavSearchPane.Visibility=tag=="Search"?Visibility.Visible:Visibility.Collapsed;
+        NavOutlinePane.Visibility=tag=="Outline"?Visibility.Visible:Visibility.Collapsed;
+        NavSettingsPane.Visibility=tag=="Settings"?Visibility.Visible:Visibility.Collapsed;
+        GitStrip.Visibility=tag=="Settings"?Visibility.Collapsed:Visibility.Visible;
+        if(tag=="Settings")SyncSettingsUI();
+    }
     void QuickClick(object s,RoutedEventArgs e)=>ShowPicker("Tìm tệp");
-    void GlobalClick(object s,RoutedEventArgs e)=>ShowPicker("Tìm trong workspace");
+    void GlobalClick(object s,RoutedEventArgs e)
+    {
+        if(space==null)return;
+        SelectNavigatorMode("Search",expandLeft:true);
+        WorkspaceQuery.Focus();
+        WorkspaceQuery.SelectAll();
+    }
+    void ResetWorkspaceSearch()
+    {
+        var old=workspaceSearching;
+        workspaceSearching=null;
+        try{old?.Cancel();}catch(ObjectDisposedException){}
+        WorkspaceQuery.Text="";
+        WorkspaceArchive.IsChecked=false;
+        WorkspaceResults.ItemsSource=null;
+        WorkspaceSearchStatus.Text="Tìm trong tệp trên đĩa";
+    }
+    void WorkspaceQueryChanged(object s,TextChangedEventArgs e)=>RunWorkspaceSearch(debounce:true);
+    void WorkspaceArchiveClick(object s,RoutedEventArgs e)=>RunWorkspaceSearch(debounce:false);
+    async void RunWorkspaceSearch(bool debounce)
+    {
+        if(space==null)return;
+        var prev=workspaceSearching;
+        workspaceSearching=null;
+        try{prev?.Cancel();}catch(ObjectDisposedException){}
+        var q=WorkspaceQuery.Text;var w=Current;bool archive=WorkspaceArchive.IsChecked==true;
+        if(string.IsNullOrEmpty(q)){
+            WorkspaceResults.ItemsSource=null;
+            WorkspaceSearchStatus.Text="Tìm trong tệp trên đĩa";
+            return;
+        }
+        using var cts=new CancellationTokenSource();
+        workspaceSearching=cts;
+        var token=cts.Token;
+        WorkspaceSearchStatus.Text="Đang tìm trên đĩa…";
+        try{
+            if(debounce)await Task.Delay(130,token);
+            var hits=await Task.Run(()=>Sources.Search(w,q,archive,token).Take(500).ToArray(),token);
+            token.ThrowIfCancellationRequested();
+            WorkspaceResults.ItemsSource=hits;
+            WorkspaceResults.SelectedIndex=hits.Length>0?0:-1;
+            WorkspaceSearchStatus.Text=hits.Length==0?"Không tìm thấy kết quả trên đĩa.":$"{hits.Length} kết quả trên đĩa · ↑ ↓ chọn · Enter mở";
+        }catch(OperationCanceledException){}catch(Exception ex){if(!token.IsCancellationRequested)WorkspaceSearchStatus.Text=ex.Message;}
+        finally{if(workspaceSearching==cts)workspaceSearching=null;}
+    }
+    void WorkspaceSearchKey(object s,KeyEventArgs e)
+    {
+        if(e.Key==Key.Escape){e.Handled=true;Active?.View.Focus();return;}
+        if(e.Key==Key.Enter){e.Handled=true;OpenWorkspaceHit(true);return;}
+        if(s==WorkspaceQuery && WorkspaceResults.Items.Count>0 && (e.Key==Key.Up||e.Key==Key.Down)){
+            WorkspaceResults.SelectedIndex=Math.Clamp(WorkspaceResults.SelectedIndex+(e.Key==Key.Up?-1:1),0,WorkspaceResults.Items.Count-1);
+            WorkspaceResults.ScrollIntoView(WorkspaceResults.SelectedItem);
+            e.Handled=true;
+        }
+    }
+    void WorkspaceResultClick(object s,MouseButtonEventArgs e){
+        if(e.OriginalSource is DependencyObject o && ItemsControl.ContainerFromElement(WorkspaceResults,o) is ListBoxItem item){
+            WorkspaceResults.SelectedItem=item.Content;
+            OpenWorkspaceHit(false);
+        }
+    }
+    void OpenWorkspaceHit(bool deferFocus)=>Try(()=>{
+        if(WorkspaceResults.SelectedItem is not Hit hit)return;
+        OpenHit(hit,deferFocus);
+    });
     void CommandsClick(object s,RoutedEventArgs e)=>ShowPicker("Lệnh");
     void ShowPicker(string kind)
     {
         if(space==null)return;
         PickerTitle.Text=picker=kind;
         Flyout.Visibility=Visibility.Visible;
-        Archive.Visibility=kind=="Tìm trong workspace"?Visibility.Visible:Visibility.Collapsed;
-        Archive.IsChecked=false; Filter.Clear();Filter.Focus();FilterChanged(this,null);
+        Filter.Clear();Filter.Focus();FilterChanged(this,null);
     }
     void Outside(object s,MouseButtonEventArgs e){if(e.OriginalSource==Flyout)Dismiss(s,e);}
     void Dismiss(object s,RoutedEventArgs e)=>Dismiss(s,e,true);
-    void Dismiss(object s,RoutedEventArgs e,bool focusEditor){filtering?.Cancel();Flyout.Visibility=Visibility.Collapsed;if(focusEditor)Active?.View.Focus();}
+    void Dismiss(object s,RoutedEventArgs e,bool focusEditor){var prev=filtering;filtering=null;try{prev?.Cancel();}catch(ObjectDisposedException){}Flyout.Visibility=Visibility.Collapsed;if(focusEditor)Active?.View.Focus();}
     Hit[] Commands()=>[
         new("Mở tệp   Ctrl+O",Command:()=>OpenClick(this,new())),new("Lưu   Ctrl+S",Command:()=>SaveClick(this,new())),
         new("Lưu hết",Command:()=>SaveAll(this,new())),new("Tìm / thay",Command:()=>ShowFind(this,new())),
@@ -111,18 +196,18 @@ public partial class Host
     async void FilterChanged(object s,TextChangedEventArgs? e)
     {
         if(Flyout.Visibility!=Visibility.Visible)return;
-        filtering?.Cancel();
+        var prev=filtering;
+        filtering=null;
+        try{prev?.Cancel();}catch(ObjectDisposedException){}
         using var cts=new CancellationTokenSource();
         filtering=cts;
         var token=cts.Token;
-        var q=Filter.Text;var kind=picker;var w=Current;bool archive=Archive.IsChecked==true;
+        var q=Filter.Text;var kind=picker;var w=Current;
         Results.ItemsSource=null;Hint.Text="Đang tìm…";
         try{
-            if(kind=="Tìm trong workspace" && q.Length==0){Hint.Text="Nhập nội dung cần tìm trong các tệp trên đĩa.";return;}
             await Task.Delay(130,token);
             var hits=kind=="Lệnh"?Commands().Where(h=>h.Title.Contains(q,StringComparison.OrdinalIgnoreCase)).ToArray():
-                await Task.Run(()=>kind=="Tìm tệp"?Sources.Quick(w.Root,Sources.Files(w.Root,false,token),q):
-                    Sources.Search(w,q,archive,token).Take(500).ToArray(),token);
+                await Task.Run(()=>Sources.Quick(w.Root,Sources.Files(w.Root,false,token),q),token);
             token.ThrowIfCancellationRequested();
             Results.ItemsSource=hits;Results.SelectedIndex=0;
             Hint.Text=hits.Length==0?"Không tìm thấy.":$"Hiển thị {hits.Length}   ·   ↑ ↓ chọn   ·   Enter mở   ·   Esc đóng";
@@ -145,6 +230,10 @@ public partial class Host
     void Pick(bool deferFocus=false)=>Try(()=>{
         if(Results.SelectedItem is not Hit hit)return;
         Dismiss(this,new(),false);
+        OpenHit(hit,deferFocus);
+    });
+    void OpenHit(Hit hit,bool deferFocus)
+    {
         if(hit.Command!=null){hit.Command();return;}
         OpenFile(hit.PathName,deferFocus);
         if(hit.Line==0)return;
@@ -155,5 +244,5 @@ public partial class Host
         }
         if(offset<0){Status.Text="Nội dung đang mở khác kết quả tìm trên đĩa.";return;}
         Jump(hit.Line,offset,hit.Match.Length,deferFocus);
-    });
+    }
 }

@@ -9,7 +9,11 @@ using System.Text.RegularExpressions;
 using DiffPlex.DiffBuilder;
 using DiffPlex.DiffBuilder.Model;
 
-record Heading(string Title,int Line);
+record Heading(string Title,int Line,int Level=1)
+{
+    public string CleanTitle=>Title.TrimStart();
+    public Thickness Indent=>new(Math.Max(0,Level-1)*10,0,0,0);
+}
 record ChangeRow(string Sign,string Text)
 {
     public static ChangeRow[] Build(string before,string after,int first)
@@ -34,7 +38,7 @@ static class Reading
         AutolinkInline a=>a.Url,ContainerInline nested=>Title(nested),_=>""
     }));
     public static Heading[] Outline(string text)=>Markdown.Parse(text,Pipeline).Descendants<HeadingBlock>()
-        .Select(h=>new Heading(new string(' ',(h.Level-1)*2)+Title(h.Inline),h.Line+1)).ToArray();
+        .Select(h=>new Heading(new string(' ',(h.Level-1)*2)+Title(h.Inline),h.Line+1,h.Level)).ToArray();
 
     public static FlowDocument Render(string text,Brush ink,Brush accent,Brush shade,double size)
     {

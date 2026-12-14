@@ -25,7 +25,8 @@ public partial class Host : Window
         InitializeComponent();
         readingTimer.Tick+=(_,_)=>Try(UpdateReading);
         Efforts.SelectionChanged+=(_,_)=>{if(Efforts.SelectedItem is string level)prefs.Effort=level;};
-        Archive.Click+=(_,_)=>FilterChanged(this,null);
+        Tabs.PreviewMouseWheel+=TabHeaderWheel;
+        Tabs.SizeChanged+=(_,_)=>{if(Active!=null)Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded,()=>Active?.BringIntoView());};
 
         Disconnect();
         ClearPreview();
@@ -40,7 +41,7 @@ public partial class Host : Window
                 e.Cancel=false;
             });
         };
-        Closed+=(_,_)=>{readingTimer.Stop();filtering?.Cancel();Disconnect();};
+        Closed+=(_,_)=>{readingTimer.Stop();try{filtering?.Cancel();}catch(ObjectDisposedException){}filtering=null;try{workspaceSearching?.Cancel();}catch(ObjectDisposedException){}workspaceSearching=null;Disconnect();};
         var timer=new System.Windows.Threading.DispatcherTimer {Interval=TimeSpan.FromSeconds(2)};
         timer.Tick+=(_,_)=>{
             if(running==null && client is {Alive:false}) {Disconnect();Status.Text="Codex đã dừng. Kết nối lại để tiếp tục.";}
@@ -87,6 +88,8 @@ public partial class Host : Window
         {box.Clear();box.IsUndoEnabled=false;box.IsUndoEnabled=true;}
         Search.Visibility=Visibility.Collapsed;
         Stale.Visibility=Visibility.Collapsed;
+        ResetWorkspaceSearch();
+        SyncSettingsUI();
         ClearPreview();
         LocationLabel.ToolTip=$"{next.Root}     /     Git · {next.GitLabel}";
         LocationLabel.Text=Path.GetFileName(next.Root);
@@ -113,5 +116,52 @@ public partial class Host : Window
             MessageBox.Show("Bắt đầu phiên mới và bỏ lịch sử cùng canon trong phiên?","FTH",MessageBoxButton.YesNo)==MessageBoxResult.Yes))
             SelectRoot(dialog.FolderName);
     });
+
+    double leftSavedWidth=260, rightSavedWidth=396;
+    bool leftCollapsed, rightCollapsed;
+    void ToggleLeftClick(object s,RoutedEventArgs e)=>ToggleLeftPane();
+    void ToggleRightClick(object s,RoutedEventArgs e)=>ToggleRightPane();
+    void ToggleLeftPane()
+    {
+        if(!leftCollapsed) {
+            if(LeftCol.ActualWidth>=210) leftSavedWidth=LeftCol.ActualWidth;
+            leftCollapsed=true;
+            LeftPane.Visibility=Visibility.Collapsed;
+            LeftSplitter.Visibility=Visibility.Collapsed;
+            LeftCol.MinWidth=0;LeftCol.Width=new GridLength(0);LeftSplitterCol.Width=new GridLength(0);
+        } else {
+            leftCollapsed=false;
+            LeftPane.Visibility=Visibility.Visible;
+            LeftSplitter.Visibility=Visibility.Visible;
+            LeftSplitterCol.Width=new GridLength(6);
+            LeftCol.MinWidth=210;LeftCol.Width=new GridLength(Math.Clamp(leftSavedWidth,210,420));
+        }
+        ToggleLeftButton.Opacity=leftCollapsed?0.55:1.0;
+    }
+    void ToggleRightPane()
+    {
+        if(!rightCollapsed) {
+            if(RightCol.ActualWidth>=330) rightSavedWidth=RightCol.ActualWidth;
+            rightCollapsed=true;
+            RightPane.Visibility=Visibility.Collapsed;
+            RightSplitter.Visibility=Visibility.Collapsed;
+            RightCol.MinWidth=0;RightCol.Width=new GridLength(0);RightSplitterCol.Width=new GridLength(0);
+        } else {
+            rightCollapsed=false;
+            RightPane.Visibility=Visibility.Visible;
+            RightSplitter.Visibility=Visibility.Visible;
+            RightSplitterCol.Width=new GridLength(6);
+            RightCol.MinWidth=330;RightCol.Width=new GridLength(Math.Clamp(rightSavedWidth,330,640));
+        }
+        ToggleRightButton.Opacity=rightCollapsed?0.55:1.0;
+    }
+    void MoreActionsClick(object s,RoutedEventArgs e)
+    {
+        if(MoreActionsButton.ContextMenu is not {} menu) return;
+        menu.PlacementTarget=MoreActionsButton;
+        menu.Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        menu.IsOpen=true;
+    }
+    void GoLineMenuClick(object s,RoutedEventArgs e){ShowFind(s,e);Line.Focus();}
 
 }

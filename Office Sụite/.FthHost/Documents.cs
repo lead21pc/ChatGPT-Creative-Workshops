@@ -9,31 +9,51 @@ sealed class DocumentTab:TabItem
 {
     public Basis Saved {get;private set;}
     public TextEditor View {get;}=new() { ShowLineNumbers=true, FontFamily=new FontFamily("Consolas"), FontSize=16,
-        WordWrap=true, Padding=new Thickness(8), IsReadOnly=false };
+        WordWrap=true, Padding=new Thickness(0), IsReadOnly=false };
     public bool Dirty=>View.Text!=Saved.Text;
     public string Relative=>Path.GetRelativePath(Saved.Space.Root,Saved.PathName);
     public bool Stale;
     readonly FTHkeyController fthkey;
     public Grid Surface {get;}=new();
+    public GridSplitter Split {get;}=new(){Width=6,HorizontalAlignment=HorizontalAlignment.Stretch,VerticalAlignment=VerticalAlignment.Stretch,Visibility=Visibility.Collapsed};
+    public GridLength SplitLeftWidth {get;set;}=new(1,GridUnitType.Star);
+    public GridLength SplitRightWidth {get;set;}=new(1,GridUnitType.Star);
     public FlowDocumentScrollViewer Preview {get;}=new(){IsToolBarVisible=false,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
-    public TextBlock Label {get;}=new(){MaxWidth=158,TextTrimming=TextTrimming.CharacterEllipsis,VerticalAlignment=VerticalAlignment.Center};
+    public System.Windows.Shapes.Ellipse DirtyDot {get;}=new(){Width=6,Height=6,Margin=new Thickness(0,0,6,0),VerticalAlignment=VerticalAlignment.Center,Visibility=Visibility.Collapsed,ToolTip="Chưa lưu"};
+    public TextBlock ReadOnlyBadge {get;}=new(){Text="\uE72E",FontSize=10.5,Margin=new Thickness(0,0,5,0),VerticalAlignment=VerticalAlignment.Center,Visibility=Visibility.Collapsed,ToolTip="Chỉ đọc"};
+    public TextBlock Label {get;}=new(){MaxWidth=146,TextTrimming=TextTrimming.CharacterEllipsis,VerticalAlignment=VerticalAlignment.Center};
+    public Button CloseButton {get;}=new(){Content="×",ToolTip="Đóng · Ctrl+W"};
     public DocumentTab(Basis basis,Action<DocumentTab> close)
     {
-        SetResourceReference(StyleProperty,typeof(TabItem));
+        SetResourceReference(StyleProperty,"DocumentTabItem");
+        DirtyDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty,"Accent");
+        ReadOnlyBadge.SetResourceReference(TextBlock.FontFamilyProperty,"IconFont");
+        ReadOnlyBadge.SetResourceReference(TextBlock.ForegroundProperty,"TextMuted");
+        CloseButton.SetResourceReference(StyleProperty,"DocumentTabClose");
         Saved=basis;
         View.IsReadOnly=!basis.Space.Writable(basis.PathName);
         fthkey=new FTHkeyController(View);
         Surface.ColumnDefinitions.Add(new());
+        Surface.ColumnDefinitions.Add(new(){Width=new GridLength(0)});
         Surface.ColumnDefinitions.Add(new());
-        Grid.SetColumn(Preview,1);
-        Surface.Children.Add(View);Surface.Children.Add(Preview);
+        if(Application.Current?.TryFindResource("PaneSplitter") is Style splitterStyle) Split.Style=splitterStyle;
+        Grid.SetColumn(View,0);
+        Grid.SetColumn(Split,1);
+        Grid.SetColumn(Preview,2);
+        Surface.Children.Add(View);Surface.Children.Add(Split);Surface.Children.Add(Preview);
         Content=Surface;
         ToolTip=basis.PathName;
-        var header=new StackPanel{Orientation=Orientation.Horizontal};
-        var button=new Button{Content="×",Padding=new Thickness(4,0,4,0),MinHeight=18,ToolTip="Đóng · Ctrl+W"};
-        button.Click+=(_,_)=>close(this);
-        header.Children.Add(Label);header.Children.Add(button);Header=header;
-        header.MouseDown+=(_,e)=>{if(e.ChangedButton==MouseButton.Middle) close(this);};
+        var header=new DockPanel{Background=Brushes.Transparent,VerticalAlignment=VerticalAlignment.Center};
+        CloseButton.Click+=(_,_)=>close(this);
+        DockPanel.SetDock(CloseButton,Dock.Right);
+        DockPanel.SetDock(DirtyDot,Dock.Left);
+        DockPanel.SetDock(ReadOnlyBadge,Dock.Left);
+        header.Children.Add(CloseButton);
+        header.Children.Add(DirtyDot);
+        header.Children.Add(ReadOnlyBadge);
+        header.Children.Add(Label);
+        Header=header;
+        header.MouseDown+=(_,e)=>{if(e.ChangedButton==MouseButton.Middle){e.Handled=true;close(this);}};
         View.TextArea.TextView.Options.HighlightCurrentLine=true;
         LoadBasis(basis);
     }
@@ -42,9 +62,14 @@ sealed class DocumentTab:TabItem
         fthkey.Reset();
         Saved=basis;
         if(View.Text!=basis.Text) View.Text=basis.Text;
-        Caption();
+        Caption(string.IsNullOrEmpty(Label.Text)?null:Label.Text);
     }
-    public void Caption()=>Label.Text=(Dirty?"● ":"")+(View.IsReadOnly?"◇ ":"")+Path.GetFileName(Relative);
+    public void Caption(string? displayTitle=null)
+    {
+        DirtyDot.Visibility=Dirty?Visibility.Visible:Visibility.Collapsed;
+        ReadOnlyBadge.Visibility=View.IsReadOnly?Visibility.Visible:Visibility.Collapsed;
+        Label.Text=displayTitle??Path.GetFileName(Relative);
+    }
 }
 
 public partial class Host
@@ -64,22 +89,44 @@ public partial class Host
     void FocusEditorDeferred() => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => {
         if (Active != null && !Flyout.IsVisible) Active.View.Focus();
     });
+    void RefreshTabCaptions()
+    {
+        var docs=Documents.ToArray();
+        var dupes=docs.GroupBy(d=>Path.GetFileName(d.Relative),StringComparer.OrdinalIgnoreCase)
+            .Where(g=>g.Count()>1).Select(g=>g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach(var d in docs){
+            var name=Path.GetFileName(d.Relative);
+            if(dupes.Contains(name)){
+                var parent=Path.GetFileName(Path.GetDirectoryName(d.Relative)??"");
+                d.Caption(string.IsNullOrEmpty(parent)?name:$"{name} · {parent}");
+            }
+            else d.Caption(name);
+        }
+    }
     void OpenFile(string path, bool deferFocus)
     {
         path=Current.Target(path);
         var doc=Documents.FirstOrDefault(d=>d.Saved.PathName.Equals(path,StringComparison.OrdinalIgnoreCase));
         if(doc==null)
         {
-            doc=new DocumentTab(Basis.Read(Current,path),d=>Try(()=>{if(CanClose(d))Tabs.Items.Remove(d);RecentNodes();}));
+            doc=new DocumentTab(Basis.Read(Current,path),d=>Try(()=>{if(CanClose(d)){Tabs.Items.Remove(d);RefreshTabCaptions();}RecentNodes();}));
+            doc.Surface.SizeChanged+=(_,_)=>UpdateMeasure(doc);
+            doc.Split.DragCompleted+=(_,_)=>{
+                if(Mode.SelectedIndex==2){
+                    doc.SplitLeftWidth=doc.Surface.ColumnDefinitions[0].Width;
+                    doc.SplitRightWidth=doc.Surface.ColumnDefinitions[2].Width;
+                }
+            };
             StyleDocument(doc);
             doc.View.TextChanged+=(_,_)=>{
                 if(review.Pending?.Source==doc.Saved) { ClearPreview(); Status.Text="Đã hủy đề xuất vì tệp đích thay đổi."; }
-                doc.Caption();
+                doc.Caption(doc.Label.Text);
                 readingTimer.Stop();readingTimer.Start();
                 UpdateState();
             };
             doc.View.TextArea.SelectionChanged+=(_,_)=>UpdateLocation();
             Tabs.Items.Add(doc);
+            RefreshTabCaptions();
         }
         Tabs.SelectedItem=doc;
         Preferences.Remember(prefs.Recent,path,16);
@@ -87,6 +134,24 @@ public partial class Host
         if (deferFocus) FocusEditorDeferred();
         else doc.View.Focus();
         Status.Text=doc.View.IsReadOnly?"Chỉ đọc · "+(Current.GitError??"Chỉ ghi lore NN_*_CURRENT.md tại gốc (00–89)."):"Chọn đoạn cần cập nhật rồi mở Canon.";
+    }
+    static bool IsInsideTabHeader(DependencyObject? source)
+    {
+        while(source!=null){
+            if(source is FrameworkElement fe && fe.Name=="HeaderStrip") return true;
+            if(source is DocumentTab) return true;
+            if(source is FrameworkElement p && p.Name=="PART_SelectedContentHost") return false;
+            source=VisualTreeHelper.GetParent(source);
+        }
+        return false;
+    }
+    void TabHeaderWheel(object s,MouseWheelEventArgs e)
+    {
+        if(e.OriginalSource is DependencyObject src && IsInsideTabHeader(src)
+           && Tabs.Template?.FindName("HeaderScroll",Tabs) is ScrollViewer sv && sv.ScrollableWidth>0){
+            sv.ScrollToHorizontalOffset(Math.Clamp(sv.HorizontalOffset-e.Delta,0,sv.ScrollableWidth));
+            e.Handled=true;
+        }
     }
     void TabChanged(object s,SelectionChangedEventArgs e)
     {
@@ -96,6 +161,12 @@ public partial class Host
         NoFile.Visibility=Active==null?Visibility.Visible:Visibility.Collapsed;
         UpdateReading();
         UpdateState();
+        if(Active!=null){
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded,()=>{
+                Active?.BringIntoView();
+                if(Active!=null && Mode.SelectedIndex!=1 && Keyboard.FocusedElement is TabItem) Active.View.Focus();
+            });
+        }
     }
     void DisplayGit()
     {
@@ -159,7 +230,7 @@ public partial class Host
         if(result==MessageBoxResult.Yes) Save(d);
         return result==MessageBoxResult.No || !d.Dirty;
     }
-    void CloseTab(object s,RoutedEventArgs e)=>Try(()=>{if(Active is {} d && CanClose(d)) Tabs.Items.Remove(d);RecentNodes();});
+    void CloseTab(object s,RoutedEventArgs e)=>Try(()=>{if(Active is {} d && CanClose(d)){Tabs.Items.Remove(d);RefreshTabCaptions();}RecentNodes();});
     void UndoClick(object s,RoutedEventArgs e){if(Active!=null && Editor.CanUndo) Editor.Undo();}
     void RedoClick(object s,RoutedEventArgs e){if(Active!=null && Editor.CanRedo) Editor.Redo();}
     void ShowFind(object s,RoutedEventArgs e){Search.Visibility=Visibility.Visible; Query.Focus();Query.SelectAll();}
@@ -236,25 +307,105 @@ public partial class Host
         if(d.Relative.EndsWith(".md",StringComparison.OrdinalIgnoreCase))area.LineTransformers.Add(new MarkdownColors(ColorOf("Accent"),ColorOf("Code")));
         area.Redraw();
     }
+    static double TargetMeasureWidth(string measure,int fontSize)=>measure switch {
+        "Hẹp"=>Math.Clamp(fontSize*40.0,540.0,740.0),
+        "Rộng"=>Math.Clamp(fontSize*60.0,820.0,1140.0),
+        "Toàn trang"=>double.PositiveInfinity,
+        _=>Math.Clamp(fontSize*49.0,680.0,920.0)
+    };
+    double ComputeSideMargin(double viewportWidth,bool hasGutter)
+    {
+        if(viewportWidth<=0 || prefs.Measure=="Toàn trang") return 12.0;
+        double target=TargetMeasureWidth(prefs.Measure,prefs.Size)+(hasGutter?60.0:24.0);
+        return Math.Max(12.0,Math.Floor((viewportWidth-target)/2.0));
+    }
+    void UpdateAllMeasures()
+    {
+        foreach(var d in Documents) UpdateMeasure(d);
+    }
+    void UpdateMeasure(DocumentTab d)
+    {
+        double width=d.Surface.ActualWidth;
+        if(width<=0) width=Tabs.ActualWidth;
+        if(width<=0) width=CenterCol.ActualWidth;
+        int mode=Mode.SelectedIndex;
+        if(mode==2){
+            var splitMargin=new Thickness(12,10,12,10);
+            if(d.View.TextArea.Margin!=splitMargin) d.View.TextArea.Margin=splitMargin;
+            if(d.Preview.Document!=null){
+                var splitPad=new Thickness(16,14,16,18);
+                if(d.Preview.Document.PagePadding!=splitPad) d.Preview.Document.PagePadding=splitPad;
+            }
+            return;
+        }
+        double editSide=ComputeSideMargin(width,hasGutter:true);
+        var editMargin=new Thickness(editSide,12,editSide,12);
+        if(d.View.TextArea.Margin!=editMargin) d.View.TextArea.Margin=editMargin;
+        if(d.Preview.Document!=null){
+            double readSide=ComputeSideMargin(width,hasGutter:false);
+            var readPad=new Thickness(readSide,24,readSide,28);
+            if(d.Preview.Document.PagePadding!=readPad) d.Preview.Document.PagePadding=readPad;
+        }
+    }
     void ChangeView(object s,SelectionChangedEventArgs e){if(IsLoaded)UpdateReading();}
     void UpdateReading()
     {
         readingTimer.Stop();
-        if(Active is not {} d){Outline.ItemsSource=null;return;}
-        var heads=Reading.Outline(Editor.Text);
-        Outline.ItemsSource=new[]{new Heading("Mục lục · "+heads.Length,0)}.Concat(heads);
-        Outline.SelectedIndex=0;
-        d.Surface.ColumnDefinitions[0].Width=Mode.SelectedIndex==1?new GridLength(0):new GridLength(1,GridUnitType.Star);
-        d.Surface.ColumnDefinitions[1].Width=Mode.SelectedIndex==0?new GridLength(0):new GridLength(1,GridUnitType.Star);
-        d.Preview.Visibility=Mode.SelectedIndex==0?Visibility.Collapsed:Visibility.Visible;
-        Editor.Visibility=Mode.SelectedIndex==1?Visibility.Collapsed:Visibility.Visible;
-        if(Mode.SelectedIndex>0)d.Preview.Document=Reading.Render(Editor.Text,ColorOf("Ink"),ColorOf("Accent"),ColorOf("Base"),prefs.Size);
-    }
-    void JumpHeading(object s,SelectionChangedEventArgs e)
-    {
-        if(Active!=null && Outline.SelectedItem is Heading {Line:>0} h && h.Line<=Editor.LineCount){
-            Jump(h.Line,Editor.Document.GetLineByNumber(h.Line).Offset,0);Outline.SelectedIndex=0;
+        if(Active is not {} d){
+            Outline.ItemsSource=null;
+            OutlineHeader.Text="Mục lục";
+            OutlineEmpty.Text="Mở tài liệu để xem mục lục.";
+            OutlineEmpty.Visibility=Visibility.Visible;
+            return;
         }
+        var heads=Reading.Outline(Editor.Text);
+        OutlineHeader.Text=$"Mục lục · {heads.Length}";
+        Outline.ItemsSource=heads;
+        Outline.SelectedIndex=-1;
+        OutlineEmpty.Text="Tài liệu chưa có tiêu đề.";
+        OutlineEmpty.Visibility=heads.Length==0?Visibility.Visible:Visibility.Collapsed;
+        int mode=Mode.SelectedIndex;
+        if(mode==0){
+            d.Surface.ColumnDefinitions[0].Width=new GridLength(1,GridUnitType.Star);
+            d.Surface.ColumnDefinitions[1].Width=new GridLength(0);
+            d.Surface.ColumnDefinitions[2].Width=new GridLength(0);
+            d.Split.Visibility=Visibility.Collapsed;
+            d.Preview.Visibility=Visibility.Collapsed;
+            d.View.Visibility=Visibility.Visible;
+        }
+        else if(mode==1){
+            d.Surface.ColumnDefinitions[0].Width=new GridLength(0);
+            d.Surface.ColumnDefinitions[1].Width=new GridLength(0);
+            d.Surface.ColumnDefinitions[2].Width=new GridLength(1,GridUnitType.Star);
+            d.Split.Visibility=Visibility.Collapsed;
+            d.Preview.Visibility=Visibility.Visible;
+            d.View.Visibility=Visibility.Collapsed;
+        }
+        else{
+            d.Surface.ColumnDefinitions[0].Width=d.SplitLeftWidth;
+            d.Surface.ColumnDefinitions[1].Width=new GridLength(6);
+            d.Surface.ColumnDefinitions[2].Width=d.SplitRightWidth;
+            d.Split.Visibility=Visibility.Visible;
+            d.Preview.Visibility=Visibility.Visible;
+            d.View.Visibility=Visibility.Visible;
+        }
+        if(mode>0)d.Preview.Document=Reading.Render(Editor.Text,ColorOf("Ink"),ColorOf("Accent"),ColorOf("Base"),prefs.Size);
+        UpdateMeasure(d);
+    }
+    void OutlineClick(object s,MouseButtonEventArgs e){
+        if(e.OriginalSource is DependencyObject o && ItemsControl.ContainerFromElement(Outline,o) is ListBoxItem item){
+            Outline.SelectedItem=item.Content;
+            ActivateOutlineHeading(deferFocus:false);
+        }
+    }
+    void OutlineKey(object s,KeyEventArgs e){
+        if(e.Key==Key.Escape){e.Handled=true;Active?.View.Focus();return;}
+        if(e.Key==Key.Enter){e.Handled=true;ActivateOutlineHeading(deferFocus:true);}
+    }
+    void ActivateOutlineHeading(bool deferFocus=false)
+    {
+        if(Active!=null && Outline.SelectedItem is Heading {Line:>0} h && h.Line<=Editor.LineCount)
+            Jump(h.Line,Editor.Document.GetLineByNumber(h.Line).Offset,0,deferFocus);
     }
     bool CloseDocuments()
     {
@@ -279,6 +430,7 @@ public partial class Host
         switch(e.Key)
         {
             case Key.Tab: if(Tabs.Items.Count>0)Tabs.SelectedIndex=(Tabs.SelectedIndex+(shift?-1:1)+Tabs.Items.Count)%Tabs.Items.Count;break;
+            case Key.B: if(shift)ToggleRightPane();else ToggleLeftPane();break;
             case Key.P: if(shift)CommandsClick(s,e);else QuickClick(s,e);break;
             case Key.F when shift: GlobalClick(s,e);break;
             case Key.O: OpenClick(s,e);break;

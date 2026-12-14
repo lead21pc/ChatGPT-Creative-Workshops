@@ -1,157 +1,302 @@
 <Window x:Class="Host" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Title="FTH Host" Width="1400" Height="900" MinWidth="980" MinHeight="620" ThemeMode="System"
- Background="{DynamicResource Base}" Foreground="{DynamicResource Ink}" FontFamily="Segoe UI" FontSize="14" PreviewKeyDown="Keys">
+ Title="FTH Host" Width="1400" Height="900" MinWidth="980" MinHeight="620"
+ Background="{DynamicResource Surface}" Foreground="{DynamicResource Text}" FontFamily="Segoe UI" FontSize="14" PreviewKeyDown="Keys">
  <Window.Resources>
-  <Style TargetType="TextBlock" x:Key="Label"><Setter Property="Foreground" Value="{DynamicResource Muted}"/>
-   <Setter Property="Margin" Value="4,8,4,5"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="FontSize" Value="12"/>
-  </Style>
+  <ResourceDictionary>
+   <ResourceDictionary.MergedDictionaries>
+    <ResourceDictionary Source="Theme.xaml"/>
+   </ResourceDictionary.MergedDictionaries>
+  </ResourceDictionary>
  </Window.Resources>
  <Grid>
-  <DockPanel x:Name="Shell" Visibility="Collapsed" Margin="10,4,10,6">
-   <DockPanel DockPanel.Dock="Top" Margin="0,4,0,9">
-    <TextBlock Text="◈  FTH Host" FontWeight="SemiBold" FontSize="19" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" Margin="4,0,15,0"/>
-    <Button Padding="9,4" Margin="2" Cursor="Hand" Content="Mở FTH" Click="Choose" x:Name="RootButton" />
-    <Button Padding="9,4" Margin="2" Cursor="Hand" Content="⚙" Click="SettingsClick"  DockPanel.Dock="Right" ToolTip="Thiết lập"/>
-    <Button Padding="9,4" Margin="2" Cursor="Hand" Content="☰" Click="CommandsClick"  DockPanel.Dock="Right" ToolTip="Lệnh · Ctrl+Shift+P"/>
-    <WrapPanel x:Name="Network" DockPanel.Dock="Right">
-     <ComboBox VerticalAlignment="Center" Margin="2" Width="160" x:Name="Models" DisplayMemberPath="Name" SelectionChanged="ModelChanged" ToolTip="Model"/>
-     <ComboBox VerticalAlignment="Center" Margin="2" Width="94" x:Name="Efforts" ToolTip="Mức suy luận"/>
-     <Button Padding="9,4" Margin="2" Cursor="Hand" Content="Kết nối" Click="ConnectClick" x:Name="Link" /><Button Padding="9,4" Margin="2" Cursor="Hand" Content="Ngắt" Click="Unlink" x:Name="StopLink" />
-    </WrapPanel>
-    <TextBlock x:Name="Connection" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="6,0"/>
-    <TextBlock x:Name="LocationLabel" VerticalAlignment="Center" Margin="8,0" TextTrimming="CharacterEllipsis"/>
-   </DockPanel>
-   <DockPanel DockPanel.Dock="Bottom" Margin="3,7,3,0">
-    <TextBlock DockPanel.Dock="Right" x:Name="Counts" FontSize="12" VerticalAlignment="Center"/>
-    <TextBlock DockPanel.Dock="Left" x:Name="FileLabel" MaxWidth="350" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-    <TextBlock x:Name="Status" Margin="10,0" Foreground="{DynamicResource Accent}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" VerticalAlignment="Center"/>
-   </DockPanel>
-   <Grid>
-    <Grid.ColumnDefinitions><ColumnDefinition Width="230" MinWidth="150"/><ColumnDefinition Width="6"/><ColumnDefinition Width="*" MinWidth="300"/><ColumnDefinition Width="6"/><ColumnDefinition Width="0.65*" MinWidth="345"/></Grid.ColumnDefinitions>
-    <DockPanel Background="{DynamicResource Card}">
-     <WrapPanel DockPanel.Dock="Top" Margin="4">
-      <Button Padding="9,4" Margin="2" Cursor="Hand" Content="⌕  Tệp" Click="QuickClick"  ToolTip="Ctrl+P"/><Button Padding="9,4" Margin="2" Cursor="Hand" Content="Tìm chữ" Click="GlobalClick"  ToolTip="Ctrl+Shift+F"/><Button Padding="9,4" Margin="2" Cursor="Hand" Content="↻" Click="RefreshTree"  ToolTip="Làm mới"/>
-     </WrapPanel>
-     <StackPanel DockPanel.Dock="Bottom" Margin="7">
-      <DockPanel><Button Padding="9,4" Margin="2" Cursor="Hand" Content="↻" Click="RefreshGit"  DockPanel.Dock="Right" ToolTip="Cập nhật Git"/><TextBlock Text="GIT" Style="{StaticResource Label}"/></DockPanel>
-      <TextBlock x:Name="GitInfo" TextWrapping="Wrap" FontSize="12" MaxHeight="78" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
+  <DockPanel x:Name="Shell" Visibility="Collapsed" Margin="0">
+   <Border DockPanel.Dock="Top" Height="44" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1" Padding="8,0">
+    <DockPanel LastChildFill="True">
+     <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+      <Button x:Name="ToggleLeftButton" Style="{StaticResource IconButton}" Click="ToggleLeftClick" Content="&#xE700;" ToolTip="Ẩn/hiện điều hướng (Ctrl+B)"/>
+      <Button x:Name="RootButton" Style="{StaticResource CmdButton}" Click="Choose" Margin="4,0,0,0" ToolTip="Mở thư mục FTH">
+       <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE8B7;" FontSize="13" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+        <TextBlock x:Name="LocationLabel" FontWeight="SemiBold" MaxWidth="96" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+       </StackPanel>
+      </Button>
+      <Border Width="1" Height="18" Background="{DynamicResource Border}" Margin="4,0"/>
      </StackPanel>
-     <TreeView x:Name="Tree" BorderThickness="0" Padding="2" Background="Transparent"/>
+     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+      <StackPanel x:Name="Network" Orientation="Horizontal" VerticalAlignment="Center">
+       <ComboBox VerticalAlignment="Center" Margin="2,0" Width="148" x:Name="Models" DisplayMemberPath="Name" SelectionChanged="ModelChanged" ToolTip="Model"/>
+       <ComboBox VerticalAlignment="Center" Margin="2,0" Width="84" x:Name="Efforts" ToolTip="Mức suy luận"/>
+       <Button Style="{StaticResource CmdButton}" Padding="5,4" Margin="2,0,0,0" Content="Kết nối" Click="ConnectClick" x:Name="Link"/>
+       <Button Style="{StaticResource CmdButton}" Padding="5,4" Margin="2,0,0,0" Content="Ngắt" Click="Unlink" x:Name="StopLink"/>
+      </StackPanel>
+      <Border Width="1" Height="18" Background="{DynamicResource Border}" Margin="4,0"/>
+      <Button Style="{StaticResource IconButton}" Click="CommandsClick" Content="&#xE8FD;" ToolTip="Lệnh · Ctrl+Shift+P"/>
+      <Button Style="{StaticResource IconButton}" Click="SettingsClick" Content="&#xE713;" Margin="2,0,0,0" ToolTip="Thiết lập"/>
+      <Button x:Name="ToggleRightButton" Style="{StaticResource IconButton}" Click="ToggleRightClick" Content="&#xE8A0;" Margin="2,0,0,0" ToolTip="Ẩn/hiện khung phải (Ctrl+Shift+B)"/>
+     </StackPanel>
+     <DockPanel LastChildFill="True" Margin="2,0">
+      <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+       <ListBox x:Name="Mode" Style="{StaticResource SegmentedList}" ItemContainerStyle="{StaticResource SegmentedItem}" SelectionMode="Single" SelectedIndex="0" SelectionChanged="ChangeView" VerticalAlignment="Center" ToolTip="Chế độ hiển thị">
+        <ListBoxItem Content="Soạn" Padding="10,3"/>
+        <ListBoxItem Content="Đọc" Padding="10,3"/>
+        <ListBoxItem Content="Chia đôi" Padding="10,3"/>
+       </ListBox>
+       <Button Style="{StaticResource IconButton}" Click="SaveClick" Margin="4,0,0,0" Content="&#xE74E;" ToolTip="Lưu · Ctrl+S"/>
+       <Button Style="{StaticResource IconButton}" Click="ShowFind" Margin="2,0,0,0" Content="&#xE721;" ToolTip="Tìm / thay · Ctrl+F"/>
+       <Button x:Name="MoreActionsButton" Style="{StaticResource IconButton}" Click="MoreActionsClick" Margin="2,0,0,0" Content="&#xE712;" ToolTip="Thêm lệnh tài liệu">
+        <Button.ContextMenu>
+         <ContextMenu FontFamily="Segoe UI" FontSize="14">
+          <MenuItem Header="Mở tệp   Ctrl+O" Click="OpenClick"/>
+          <MenuItem Header="Lưu hết   Ctrl+Shift+S" Click="SaveAll"/>
+          <Separator/>
+          <MenuItem Header="Hoàn tác   Ctrl+Z" Click="UndoClick"/>
+          <MenuItem Header="Làm lại   Ctrl+Y" Click="RedoClick"/>
+          <Separator/>
+          <MenuItem Header="Tới dòng   Ctrl+G" Click="GoLineMenuClick"/>
+         </ContextMenu>
+        </Button.ContextMenu>
+       </Button>
+      </StackPanel>
+      <TextBlock x:Name="Connection" FontSize="12" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="6,0"/>
+     </DockPanel>
     </DockPanel>
-    <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="Transparent"/>
-    <DockPanel Grid.Column="2" Background="{DynamicResource Card}">
-     <WrapPanel DockPanel.Dock="Top" Margin="4">
-      <Button Padding="9,4" Margin="2" Cursor="Hand" Content="Mở" Click="OpenClick"  ToolTip="Ctrl+O"/><Button Padding="9,4" Margin="2" Cursor="Hand" Content="Lưu" Click="SaveClick"  ToolTip="Ctrl+S"/><Button Padding="9,4" Margin="2" Cursor="Hand" Content="Lưu hết" Click="SaveAll"  /><Button Padding="9,4" Margin="2" Cursor="Hand" Content="↶" Click="UndoClick"  /><Button Padding="9,4" Margin="2" Cursor="Hand" Content="↷" Click="RedoClick"  /><Button Padding="9,4" Margin="2" Cursor="Hand" Content="Tìm / thay" Click="ShowFind"  />
-      <ComboBox VerticalAlignment="Center" Margin="2" x:Name="Mode" SelectedIndex="0" SelectionChanged="ChangeView"><ComboBoxItem>Soạn thảo</ComboBoxItem><ComboBoxItem>Đọc</ComboBoxItem><ComboBoxItem>Chia đôi</ComboBoxItem></ComboBox>
-      <ComboBox VerticalAlignment="Center" Margin="2" x:Name="Outline" Width="142" SelectionChanged="JumpHeading" ToolTip="Mục lục" DisplayMemberPath="Title"/>
-     </WrapPanel>
-     <WrapPanel DockPanel.Dock="Top" x:Name="Search" Visibility="Collapsed" Margin="4">
-      <TextBox VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" Margin="2" Padding="7,5" Width="138" x:Name="Query" ToolTip="Tìm chuỗi" PreviewKeyDown="FindKey"/>
-      <Button Padding="9,4" Margin="2" Cursor="Hand" Content="↑" Click="Previous"  /><Button Padding="9,4" Margin="2" Cursor="Hand" Content="↓" Click="FindClick"  />
-      <TextBox VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" Margin="2" Padding="7,5" Width="125" x:Name="ReplaceWith" ToolTip="Thay bằng"/>
-      <Button Padding="9,4" Margin="2" Cursor="Hand" Content="Thay" Click="ReplaceClick"  /><Button Padding="9,4" Margin="2" Cursor="Hand" Content="Thay hết" Click="ReplaceAll"  />
-      <TextBox VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" Margin="2" Padding="7,5" Width="60" x:Name="Line" ToolTip="Số dòng" PreviewKeyDown="LineKey"/>
-      <Button Padding="9,4" Margin="2" Cursor="Hand" Content="Tới dòng" Click="GoLine"  /><Button Padding="9,4" Margin="2" Cursor="Hand" Content="×" Click="HideFind"  />
-     </WrapPanel>
+   </Border>
+   <Border DockPanel.Dock="Bottom" Height="28" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0" Padding="12,0">
+    <DockPanel>
+     <TextBlock DockPanel.Dock="Right" x:Name="Counts" FontSize="12" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+     <TextBlock DockPanel.Dock="Left" x:Name="FileLabel" MaxWidth="360" FontSize="12" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+     <TextBlock x:Name="Status" Margin="12,0" FontSize="12" Foreground="{DynamicResource Accent}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" VerticalAlignment="Center"/>
+    </DockPanel>
+   </Border>
+   <Grid x:Name="WorkspaceGrid">
+    <Grid.ColumnDefinitions>
+     <ColumnDefinition x:Name="LeftCol" Width="260" MinWidth="210" MaxWidth="420"/>
+     <ColumnDefinition x:Name="LeftSplitterCol" Width="6"/>
+     <ColumnDefinition x:Name="CenterCol" Width="*" MinWidth="290"/>
+     <ColumnDefinition x:Name="RightSplitterCol" Width="6"/>
+     <ColumnDefinition x:Name="RightCol" Width="396" MinWidth="330" MaxWidth="640"/>
+    </Grid.ColumnDefinitions>
+    <Border x:Name="LeftPane" Grid.Column="0" Background="{DynamicResource SurfaceSidebar}" Padding="8,8,8,6">
+     <DockPanel>
+      <ListBox x:Name="NavModes" DockPanel.Dock="Top" Style="{StaticResource SegmentedList}" ItemContainerStyle="{StaticResource SegmentedItem}" SelectionMode="Single" SelectedIndex="0" SelectionChanged="NavModeChanged" Margin="0,0,0,8">
+       <ListBoxItem Tag="Files" Content="Tệp" ToolTip="Tệp và thư mục trong workspace"/>
+       <ListBoxItem Tag="Search" Content="Tìm" ToolTip="Tìm trong tệp trên đĩa · Ctrl+Shift+F"/>
+       <ListBoxItem Tag="Outline" Content="Mục lục" ToolTip="Mục lục tài liệu đang mở"/>
+       <ListBoxItem Tag="Settings" Content="Thiết lập" ToolTip="Thiết lập giao diện và workspace"/>
+      </ListBox>
+      <Border x:Name="GitStrip" DockPanel.Dock="Bottom" BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0" Padding="4,6,4,2" Margin="0,8,0,0">
+       <StackPanel>
+        <DockPanel>
+         <Button Style="{StaticResource IconButton}" Width="24" Height="24" Content="&#xE72C;" Click="RefreshGit" DockPanel.Dock="Right" ToolTip="Cập nhật Git"/>
+         <TextBlock Text="GIT" Style="{StaticResource Label}" Margin="0,4,4,4"/>
+        </DockPanel>
+        <TextBlock x:Name="GitInfo" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextMuted}" MaxHeight="78" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
+       </StackPanel>
+      </Border>
+      <Grid>
+       <DockPanel x:Name="NavFilesPane">
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+         <Button Style="{StaticResource IconButton}" DockPanel.Dock="Right" Width="28" Height="28" Content="&#xE72C;" Click="RefreshTree" ToolTip="Làm mới cây tệp"/>
+         <Button Style="{StaticResource CmdButton}" Padding="8,4" HorizontalAlignment="Stretch" Margin="0,0,6,0" Click="QuickClick" ToolTip="Mở nhanh · Ctrl+P">
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+           <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE721;" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0"/>
+           <TextBlock Text="Mở nhanh · Ctrl+P" VerticalAlignment="Center"/>
+          </StackPanel>
+         </Button>
+        </DockPanel>
+        <TreeView x:Name="Tree" BorderThickness="0" Padding="0,2" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+       </DockPanel>
+       <DockPanel x:Name="NavSearchPane" Visibility="Collapsed">
+        <TextBox x:Name="WorkspaceQuery" DockPanel.Dock="Top" Padding="7,5" Margin="0,0,0,4" TextChanged="WorkspaceQueryChanged" PreviewKeyDown="WorkspaceSearchKey" ToolTip="Tìm nội dung trong các tệp trên đĩa"/>
+        <CheckBox x:Name="WorkspaceArchive" DockPanel.Dock="Top" Margin="2,2,2,4" Click="WorkspaceArchiveClick"><TextBlock Text="Gồm Source_Archive"/></CheckBox>
+        <TextBlock x:Name="WorkspaceSearchStatus" DockPanel.Dock="Top" FontSize="11.5" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" Margin="2,0,2,6" Text="Tìm trong tệp trên đĩa"/>
+        <ListBox x:Name="WorkspaceResults" BorderThickness="0" Background="Transparent" ItemContainerStyle="{StaticResource NavListItem}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" PreviewKeyDown="WorkspaceSearchKey" PreviewMouseLeftButtonUp="WorkspaceResultClick">
+         <ListBox.ItemTemplate>
+          <DataTemplate>
+           <StackPanel ToolTip="{Binding Title}">
+            <TextBlock Text="{Binding Location}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+            <TextBlock Text="{Binding Excerpt}" FontSize="11.5" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
+           </StackPanel>
+          </DataTemplate>
+         </ListBox.ItemTemplate>
+        </ListBox>
+       </DockPanel>
+       <DockPanel x:Name="NavOutlinePane" Visibility="Collapsed">
+        <TextBlock x:Name="OutlineHeader" DockPanel.Dock="Top" Style="{StaticResource Label}" Margin="2,0,2,6" Text="Mục lục"/>
+        <Grid>
+         <ListBox x:Name="Outline" BorderThickness="0" Background="Transparent" ItemContainerStyle="{StaticResource NavListItem}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" PreviewKeyDown="OutlineKey" PreviewMouseLeftButtonUp="OutlineClick">
+          <ListBox.ItemTemplate>
+           <DataTemplate>
+            <TextBlock Text="{Binding CleanTitle}" Margin="{Binding Indent}" TextTrimming="CharacterEllipsis" ToolTip="{Binding CleanTitle}"/>
+           </DataTemplate>
+          </ListBox.ItemTemplate>
+         </ListBox>
+         <TextBlock x:Name="OutlineEmpty" Text="Mở tài liệu để xem mục lục." Foreground="{DynamicResource TextMuted}" FontSize="12.5" TextWrapping="Wrap" Margin="4,8,4,0"/>
+        </Grid>
+       </DockPanel>
+       <ScrollViewer x:Name="NavSettingsPane" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="0,0,2,4">
+         <Border Style="{StaticResource SettingsCard}">
+          <StackPanel>
+           <TextBlock Text="GIAO DIỆN &amp; SOẠN THẢO" Style="{StaticResource Label}" Margin="0,0,0,8"/>
+           <TextBlock Text="Chủ đề" FontSize="12.5" Margin="0,0,0,4"/>
+           <ListBox x:Name="ThemeModeList" Style="{StaticResource SegmentedList}" ItemContainerStyle="{StaticResource SegmentedItem}" SelectionMode="Single" SelectionChanged="ThemeModeChanged" Margin="0,0,0,10">
+            <ListBoxItem Tag="Hệ thống" Content="Hệ thống"/>
+            <ListBoxItem Tag="Sáng" Content="Sáng"/>
+            <ListBoxItem Tag="Tối" Content="Tối"/>
+           </ListBox>
+           <DockPanel Margin="0,0,0,10">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+             <Button x:Name="FontSmaller" Style="{StaticResource CmdButton}" Padding="8,2" Content="−" Click="FontSmallerClick" ToolTip="Giảm cỡ chữ"/>
+             <TextBlock x:Name="FontSizeValue" MinWidth="30" TextAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" Margin="4,0"/>
+             <Button x:Name="FontLarger" Style="{StaticResource CmdButton}" Padding="8,2" Content="+" Click="FontLargerClick" ToolTip="Tăng cỡ chữ"/>
+            </StackPanel>
+            <TextBlock Text="Cỡ chữ" VerticalAlignment="Center"/>
+           </DockPanel>
+           <DockPanel Margin="0,0,0,10">
+            <CheckBox x:Name="WrapToggle" DockPanel.Dock="Right" Style="{StaticResource SwitchToggle}" Checked="WrapToggleChanged" Unchecked="WrapToggleChanged" ToolTip="Bật/tắt ngắt dòng trong trình soạn"/>
+            <TextBlock Text="Ngắt dòng" VerticalAlignment="Center"/>
+           </DockPanel>
+           <TextBlock Text="Khổ viết / đọc" FontSize="12.5" Margin="0,0,0,4"/>
+           <ListBox x:Name="MeasureList" Style="{StaticResource SegmentedList}" ItemContainerStyle="{StaticResource SegmentedItem}" SelectionMode="Single" SelectionChanged="MeasureChanged">
+            <ListBox.ItemsPanel>
+             <ItemsPanelTemplate>
+              <UniformGrid Columns="2"/>
+             </ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
+            <ListBoxItem Tag="Hẹp" Content="Hẹp"/>
+            <ListBoxItem Tag="Chuẩn" Content="Chuẩn"/>
+            <ListBoxItem Tag="Rộng" Content="Rộng"/>
+            <ListBoxItem Tag="Toàn trang" Content="Toàn trang"/>
+           </ListBox>
+          </StackPanel>
+         </Border>
+         <Border Style="{StaticResource SettingsCard}">
+          <StackPanel>
+           <TextBlock Text="WORKSPACE" Style="{StaticResource Label}" Margin="0,0,0,8"/>
+           <DockPanel>
+            <CheckBox x:Name="RestoreToggle" DockPanel.Dock="Right" Style="{StaticResource SwitchToggle}" Checked="RestoreToggleChanged" Unchecked="RestoreToggleChanged" ToolTip="Tự động mở lại workspace và các tài liệu đang mở"/>
+            <TextBlock Text="Mở lại workspace và tài liệu" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0"/>
+           </DockPanel>
+          </StackPanel>
+         </Border>
+        </StackPanel>
+       </ScrollViewer>
+      </Grid>
+     </DockPanel>
+    </Border>
+    <GridSplitter x:Name="LeftSplitter" Grid.Column="1" Style="{StaticResource PaneSplitter}"/>
+    <DockPanel Grid.Column="2" Background="{DynamicResource SurfaceRaised}">
+     <Border DockPanel.Dock="Top" x:Name="Search" Visibility="Collapsed" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1" Padding="6,4">
+      <WrapPanel>
+       <TextBox VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" Margin="2" Padding="7,5" Width="138" x:Name="Query" ToolTip="Tìm chuỗi" PreviewKeyDown="FindKey"/>
+       <Button Style="{StaticResource CmdButton}" Padding="7,4" Margin="2" Content="↑" Click="Previous"/><Button Style="{StaticResource CmdButton}" Padding="7,4" Margin="2" Content="↓" Click="FindClick"/>
+       <TextBox VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" Margin="2" Padding="7,5" Width="125" x:Name="ReplaceWith" ToolTip="Thay bằng"/>
+       <Button Style="{StaticResource CmdButton}" Padding="7,4" Margin="2" Content="Thay" Click="ReplaceClick"/><Button Style="{StaticResource CmdButton}" Padding="7,4" Margin="2" Content="Thay hết" Click="ReplaceAll"/>
+       <TextBox VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" Margin="2" Padding="7,5" Width="60" x:Name="Line" ToolTip="Số dòng" PreviewKeyDown="LineKey"/>
+       <Button Style="{StaticResource CmdButton}" Padding="7,4" Margin="2" Content="Tới dòng" Click="GoLine"/><Button Style="{StaticResource CmdButton}" Padding="7,4" Margin="2" Content="×" Click="HideFind"/>
+      </WrapPanel>
+     </Border>
      <WrapPanel DockPanel.Dock="Top" x:Name="Stale" Visibility="Collapsed" Background="{DynamicResource Minus}">
-      <TextBlock Text="Tệp hoặc Git đã đổi" Margin="6" VerticalAlignment="Center"/><Button Padding="9,4" Margin="2" Cursor="Hand" Content="Nạp lại" Click="Reload"  /><Button Padding="9,4" Margin="2" Cursor="Hand" Content="Giữ bản soạn" Click="Keep"  /><Button Padding="9,4" Margin="2" Cursor="Hand" Content="So sánh" Click="Compare"  />
+      <TextBlock Text="Tệp hoặc Git đã đổi" Margin="6" VerticalAlignment="Center"/><Button Padding="9,4" Margin="2" Cursor="Hand" Content="Nạp lại" Click="Reload"/><Button Padding="9,4" Margin="2" Cursor="Hand" Content="Giữ bản soạn" Click="Keep"/><Button Padding="9,4" Margin="2" Cursor="Hand" Content="So sánh" Click="Compare"/>
      </WrapPanel>
      <Grid>
-      <TabControl Background="{DynamicResource Card}" x:Name="Tabs" SelectionChanged="TabChanged" BorderThickness="0" Padding="0"/>
+      <TabControl Style="{StaticResource DocumentTabControl}" Background="{DynamicResource SurfaceRaised}" x:Name="Tabs" SelectionChanged="TabChanged" BorderThickness="0" Padding="0"/>
       <StackPanel x:Name="NoFile" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="310">
        <TextBlock Text="Mở tài liệu" FontSize="24" FontWeight="SemiBold"/>
-       <TextBlock Text="Chọn lore bên trái hoặc nhấn Ctrl+P để tìm tệp." TextWrapping="Wrap" Margin="0,10"/>
-       <Button Padding="9,4" Margin="2" Cursor="Hand" Content="Mở nhanh  ·  Ctrl+P" Click="QuickClick"  />
+       <TextBlock Text="Chọn lore bên trái hoặc nhấn Ctrl+P để tìm tệp." Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" Margin="0,10"/>
+       <Button Style="{StaticResource CmdButton}" BorderBrush="{DynamicResource Border}" BorderThickness="1" Content="Mở nhanh  ·  Ctrl+P" Click="QuickClick" HorizontalAlignment="Left"/>
       </StackPanel>
      </Grid>
     </DockPanel>
-    <GridSplitter Grid.Column="3" HorizontalAlignment="Stretch" Background="Transparent"/>
-    <DockPanel Grid.Column="4" Background="{DynamicResource Card}">
-     <DockPanel DockPanel.Dock="Top" x:Name="Busy" Visibility="Collapsed">
-      <Button Padding="9,4" Margin="2" Cursor="Hand" Content="Hủy lượt" Click="Cancel" x:Name="CancelRun" DockPanel.Dock="Right"/>
-      <ProgressBar Height="3" IsIndeterminate="True"/>
-     </DockPanel>
-     <TabControl Background="{DynamicResource Card}" x:Name="PanelTabs" Padding="6" BorderThickness="0">
-      <TabItem Padding="8,5" Header="Trò chuyện">
-       <DockPanel>
-        <DockPanel DockPanel.Dock="Top" x:Name="SessionBar">
-         <Button Padding="9,4" Margin="2" Cursor="Hand" Content="×" Click="CloseChat"  DockPanel.Dock="Right" ToolTip="Đóng chat"/><Button Padding="9,4" Margin="2" Cursor="Hand" Content="+ Mới" Click="NewChat" x:Name="NewButton" DockPanel.Dock="Right"/>
-         <ComboBox VerticalAlignment="Center" Margin="2" x:Name="Chats" SelectionChanged="SwitchChat" DisplayMemberPath="Title"/>
+    <GridSplitter x:Name="RightSplitter" Grid.Column="3" Style="{StaticResource PaneSplitter}"/>
+    <Border x:Name="RightPane" Grid.Column="4" Background="{DynamicResource SurfaceSidebar}" Padding="4">
+     <DockPanel>
+      <DockPanel DockPanel.Dock="Top" x:Name="Busy" Visibility="Collapsed">
+       <Button Padding="9,4" Margin="2" Cursor="Hand" Content="Hủy lượt" Click="Cancel" x:Name="CancelRun" DockPanel.Dock="Right"/>
+       <ProgressBar Height="3" IsIndeterminate="True"/>
+      </DockPanel>
+      <TabControl Background="{DynamicResource SurfaceSidebar}" x:Name="PanelTabs" Padding="2,4,2,2" BorderThickness="0">
+       <TabItem Padding="8,5" Header="Trò chuyện">
+        <DockPanel>
+         <DockPanel DockPanel.Dock="Top" x:Name="SessionBar">
+          <Button Padding="9,4" Margin="2" Cursor="Hand" Content="×" Click="CloseChat" DockPanel.Dock="Right" ToolTip="Đóng chat"/><Button Padding="9,4" Margin="2" Cursor="Hand" Content="+ Mới" Click="NewChat" x:Name="NewButton" DockPanel.Dock="Right"/>
+          <ComboBox VerticalAlignment="Center" Margin="2" x:Name="Chats" SelectionChanged="SwitchChat" DisplayMemberPath="Title"/>
+         </DockPanel>
+         <StackPanel DockPanel.Dock="Bottom">
+          <TextBox VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" Margin="2" Padding="7,5" x:Name="Input" MinHeight="74" MaxHeight="170" AcceptsReturn="True" ToolTip="Enter xuống dòng"/>
+          <DockPanel><Button Style="{StaticResource PrimaryButton}" Margin="2" Content="Gửi  ↵" Click="ChatClick" x:Name="SendButton" DockPanel.Dock="Right"/><Button Padding="9,4" Margin="2" Cursor="Hand" Content="Xóa" Click="ClearInput" DockPanel.Dock="Right"/><TextBlock Style="{StaticResource Label}" Text="Ctrl+Enter"/></DockPanel>
+         </StackPanel>
+         <ScrollViewer x:Name="ScrollChat" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="Messages"/></ScrollViewer>
         </DockPanel>
-        <StackPanel DockPanel.Dock="Bottom">
-         <TextBox VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" Margin="2" Padding="7,5" x:Name="Input" MinHeight="74" MaxHeight="170" AcceptsReturn="True" ToolTip="Enter xuống dòng"/>
-         <DockPanel><Button Padding="9,4" Margin="2" Cursor="Hand" Content="Gửi  ↵" Click="ChatClick" x:Name="SendButton" DockPanel.Dock="Right" Foreground="White" Background="#086959"/><Button Padding="9,4" Margin="2" Cursor="Hand" Content="Xóa" Click="ClearInput"  DockPanel.Dock="Right"/><TextBlock Style="{StaticResource Label}" Text="Ctrl+Enter"/></DockPanel>
-        </StackPanel>
-        <ScrollViewer x:Name="ScrollChat" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="Messages"/></ScrollViewer>
-       </DockPanel>
-      </TabItem>
-      <TabItem Padding="8,5" Header="Canon">
-       <Grid>
-        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-        <StackPanel>
-         <TextBlock Text="01   ĐỀ XUẤT" Style="{StaticResource Label}"/>
-         <TextBlock x:Name="Proposal" Foreground="{DynamicResource Ink}" TextWrapping="Wrap" MaxHeight="44" Margin="4"/>
-         <TextBlock Text="02   BẢN NHÁP" Style="{StaticResource Label}"/>
-        </StackPanel>
-        <TextBox VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" Margin="2" Padding="7,5" Grid.Row="1" x:Name="Draft" AcceptsReturn="True"/>
-        <StackPanel Grid.Row="2">
-         <WrapPanel><Button Padding="9,4" Margin="2" Cursor="Hand" Content="Nhận canon" Click="CanonClick" x:Name="CanonButton" Foreground="White" Background="#086959"/><Button Padding="9,4" Margin="2" Cursor="Hand" Content="Xóa canon" Click="ClearCanon"  /></WrapPanel>
-         <TextBlock x:Name="CanonLabel" Style="{StaticResource Label}"/>
-        </StackPanel>
-        <TextBox VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" Margin="2" Padding="7,5" Grid.Row="3" x:Name="Accepted" IsReadOnly="True" Background="{DynamicResource Base}"/>
-        <StackPanel Grid.Row="4">
-         <ComboBox VerticalAlignment="Center" Margin="2" x:Name="Decisions" SelectionChanged="ReadDecision" DisplayMemberPath="Title"/>
-         <TextBlock x:Name="TargetInfo" Style="{StaticResource Label}" TextTrimming="CharacterEllipsis"/>
-         <TextBox VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" Margin="2" Padding="7,5" x:Name="Excerpt" MaxHeight="72" IsReadOnly="True" Background="{DynamicResource Base}"/>
-         <Button Padding="9,4" Margin="2" Cursor="Hand" Content="Chuẩn bị bản sửa" Click="ApplyClick" x:Name="ApplyButton" Foreground="White" Background="#086959"/>
-        </StackPanel>
-       </Grid>
-      </TabItem>
-      <TabItem Padding="8,5" Header="Duyệt sửa">
-       <DockPanel>
-        <TextBlock DockPanel.Dock="Top" x:Name="DiffLabel" TextWrapping="Wrap" Style="{StaticResource Label}"/>
-        <WrapPanel DockPanel.Dock="Bottom">
-         <Button Padding="9,4" Margin="2" Cursor="Hand" Content="Duyệt ghi" Click="ApproveClick" x:Name="Approve" Foreground="White" Background="#086959"/><Button Padding="9,4" Margin="2" Cursor="Hand" Content="Từ chối" Click="RejectClick" x:Name="Decline" /><Button Padding="9,4" Margin="2" Cursor="Hand" Content="Tạo lại" Click="Regenerate" x:Name="Again" /><Button Padding="9,4" Margin="2" Cursor="Hand" Content="← Canon" Click="BackCanon"  />
-        </WrapPanel>
-        <ListBox x:Name="Changes" Background="{DynamicResource Card}" HorizontalContentAlignment="Stretch" Padding="0" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-         <ListBox.ItemContainerStyle>
-          <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
-           <Setter Property="Padding" Value="0"/><Setter Property="Margin" Value="0"/>
-           <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-           <Setter Property="MinHeight" Value="20"/>
-          </Style>
-         </ListBox.ItemContainerStyle>
-         <ListBox.ItemTemplate><DataTemplate><TextBlock FontFamily="Consolas" Foreground="{DynamicResource Ink}" TextWrapping="Wrap" Text="{Binding Text}" Padding="4">
-          <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers>
-           <DataTrigger Binding="{Binding Sign}" Value="+"><Setter Property="Background" Value="{DynamicResource Plus}"/></DataTrigger>
-           <DataTrigger Binding="{Binding Sign}" Value="-"><Setter Property="Background" Value="{DynamicResource Minus}"/></DataTrigger>
-          </Style.Triggers></Style></TextBlock.Style>
-         </TextBlock></DataTemplate></ListBox.ItemTemplate>
-        </ListBox>
-       </DockPanel>
-      </TabItem>
-     </TabControl>
-    </DockPanel>
+       </TabItem>
+       <TabItem Padding="8,5" Header="Canon">
+        <Grid>
+         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+         <StackPanel>
+          <TextBlock Text="01   ĐỀ XUẤT" Style="{StaticResource Label}"/>
+          <TextBlock x:Name="Proposal" Foreground="{DynamicResource Text}" TextWrapping="Wrap" MaxHeight="44" Margin="4"/>
+          <TextBlock Text="02   BẢN NHÁP" Style="{StaticResource Label}"/>
+         </StackPanel>
+         <TextBox VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" Margin="2" Padding="7,5" Grid.Row="1" x:Name="Draft" AcceptsReturn="True"/>
+         <StackPanel Grid.Row="2">
+          <WrapPanel><Button Style="{StaticResource PrimaryButton}" Margin="2" Content="Nhận canon" Click="CanonClick" x:Name="CanonButton"/><Button Padding="9,4" Margin="2" Cursor="Hand" Content="Xóa canon" Click="ClearCanon"/></WrapPanel>
+          <TextBlock x:Name="CanonLabel" Style="{StaticResource Label}"/>
+         </StackPanel>
+         <TextBox VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" Margin="2" Padding="7,5" Grid.Row="3" x:Name="Accepted" IsReadOnly="True" Background="{DynamicResource Surface}"/>
+         <StackPanel Grid.Row="4">
+          <ComboBox VerticalAlignment="Center" Margin="2" x:Name="Decisions" SelectionChanged="ReadDecision" DisplayMemberPath="Title"/>
+          <TextBlock x:Name="TargetInfo" Style="{StaticResource Label}" TextTrimming="CharacterEllipsis"/>
+          <TextBox VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" Margin="2" Padding="7,5" x:Name="Excerpt" MaxHeight="72" IsReadOnly="True" Background="{DynamicResource Surface}"/>
+          <Button Style="{StaticResource PrimaryButton}" Margin="2,4,2,2" Content="Chuẩn bị bản sửa" Click="ApplyClick" x:Name="ApplyButton"/>
+         </StackPanel>
+        </Grid>
+       </TabItem>
+       <TabItem Padding="8,5" Header="Duyệt sửa">
+        <DockPanel>
+         <TextBlock DockPanel.Dock="Top" x:Name="DiffLabel" TextWrapping="Wrap" Style="{StaticResource Label}"/>
+         <WrapPanel DockPanel.Dock="Bottom">
+          <Button Style="{StaticResource PrimaryButton}" Margin="2" Content="Duyệt ghi" Click="ApproveClick" x:Name="Approve"/><Button Padding="9,4" Margin="2" Cursor="Hand" Content="Từ chối" Click="RejectClick" x:Name="Decline"/><Button Padding="9,4" Margin="2" Cursor="Hand" Content="Tạo lại" Click="Regenerate" x:Name="Again"/><Button Padding="9,4" Margin="2" Cursor="Hand" Content="← Canon" Click="BackCanon"/>
+         </WrapPanel>
+         <ListBox x:Name="Changes" Background="{DynamicResource SurfaceRaised}" HorizontalContentAlignment="Stretch" Padding="0" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBox.ItemContainerStyle>
+           <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+            <Setter Property="Padding" Value="0"/><Setter Property="Margin" Value="0"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="MinHeight" Value="20"/>
+           </Style>
+          </ListBox.ItemContainerStyle>
+          <ListBox.ItemTemplate><DataTemplate><TextBlock FontFamily="Consolas" Foreground="{DynamicResource Text}" TextWrapping="Wrap" Text="{Binding Text}" Padding="4">
+           <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers>
+            <DataTrigger Binding="{Binding Sign}" Value="+"><Setter Property="Background" Value="{DynamicResource DiffAdd}"/></DataTrigger>
+            <DataTrigger Binding="{Binding Sign}" Value="-"><Setter Property="Background" Value="{DynamicResource DiffRemove}"/></DataTrigger>
+           </Style.Triggers></Style></TextBlock.Style>
+          </TextBlock></DataTemplate></ListBox.ItemTemplate>
+         </ListBox>
+        </DockPanel>
+       </TabItem>
+      </TabControl>
+     </DockPanel>
+    </Border>
    </Grid>
   </DockPanel>
-  <Grid x:Name="Welcome" Background="{DynamicResource Base}">
+  <Grid x:Name="Welcome" Background="{DynamicResource Surface}">
    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Width="500">
     <TextBlock Text="◈   FTH Host" Foreground="{DynamicResource Accent}" FontSize="36" FontWeight="SemiBold"/>
-    <TextBlock Text="Mở thư mục Project Feather Core để bắt đầu biên tập." Margin="0,12,0,22"/>
-    <Button Padding="9,4" Margin="2" Cursor="Hand" Content="Mở thư mục FTH…" Click="Choose"  Foreground="White" Background="#086959"/>
+    <TextBlock Text="Mở thư mục Project Feather Core để bắt đầu biên tập." Foreground="{DynamicResource TextMuted}" Margin="0,12,0,22"/>
+    <Button Style="{StaticResource PrimaryButton}" Margin="2" Content="Mở thư mục FTH…" Click="Choose"/>
     <TextBlock Text="HOẶC DÁN ĐƯỜNG DẪN" Style="{StaticResource Label}"/>
     <DockPanel><Button Padding="9,4" Margin="2" Cursor="Hand" DockPanel.Dock="Right" Content="Mở" Click="FromPath"/><TextBox VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" Margin="2" Padding="7,5" x:Name="FolderPath" KeyDown="PathKey"/></DockPanel>
     <TextBlock Text="GẦN ĐÂY" Style="{StaticResource Label}"/>
     <StackPanel x:Name="RecentRoots"/>
     <TextBlock Text="{Binding Text,ElementName=Status}" TextWrapping="Wrap" Margin="4"/>
-    <Button Padding="9,4" Margin="2" Cursor="Hand" Content="Thiết lập" Click="SettingsClick"  />
+    <Button Padding="9,4" Margin="2" Cursor="Hand" Content="Thiết lập" Click="SettingsClick"/>
    </StackPanel>
   </Grid>
   <Grid x:Name="Flyout" Background="#66081424" Visibility="Collapsed" MouseDown="Outside">
-   <Border Background="{DynamicResource Card}" VerticalAlignment="Top" Margin="16,38,16,16" Padding="16" MaxWidth="710" CornerRadius="10" MaxHeight="{Binding ActualHeight,ElementName=Shell}">
+   <Border Background="{DynamicResource SurfaceRaised}" BorderBrush="{DynamicResource Border}" BorderThickness="1" VerticalAlignment="Top" Margin="16,44,16,16" Padding="16" MaxWidth="710" CornerRadius="10" MaxHeight="{Binding ActualHeight,ElementName=Shell}">
     <DockPanel>
-     <DockPanel DockPanel.Dock="Top"><Button Padding="9,4" Margin="2" Cursor="Hand" Content="×" Click="Dismiss"  DockPanel.Dock="Right"/><TextBlock x:Name="PickerTitle" FontSize="18" FontWeight="SemiBold"/></DockPanel>
-     <CheckBox DockPanel.Dock="Top" x:Name="Archive" Content="Gồm Source_Archive" Margin="4"/>
+     <DockPanel DockPanel.Dock="Top"><Button Padding="9,4" Margin="2" Cursor="Hand" Content="×" Click="Dismiss" DockPanel.Dock="Right"/><TextBlock x:Name="PickerTitle" FontSize="18" FontWeight="SemiBold"/></DockPanel>
      <TextBox VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" Margin="2" Padding="7,5" DockPanel.Dock="Top" x:Name="Filter" TextChanged="FilterChanged" PreviewKeyDown="PickerKey"/>
      <TextBlock x:Name="Hint" DockPanel.Dock="Bottom" Style="{StaticResource Label}"/>
      <ListBox x:Name="Results" DisplayMemberPath="Title" PreviewKeyDown="PickerKey" PreviewMouseLeftButtonUp="PickClick"/>

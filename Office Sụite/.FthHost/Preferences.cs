@@ -6,6 +6,7 @@ using Microsoft.Win32;
 sealed class Preferences
 {
     public string Theme {get;set;}="Hệ thống";
+    public string Measure {get;set;}="Chuẩn";
     public string Model {get;set;}="gpt-6.1-sol";
     public string Effort {get;set;}="";
     public bool Restore {get;set;}=true;
@@ -25,6 +26,7 @@ sealed class Preferences
             if(p is {Theme:not null,Roots:not null,Recent:not null,Open:not null,Model:not null,Effort:not null,Size:>=11 and <=32}
                 && p.Roots.Concat(p.Recent).Concat(p.Open).All(x=>!string.IsNullOrEmpty(x))) {
                 if(p.Theme is not ("Hệ thống" or "Sáng" or "Tối")) p.Theme="Hệ thống";
+                if(p.Measure is not ("Hẹp" or "Chuẩn" or "Rộng" or "Toàn trang")) p.Measure="Chuẩn";
                 return p;
             }
         } catch(Exception) {}
@@ -54,16 +56,81 @@ public partial class Host
         var dark=prefs.Theme=="Tối" || prefs.Theme=="Hệ thống" &&
             Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize","AppsUseLightTheme",1) is 0;
 #pragma warning disable WPF0001
-        ThemeMode=dark?ThemeMode.Dark:ThemeMode.Light;
+        var mode=dark?ThemeMode.Dark:ThemeMode.Light;
+        if(Application.Current is {} app) app.ThemeMode=mode;
+        ThemeMode=mode;
 #pragma warning restore WPF0001
         void Set(string key,string light,string night)=>Resources[key]=(Brush)new BrushConverter().ConvertFromString(dark?night:light)!;
-        Set("Base","#EDF1F5","#171C24"); Set("Card","#FFFFFF","#242B35");
-        Set("Ink","#203047","#E5EAF1"); Set("Muted","#546479","#B5C6D7");
-        Set("Accent","#086959","#74DBCA");Set("Code","#934728","#FFBD8A");
-        Set("Plus","#D9F5E9","#144C3D");Set("Minus","#FFE1DF","#602E36");
+        Set("Surface","#F2F4F7","#141921");
+        Set("SurfaceRaised","#FFFFFF","#1E242E");
+        Set("SurfaceSidebar","#F7F9FB","#181D26");
+        Set("SurfaceHover","#E6EBF0","#27303E");
+        Set("Text","#1D2939","#E6EBF2");
+        Set("TextMuted","#5C6B7E","#99A8BA");
+        Set("Border","#E1E6ED","#2B3340");
+        Set("Accent","#0A7463","#5FD3C0");
+        Set("Danger","#B83B3B","#F07575");
+        Set("DiffAdd","#D9F5E9","#163F34");
+        Set("DiffRemove","#FFE1DF","#4D242B");
+        Set("Base","#F7F9FB","#181D26"); Set("Card","#FFFFFF","#1E242E");
+        Set("Ink","#1D2939","#E6EBF2"); Set("Muted","#5C6B7E","#99A8BA");
+        Set("Code","#934728","#FFBD8A");
+        Set("Plus","#D9F5E9","#163F34");Set("Minus","#FFE1DF","#4D242B");
         foreach(var d in Documents) StyleDocument(d);
         UpdateReading();
+        UpdateAllMeasures();
         RenderChat();
+        SyncSettingsUI();
+    }
+    bool syncingSettings;
+    void SyncSettingsUI()
+    {
+        if(ThemeModeList==null || MeasureList==null || FontSizeValue==null || WrapToggle==null || RestoreToggle==null)return;
+        syncingSettings=true;
+        try{
+            foreach(ListBoxItem item in ThemeModeList.Items)
+                if((string?)item.Tag==prefs.Theme){ThemeModeList.SelectedItem=item;break;}
+            foreach(ListBoxItem item in MeasureList.Items)
+                if((string?)item.Tag==prefs.Measure){MeasureList.SelectedItem=item;break;}
+            FontSizeValue.Text=prefs.Size.ToString();
+            FontSmaller.IsEnabled=prefs.Size>11;
+            FontLarger.IsEnabled=prefs.Size<32;
+            WrapToggle.IsChecked=prefs.Wrap;
+            RestoreToggle.IsChecked=prefs.Restore;
+        }finally{syncingSettings=false;}
+    }
+    void ThemeModeChanged(object s,SelectionChangedEventArgs e)
+    {
+        if(syncingSettings || ThemeModeList.SelectedItem is not ListBoxItem item || item.Tag is not string tag || prefs.Theme==tag)return;
+        prefs.Theme=tag;
+        Try(()=>{Theme();SaveSession();});
+    }
+    void MeasureChanged(object s,SelectionChangedEventArgs e)
+    {
+        if(syncingSettings || MeasureList.SelectedItem is not ListBoxItem item || item.Tag is not string tag || prefs.Measure==tag)return;
+        prefs.Measure=tag;
+        Try(()=>{UpdateAllMeasures();SaveSession();});
+    }
+    void ApplyFontSize(int next)
+    {
+        next=Math.Clamp(next,11,32);
+        if(prefs.Size==next){SyncSettingsUI();return;}
+        prefs.Size=next;
+        Try(()=>{Theme();SaveSession();});
+    }
+    void FontSmallerClick(object s,RoutedEventArgs e)=>ApplyFontSize(prefs.Size-1);
+    void FontLargerClick(object s,RoutedEventArgs e)=>ApplyFontSize(prefs.Size+1);
+    void WrapToggleChanged(object s,RoutedEventArgs e)
+    {
+        if(syncingSettings)return;
+        prefs.Wrap=WrapToggle.IsChecked==true;
+        Try(()=>{Theme();SaveSession();});
+    }
+    void RestoreToggleChanged(object s,RoutedEventArgs e)
+    {
+        if(syncingSettings)return;
+        prefs.Restore=RestoreToggle.IsChecked==true;
+        Try(SaveSession);
     }
     void Startup()
     {
@@ -95,6 +162,7 @@ public partial class Host
     }
     void SettingsClick(object s,RoutedEventArgs e)
     {
+        if(space!=null){SelectNavigatorMode("Settings",expandLeft:true);SyncSettingsUI();return;}
         var panel=new StackPanel{Margin=new Thickness(20)};
         var dialog=new Window{Title="FTH Host  /  Thiết lập",Owner=this,WindowStartupLocation=WindowStartupLocation.CenterOwner,
             Width=400,SizeToContent=SizeToContent.Height,Content=panel,Background=ColorOf("Card"),Foreground=ColorOf("Ink")};
@@ -109,18 +177,6 @@ public partial class Host
         }
         var theme=Choice("Giao diện",Themes,prefs.Theme);
         var size=Choice("Cỡ chữ",Enumerable.Range(11,22).Select(i=>i.ToString()),prefs.Size.ToString());
-        var models=Models.Items.Cast<Model>().ToArray();
-        var model=Choice("Model ưu tiên",models.Select(m=>m.Name).Append(prefs.Model).Distinct(),prefs.Model);
-        var effort=Choice("Suy luận",new[]{prefs.Effort},prefs.Effort);
-        void Map(){
-            if(models.FirstOrDefault(m=>m.Name==(string)model.SelectedItem) is not {} m){
-                effort.ItemsSource=new[]{prefs.Effort};
-                effort.SelectedItem=prefs.Effort;
-                return;
-            }
-            effort.ItemsSource=m.Efforts;effort.SelectedItem=m.Level(prefs.Effort);
-        }
-        Map();model.SelectionChanged+=(_,_)=>Map();
         var wrap=new CheckBox{Content="Ngắt dòng theo chiều rộng",IsChecked=prefs.Wrap,Margin=new Thickness(3,12,0,2)};
         var restore=new CheckBox{Content="Mở lại workspace và tài liệu",IsChecked=prefs.Restore,Margin=new Thickness(3)};
         panel.Children.Add(wrap);panel.Children.Add(restore);
@@ -130,10 +186,6 @@ public partial class Host
         if(dialog.ShowDialog()!=true)return;
         prefs.Theme=(string)theme.SelectedItem??Themes[0];prefs.Size=int.Parse((string)size.SelectedItem);
         prefs.Wrap=wrap.IsChecked==true;prefs.Restore=restore.IsChecked==true;
-        prefs.Model=(string)model.SelectedItem;prefs.Effort=(string?)effort.SelectedItem??"";
-        if(client!=null && running==null && models.FirstOrDefault(m=>m.Name==prefs.Model) is {} chosen){
-            Models.SelectedItem=chosen; Efforts.SelectedItem=chosen.Level(prefs.Effort);
-        }
         Try(()=>{Theme();SaveSession();});
     }
 }
