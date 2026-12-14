@@ -13,8 +13,9 @@ public partial class Host : Window
     public static int Main(string[] args)
     {
         var app=new Application();
-        var host=new Host(args is ["--test"] or ["--smoke"]);
+        var host=new Host(args is ["--test"] or ["--smoke"] or ["--fthkey-probe"]);
         if(args is ["--test"] or ["--smoke"]) host.ContentRendered+=async (_,_)=>await host.Verify(args[0]=="--smoke");
+        if(args is ["--fthkey-probe"]) host.ContentRendered+=(_,_)=>host.Try(host.StartFTHkeyProbe);
         return app.Run(host);
     }
 

@@ -13,6 +13,7 @@ sealed class DocumentTab:TabItem
     public bool Dirty=>View.Text!=Saved.Text;
     public string Relative=>Path.GetRelativePath(Saved.Space.Root,Saved.PathName);
     public bool Stale;
+    readonly FTHkeyController fthkey;
     public Grid Surface {get;}=new();
     public FlowDocumentScrollViewer Preview {get;}=new(){IsToolBarVisible=false,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
     public TextBlock Label {get;}=new(){MaxWidth=158,TextTrimming=TextTrimming.CharacterEllipsis,VerticalAlignment=VerticalAlignment.Center};
@@ -21,6 +22,7 @@ sealed class DocumentTab:TabItem
         SetResourceReference(StyleProperty,typeof(TabItem));
         Saved=basis;
         View.IsReadOnly=!basis.Space.Writable(basis.PathName);
+        fthkey=new FTHkeyController(View);
         Surface.ColumnDefinitions.Add(new());
         Surface.ColumnDefinitions.Add(new());
         Grid.SetColumn(Preview,1);
@@ -37,6 +39,7 @@ sealed class DocumentTab:TabItem
     }
     public void LoadBasis(Basis basis)
     {
+        fthkey.Reset();
         Saved=basis;
         if(View.Text!=basis.Text) View.Text=basis.Text;
         Caption();

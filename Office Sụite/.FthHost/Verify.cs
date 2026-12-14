@@ -44,6 +44,8 @@ public partial class Host
             prefs.Theme="Tối";Theme();prefs.Theme="Sáng";Theme();
             OpenFile(target);
             OpenFile(other);
+            await VerifyFTHkey(log,target,other);
+            OpenFile(other);
             Query.Text="Giữ";
             ReplaceWith.Text="Giữ nguyên";
             var enter=new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
@@ -195,6 +197,8 @@ public partial class Host
         finally
         {
             File.WriteAllText(Path.Combine(project,"obj",live?"smoke.log":"test.log"),log.ToString());
+            // Test fixtures must not leave a modal save prompt after a failed assertion.
+            review.Reject();Tabs.Items.Clear();
             Application.Current.Shutdown(code);
         }
     }
