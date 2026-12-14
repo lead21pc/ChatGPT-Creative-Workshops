@@ -11,9 +11,12 @@ record Workspace(string Root, string Repo)
         var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
         if (!File.Exists(Path.Combine(root, "00_AETHERFIRE_CONSOLIDATION_INDEX.md")))
             throw new IOException("Thiếu chỉ mục FTH.");
-        return new(root, Git(root, "rev-parse", "--show-toplevel"));
+        try { return new(root, Git(root, "rev-parse", "--show-toplevel")); }
+        catch(Exception ex) { return new(root,"") { GitError="Git không khả dụng · "+ex.Message }; }
     }
 
+    public string? GitError {get;init;}
+    public string GitLabel => GitError ?? Repo;
     public static string Git(string root, params string[] args)
     {
         var info = new ProcessStartInfo("git.exe") {
@@ -30,12 +33,17 @@ record Workspace(string Root, string Repo)
         return output;
     }
 
+    public bool Writable(string path) => GitError==null &&
+        string.Equals(Path.GetDirectoryName(path),Root,StringComparison.OrdinalIgnoreCase) &&
+        System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(path), @"^[0-8][0-9]_.+_CURRENT\.md$");
+
     public string Target(string path)
     {
         path = Path.GetFullPath(path);
-        if (Path.GetDirectoryName(path) != Root || path[2..].Contains(':') ||
-            !System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(path), @"^[0-8]\d_.+_CURRENT\.md$"))
-            throw new IOException("Chọn tệp lore NN_…_CURRENT.md trực tiếp tại root FTH (00–89).");
+        var relative=Path.GetRelativePath(Root,path);
+        if (Path.IsPathRooted(relative) || relative.Contains(':') ||
+            relative.Split('\\').Any(p=>p==".." || p.Equals(".git",StringComparison.OrdinalIgnoreCase)))
+            throw new IOException("Tệp nằm ngoài FTH hoặc thuộc metadata Git.");
         for (string? part=path; part!=null; part=Path.GetDirectoryName(part))
             if (File.GetAttributes(part).HasFlag(FileAttributes.ReparsePoint))
                 throw new IOException("Không hỗ trợ liên kết hoặc junction.");
@@ -51,13 +59,20 @@ record Basis(Workspace Space, string PathName, string Head, string Branch, strin
     {
         file = w.Target(file);
         string Git(params string[] args) => Workspace.Git(w.Root,args);
-        if (Git("rev-parse","--show-toplevel") != w.Repo) throw new IOException("Kho Git đã đổi.");
-        string name = Path.GetFileName(file);
-        var head = Git("rev-parse","HEAD");
-        var branch = Git("branch","--show-current");
-        var status = Git("status","--porcelain=v1","--",name);
-        var index = Git("ls-files","--stage","--",name);
-        if (Git("ls-files","-u","--",name).Length>0) throw new IOException("Tệp đang xung đột Git.");
+        var head="—";
+        var branch="—";
+        var status=w.GitError??"";
+        var index="";
+        if(w.GitError==null)
+        {
+            if (Git("rev-parse","--show-toplevel") != w.Repo) throw new IOException("Kho Git đã đổi.");
+            string name = Path.GetRelativePath(w.Root,file);
+            head = Git("rev-parse","HEAD");
+            branch = Git("branch","--show-current");
+            status = Git("status","--porcelain=v1","--",name);
+            index = Git("ls-files","--stage","--",name);
+            if (Git("ls-files","-u","--",name).Length>0) throw new IOException("Tệp đang xung đột Git.");
+        }
         var bytes = File.ReadAllBytes(file);
         var bom = bytes.AsSpan().StartsWith(Encoding.UTF8.Preamble);
         var text = Utf.GetString(bytes,bom?3:0,bytes.Length-(bom?3:0));
@@ -68,11 +83,12 @@ record Basis(Workspace Space, string PathName, string Head, string Branch, strin
     public void Check(string editor)
     {
         if (editor != Text || Read(Space,PathName)!=this)
-            throw new IOException("Căn cứ đã cũ hoặc có sửa chưa lưu. Kiểm tra, mở lại và chuẩn bị lại.");
+            throw new StaleException("Căn cứ đã cũ hoặc có sửa chưa lưu. Kiểm tra, mở lại và chuẩn bị lại.");
     }
 
     public void Write(string content)
     {
+        if(!Space.Writable(PathName)) throw new IOException("Tệp chỉ đọc.");
         string tmp = System.IO.Path.Combine(Space.Root, System.IO.Path.GetRandomFileName());
         using (var stream = new FileStream(tmp,FileMode.CreateNew,FileAccess.Write)) {}
         try
@@ -84,6 +100,8 @@ record Basis(Workspace Space, string PathName, string Head, string Branch, strin
         finally { File.Delete(tmp); }
     }
 }
+
+sealed class StaleException(string message):IOException(message);
 
 record Request(Basis Source,int Start,int Count,string Canon)
 {
@@ -105,6 +123,7 @@ sealed class Review
     public Request? Pending {get;private set;}
     public string? After {get;private set;}
     public void Reject() { Pending=null; After=null; }
+    public void ClearCanon() { Reject(); Canon=null; }
     public void AcceptCanon(string text)
     {
         if (string.IsNullOrWhiteSpace(text)) throw new Exception("Chọn hoặc nhập phần muốn nhận.");
@@ -114,7 +133,7 @@ sealed class Review
     public Request Apply(Basis source,string editor,int start,int count)
     {
         Reject();
-        if (Canon==null || count<=0 || start<0 || start>editor.Length-count)
+        if (!source.Space.Writable(source.PathName) || Canon==null || count<=0 || start<0 || start>editor.Length-count)
             throw new Exception("Cần canon đã nhận và vùng chọn trong tệp đích.");
         source.Check(editor);
         return Pending=new(source,start,count,Canon);
@@ -122,9 +141,11 @@ sealed class Review
     public void Preview(Request r,string json,string editor)
     {
         if (!ReferenceEquals(Pending,r) || After!=null) throw new Exception("Yêu cầu đã hết hiệu lực.");
-        var obj = JsonNode.Parse(json)!.AsObject();
+        JsonObject obj;
+        try { obj=JsonNode.Parse(json)!.AsObject(); _=obj.Count; }
+        catch(Exception ex) { throw new IOException("JSON bản sửa không hợp lệ. Hãy thử lại.",ex); }
         if (obj.Count!=3 || (string?)obj["target"]!=r.Name || (string?)obj["basis"]!=r.Source.Hash ||
-            (string?)obj["replacement"] is not string value || value.Contains('\0'))
+            (string?)obj["replacement"] is not string value || string.IsNullOrWhiteSpace(value) || value.Contains('\0'))
             throw new Exception("Sai tệp, căn cứ hoặc phạm vi phản hồi.");
         r.Source.Check(editor);
         After=value.ReplaceLineEndings(r.Source.Text.Contains("\r\n")?"\r\n":"\n");

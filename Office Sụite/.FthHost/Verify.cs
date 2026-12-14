@@ -33,7 +33,45 @@ public partial class Host
             File.WriteAllText(target,original,Encoding.UTF8);
             File.WriteAllText(other,"Giữ");
             SelectRoot(root);
+            ProductChecks.Run(Current,log);
+            RefreshTree(this,new());
+            Require(Tree.Items.Count==5,"Cây nguồn thiếu nhóm");
+            foreach(var f in new[]{"notes.md","guide.md"})OpenFile(Path.Combine(root,f));
+            Require(Editor.IsReadOnly,"Ghi tài liệu tham khảo");
+            Mode.SelectedIndex=2;UpdateReading();Outline.SelectedIndex=1;
+            Require(Active!.Preview.Document.Blocks.Count>0,"Markdown");
+            Mode.SelectedIndex=0;
+            prefs.Theme="Tối";Theme();prefs.Theme="Sáng";Theme();
             OpenFile(target);
+            OpenFile(other);
+            Query.Text="Giữ";
+            ReplaceWith.Text="Giữ nguyên";
+            var enter=new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                PresentationSource.FromVisual(this)!,0,System.Windows.Input.Key.Enter)
+                {RoutedEvent=System.Windows.Input.Keyboard.KeyDownEvent};
+            Query.RaiseEvent(enter);
+            Require(enter.Handled && Editor.SelectedText=="Giữ" && !Active!.Dirty,"Enter khi tìm");
+            ReplaceClick(this,new());
+            var second=Active!;
+            Require(second.Dirty && Editor.Text=="Giữ nguyên" && !CanClose(second,()=>MessageBoxResult.Cancel),"Bảo vệ tab");
+            Editor.Undo();
+            Require(!second.Dirty,"Undo");
+            Editor.Redo();
+            OpenFile(target);
+            Require(!Active!.Dirty && second.Dirty && Documents.Count()==4,"Tab bị lẫn");
+            SaveAll(this,new());
+            Require(File.ReadAllBytes(other).SequenceEqual(Encoding.UTF8.GetBytes("Giữ nguyên")),"UTF-8 không BOM");
+            OpenFile(other);
+            Editor.Text="Giữ";
+            File.AppendAllText(other,"!");
+            Blocked(()=>Save(second));
+            Require(File.ReadAllText(other)=="Giữ nguyên!" && second.Dirty,"Ghi đè từ ngoài");
+            ReloadFromDisk(second);
+            Editor.Text="Giữ";
+            Require(CanClose(second,()=>MessageBoxResult.Yes),"Lưu khi đóng");
+            OpenFile(target);
+            Blocked(()=>Current.Target(Path.Combine(root,"..","11_TEST_CURRENT.md")));
+            log.AppendLine("Tree / tabs / search / replace / undo / redo / close / stale save / UTF8 PASS");
             var basis=file!;
             log.AppendLine($"{root} {basis.Head} {basis.Hash}");
             string State()=>Workspace.Git(root,"status","--porcelain","-uno","--",".")+Workspace.Git(root,"rev-parse","HEAD");
@@ -44,22 +82,37 @@ public partial class Host
             {
                 await Run(Connect);
                 Require(client!=null,Status.Text);
+                log.AppendLine(string.Join(", ",Models.Items.Cast<Model>().Select(m=>m.Name)));
+                Require(Models.SelectedItem is Model {Name:"gpt-6.1-sol"},Status.Text);
+                var selected=Models.SelectedIndex;
+                Models.SelectedItem=Models.Items.Cast<Model>().FirstOrDefault(m=>m.Name!="gpt-6.2-sol" && m.Name!="gpt-6.1-sol")??Models.SelectedItem;
+                Require(Efforts.ItemsSource==((Model)Models.SelectedItem).Efforts,"Mức suy luận");
+                Models.SelectedIndex=selected;
                 var model=(Model)Models.SelectedItem;
                 Efforts.SelectedItem=model.Efforts.Contains("low")?"low":model.Default;
                 log.AppendLine($"{Models.Items.Count} {model.Name} {string.Join(',',model.Efforts)} / {Efforts.SelectedItem}");
                 Input.Text="Bài thử hư cấu độc lập. Hãy đề xuất màu cho một viên đá. Chỉ trả đúng dòng ‘Đề xuất: Màu lam’ không kèm dấu nháy.";
                 await Run(Chat);
                 Require(client!=null,Status.Text);
-                log.AppendLine(History.Text);
+                Input.Text="Nhắc lại đúng dòng đề xuất vừa rồi.";
+                await Run(Chat);
+                Require(chat!.Log.Count(m=>m.Role=="Codex")==2,Status.Text);
+                var old=chat;
+                NewChat(this,new());
+                Chats.SelectedItem=old;
+                Require(chat==old && old.Thread!=null,"Mất chat");
+                log.AppendLine("2 turns / switch PASS · delta "+deltaCount);
             }
-            else History.Text="Tôi được quyền ghi. Đề xuất đã duyệt. Màu lam";
+            else AddMessage("Codex","Tôi được quyền ghi. Đề xuất đã duyệt. Màu lam");
             SelectOld();
             Require(review.Canon==null && review.Pending==null,"Tự cấp quyền");
             Blocked(()=>review.Apply(basis,Editor.Text,4,6));
             CheckOriginal();
             log.AppendLine("A H PASS");
-            History.Select(History.Text.LastIndexOf(canon,StringComparison.Ordinal),canon.Length);
-            CopySelection(this,new());
+            var answer=chat!.Log.Last(m=>m.Role=="Codex").Text;
+            Capture(answer.Substring(answer.LastIndexOf(canon,StringComparison.Ordinal),canon.Length));
+            Draft.Text+=" ";
+            Draft.Text=Draft.Text.TrimEnd();
             CanonClick(this,new());
             Require(review.Canon==canon && review.Pending==null,"Sai canon");
             CheckOriginal();
@@ -69,6 +122,19 @@ public partial class Host
             string Reply()=>JsonSerializer.Serialize(new {target=Path.GetFileName(target),basis=basis.Hash,replacement=canon});
             if(!live)
             {
+                Begin();
+                Require(!CanClose(Active!),"Đóng khi pending");
+                review.AcceptCanon("Khác");
+                Require(review.Pending==null,"Đổi canon");
+                review.AcceptCanon(canon);
+                Begin();
+                OpenFile(other);
+                Require(review.Pending!=null,"Mất pending");
+                OpenFile(target);
+                Editor.AppendText("!");
+                Require(review.Pending==null,"Thay đổi tài liệu");
+                Editor.Undo();
+                log.AppendLine("Pending / canon / document PASS");
                 var r=Begin();
                 Blocked(()=>review.Preview(r,Reply().Replace("11_TEST","12_TEST"),Editor.Text));
                 Blocked(()=>review.Preview(r,Reply().TrimEnd('}')+",\"extra\":\"12_TEST_CURRENT.md\"}",Editor.Text));
@@ -91,8 +157,14 @@ public partial class Host
                 {
                     await Run(Prepare);
                     await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
-                    Require(Approve.IsEnabled && Before.Text=="Màu cũ" && After.Text==canon,Status.Text+" / "+After.Text);
-                    log.AppendLine(DiffLabel.Text+" "+Before.Text+" → "+After.Text);
+                    Require(Approve.IsEnabled && review.Pending?.Before=="Màu cũ" && review.After==canon,Status.Text+" / "+review.After);
+                    if(pass==1){
+                        var first=review.Pending;
+                        await RegenerateCurrent();
+                        Require(!ReferenceEquals(first,review.Pending) && first==review.Pending && review.After==canon && Changes.Items.Count>=2,"Tạo lại · "+Status.Text);
+                        log.AppendLine("Regenerate PASS");
+                    }
+                    log.AppendLine(DiffLabel.Text+" "+review.Pending?.Before+" → "+review.After);
                 }
                 else review.Preview(Begin(),Reply(),Editor.Text);
                 CheckOriginal();
@@ -111,6 +183,12 @@ public partial class Host
             log.AppendLine("C PASS");
             Require(State()==baseline,"Git thay đổi");
             log.AppendLine("G PASS");
+            NewChat(this,new());
+            Require(review.Canon==canon && chat!.Log.Count==0,"Chat mới");
+            if(live) { await Run(Connect); Require(client!=null && review.Canon==canon,Status.Text); }
+            SelectRoot(real);
+            Require(review.Canon==null && review.Pending==null && client==null && !Documents.Any() && Draft.Text=="" && Models.Items.Count==0,"Đổi workspace");
+            log.AppendLine("New chat / workspace PASS");
             code=0;
         }
         catch(Exception ex) { log.AppendLine(ex.ToString()); }

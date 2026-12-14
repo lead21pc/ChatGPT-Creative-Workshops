@@ -1,10 +1,15 @@
-record Model(string Name,string[] Efforts,string Default,bool Preferred);
+record Model(string Name,string[] Efforts,string Default,bool Preferred)
+{
+    public string Level(string preferred)=>Efforts.Contains(preferred)?preferred:Efforts.Contains(Default)?Default:Efforts[0];
+    public static Model Choose(List<Model> models,string preferred)=>models.FirstOrDefault(m=>m.Name==preferred)??
+        models.FirstOrDefault(m=>m.Name=="gpt-6.1-sol")??models.FirstOrDefault(m=>m.Preferred)??models[0];
+}
 
 sealed class Codex : IDisposable
 {
     readonly Process process;
     int serial;
-    string? chat;
+
     readonly string root;
     public Codex(string root)
     {
@@ -22,10 +27,14 @@ sealed class Codex : IDisposable
         process.BeginErrorReadLine();
     }
     string lastError="";
+
+    public bool Alive=>!process.HasExited;
     public void Dispose()
     {
-        if (!process.HasExited) process.Kill(true);
-        process.Dispose();
+        try { if (Alive) process.Kill(true); }
+        catch(InvalidOperationException) {}
+        catch(System.ComponentModel.Win32Exception) { process.StandardInput.Close(); }
+        finally { process.Dispose(); }
     }
     Task Send(object message)=>process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(message));
     async Task<JsonNode> Next()
@@ -78,9 +87,9 @@ sealed class Codex : IDisposable
         return models;
     }
 
-    public async Task<string> Turn(string model,string effort,string prompt,bool edit)
+    public async Task<string> Turn(string model,string effort,string prompt,bool edit,Conversation? session,Action<string>? stream)
     {
-        string? thread=edit?null:chat;
+        string? thread=edit?null:session?.Thread;
         if(thread==null)
         {
             var t=await Call("thread/start",new {model, modelProvider="openai", cwd=root, ephemeral=true,
@@ -89,8 +98,9 @@ sealed class Codex : IDisposable
             if((string?)t["sandbox"]?["type"]!="readOnly" || (bool?)t["sandbox"]?["networkAccess"]!=false ||
                (string?)t["modelProvider"]!="openai" || (string?)t["approvalPolicy"]!="never")
                 throw new IOException("Codex không xác nhận phiên OpenAI chỉ đọc, không mạng và không cấp quyền.");
+            if((string?)t["model"]!=model) throw new IOException($"Model thực tế khác lựa chọn · {t["model"]}");
             thread=t["thread"]!["id"]!.ToString();
-            if(!edit) chat=thread;
+            if(!edit) session!.Thread=thread;
         }
         var field=new {type="string"};
         var schema=new {type="object",properties=new {target=field,basis=field,replacement=field},
@@ -106,6 +116,8 @@ sealed class Codex : IDisposable
             if ((string?)p?["threadId"]!=thread) continue;
             switch((string?)msg["method"])
             {
+                case "item/agentMessage/delta" when !edit && (string?)p!["turnId"]==id:
+                    stream?.Invoke(p["delta"]!.ToString());break;
                 case "error": error=p!["error"]?.ToString()??""; break;
                 case "item/completed" when ((string?)p!["turnId"]==id && (string?)p["item"]?["type"]=="agentMessage"):
                     answer=p["item"]!["text"]!.ToString(); break;

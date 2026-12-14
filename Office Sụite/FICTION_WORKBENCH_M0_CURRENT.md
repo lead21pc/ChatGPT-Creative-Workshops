@@ -9,6 +9,19 @@
 - **Cục A PASS trong phạm vi thử 2026-12-13**. Chạy `dotnet run --project .FthHost`. WPF .NET 10 dùng Codex CLI 0.173.0 app-server stdio, ChatGPT, thread chỉ đọc. Canon trong phiên, Apply theo vùng chọn, xem trước rồi C# kiểm tra lại Git và SHA-256 trước khi ghi. Một tệp UTF-8 `NN_*_CURRENT.md` (00–89) tại root mỗi lần.
 - Build WPF và M0A đạt. `--test` đạt A–H. `--smoke` mở WPF, nhận diện FTH thật, dùng bản sao Git không checkout trong obj cho lore thử, nhận 8 model, chat và chuẩn bị hai bản sửa bằng gpt-6.2-sol/low. Từ chối giữ canon và nguồn, chấp nhận ghi đúng byte. Hai chế độ thử gọi trực tiếp các hàm giao diện, cần đường dẫn FTH cục bộ của máy này. Không kiểm chứng tuân thủ ngữ nghĩa FTH. Không còn blocker trong lát cắt đã thử.
 
+## A2 · 2026-12-14 · PASS trong phạm vi frontend
+
+- Chạy `dotnet run --project .FthHost`. WPF dùng AvalonEdit 6.3.1.120 cho nhiều tab, số dòng, tìm/thay và hoàn tác. Cây nguồn mở tài liệu tham khảo chỉ đọc. Phạm vi ghi lore giữ như Cục A. Kiểm tra Git và SHA-256 trước khi lưu, đề xuất và duyệt. Chat mới giữ canon. Đổi workspace xóa trạng thái phiên.
+- Build và A–H cùng kiểm thử phiên đạt. Smoke WPF qua hàm giao diện trên lore tạm trong obj với `gpt-6.1-sol / low` đạt hai lượt chat, sửa nháp, nhận canon, xem diff, từ chối, đề xuất lại, ghi đúng byte và kết nối lại. Kiểm tra trực tiếp cửa sổ hai tab và lưu khi đóng qua hộp thoại. Chưa thao tác thủ công từng bước của toàn luồng.
+- Chỉ giữ phiên trong bộ nhớ, mỗi lần duyệt một vùng, không tự gộp thay đổi ngoài ứng dụng. A3 chưa bắt đầu. Không tích hợp Router hay Anti-Drift. Trạng thái Cục B giữ nguyên.
+
+## A2R · 2026-12-14 · PASS trong phạm vi frontend đã kiểm tra
+
+- Một ứng dụng WPF .NET 10. Tách điều hướng, tài liệu, Markdown, chat, duyệt sửa và thiết lập. Giữ AvalonEdit 6.3.1.120, thêm Markdig 1.6.0 để đọc Markdown và DiffPlex 1.9.0 để so sánh theo dòng. Có tìm tệp và văn bản, mục lục, xem chia đôi, nhiều chat, phản hồi dần, lịch sử canon trong phiên, tạo lại đề xuất, so sánh khi tệp đổi và khôi phục tab. Thiết lập ở LocalAppData, không lưu canon hay hội thoại.
+- Build sạch, A–H và kiểm thử bổ sung đạt. Đã thao tác trực tiếp trên lore tạm qua các lần chạy, gồm bốn tab, tìm/thay, xem trước, tìm toàn workspace, chat gpt-6.1-sol/low, chọn đoạn vào nháp, nhận canon, từ chối, tạo lại, duyệt ghi, kiểm SHA-256, so sánh ngoài ứng dụng, hủy đóng tab chưa lưu, đổi giao diện và khởi động lại. Đã sửa và thử lại lỗi Enter trong ô tìm làm thay vùng chọn.
+- Một lần chuẩn bị bản sửa hết hạn 4 phút, nguồn giữ nguyên. Chạy lại `--smoke` cùng gpt-6.1-sol/low đạt hai lượt chat (16 delta), chuyển chat, từ chối, tạo lại, ghi đúng byte và kết nối lại. Chưa xác định nguyên nhân lần hết hạn.
+- Tìm toàn workspace đọc bản trên đĩa. Chat và canon chỉ giữ trong phiên. Khi Git không khả dụng, tài liệu chỉ đọc. Phạm vi ghi không đổi. A3 và tích hợp ngữ nghĩa chưa bắt đầu. Cục B giữ nguyên.
+
 ## Cục B · 2026-12-14 · H2 PARTIAL · M0-C STILL BLOCKED
 
 - R2_ACTOR LOCAL SUPPORTED (B01/B02/B04/B07, 20 lượt). ACTOR thừa 10→0, B04 giữ 5/5. R2_ACTOR_FULL CONFIRMED (55 lượt mới). ACTOR thừa 13→0, bắt buộc 10/10. Tổng thừa 29→13, precision 79,86%→89,76%, đủ 80/80 và độ phủ cuối 100%. Xem R2_ACTOR.metrics.json và R2_ACTOR_FULL.metrics.json cùng các tệp khóa. Không đưa R2 vào nguồn chuẩn. Giữ A0. R1 toàn tập vẫn MIXED.

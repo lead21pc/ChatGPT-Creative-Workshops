@@ -1,0 +1,110 @@
+using System.Windows;
+
+record Decision(string Title,string Text);
+public partial class Host
+{
+    void ResetDecisions()
+    {
+        Decisions.Items.Clear();
+        Decisions.Items.Add(new Decision("Lịch sử canon trong phiên",""));
+        Decisions.SelectedIndex=0;
+        Proposal.Text="Chọn trong phản hồi Codex hoặc nhập nháp bên dưới.";
+    }
+    void ReadDecision(object s,RoutedEventArgs e)
+    {
+        if(Decisions.SelectedIndex<1 || Decisions.SelectedItem is not Decision d)return;
+        ShowText(d.Title,d.Text);
+        Decisions.SelectedIndex=0;
+    }
+    void ShowText(string title,string text)
+    {
+        var dialog=new Window{Owner=this,Title=title,Width=560,Height=430,WindowStartupLocation=WindowStartupLocation.CenterOwner,
+            Content=new System.Windows.Controls.TextBox{Text=text,IsReadOnly=true,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=System.Windows.Controls.ScrollBarVisibility.Auto}};
+#pragma warning disable WPF0001
+        dialog.ThemeMode=ThemeMode;
+#pragma warning restore WPF0001
+        dialog.Show();
+    }
+    void BackCanon(object s,RoutedEventArgs e)=>PanelTabs.SelectedIndex=1;
+    void CanonClick(object s,RoutedEventArgs e)=>Try(()=>{
+        review.AcceptCanon(Draft.Text);
+        Decisions.Items.Add(new Decision($"Canon #{Decisions.Items.Count} · {DateTime.Now:HH:mm}",Draft.Text));
+        ClearPreview();
+        Status.Text="Đã nhận canon trong phiên. Chưa ghi tệp.";
+    });
+    void ClearCanon(object s,RoutedEventArgs e)
+    {
+        review.ClearCanon(); ClearPreview();
+        Status.Text="Đã xóa canon và hủy bản sửa chờ duyệt.";
+    }
+    void ClearPreview()
+    {
+        review.Reject();
+        Changes.ItemsSource=null;Again.IsEnabled=false;
+        Approve.IsEnabled=Decline.IsEnabled=false;
+        DiffLabel.Text="Chưa có đề xuất. Chọn đoạn trong lore rồi mở Canon.";
+        UpdateState();
+    }
+    async void Regenerate(object s,RoutedEventArgs e)=>await RegenerateCurrent();
+    async Task RegenerateCurrent()
+    {
+        if(review.Pending is not {} request || running!=null)return;
+        await Run(async ()=>{
+            var tab=Documents.Single(d=>d.Saved==request.Source);
+            Tabs.SelectedItem=tab;
+            Editor.Select(request.Start,request.Count);
+            ClearPreview();
+            await Prepare();
+        });
+    }
+    async Task Prepare()
+    {
+        var d=Active!;
+        if(client==null) throw new IOException("Kết nối Codex trước.");
+        var r=review.Apply(d.Saved,Editor.Text,Editor.SelectionStart,Editor.SelectionLength);
+        UpdateState();
+        try {
+            var json=await Ask(r.Prompt,true);
+            if(!ReferenceEquals(review.Pending,r) || running?.IsCancellationRequested==true) return;
+            Tabs.SelectedItem=d;
+            review.Preview(r,json,d.View.Text);
+            var rows=ChangeRow.Build(r.Before,review.After!,Row(r.Start));
+            Changes.ItemsSource=rows;
+            DiffLabel.Text=$"{r.Name} · dòng {Row(r.Start)}–{Row(r.Start+r.Count-1)} · UTF-16 [{r.Start}, {r.Start+r.Count})\n− Trước {rows.Count(x=>x.Sign=="-")}   + Sau {rows.Count(x=>x.Sign=="+")}";
+            PanelTabs.SelectedIndex=2;
+            if(rows.FirstOrDefault(x=>x.Sign!=" ") is {} first)Changes.ScrollIntoView(first);
+            Approve.IsEnabled=Decline.IsEnabled=true;
+            Status.Text="Kiểm tra vùng thay thế trước khi ghi.";
+        }
+        catch {
+            if(ReferenceEquals(review.Pending,r)) ClearPreview();
+            throw;
+        }
+    }
+    async void ApplyClick(object s,RoutedEventArgs e)
+    {
+        if(Active==null || Active.Dirty || Editor.IsReadOnly || review.Canon==null || Editor.SelectionLength==0 || review.Pending!=null)
+        { Status.Text="Cần canon, lore đã lưu, vùng chọn và không có bản sửa chờ duyệt.";return; }
+        await Run(Prepare);
+    }
+    void RejectClick(object s,RoutedEventArgs e)
+    {
+        ClearPreview();
+        Status.Text="Đã từ chối bản sửa. Canon vẫn giữ nguyên.";
+    }
+    void ApproveClick(object s,RoutedEventArgs e)=>Try(()=>{
+        var r=review.Pending??throw new IOException("Không có đề xuất.");
+        var d=Documents.Single(x=>x.Saved==r.Source);
+        Tabs.SelectedItem=d;
+        int length=review.After!.Length;
+        try { review.AcceptEdit(d.Saved,d.View.Text); }
+        catch { ClearPreview();throw; }
+        Approve.IsEnabled=Decline.IsEnabled=false;
+        Again.IsEnabled=false;
+        DiffLabel.Text+=" · Đã ghi";
+        ReloadFromDisk(d);
+        Editor.Select(r.Start,length);
+        Editor.ScrollToLine(Editor.Document.GetLineByOffset(r.Start).LineNumber);
+        Status.Text="Đã ghi bản sửa đã duyệt.";
+    });
+}
