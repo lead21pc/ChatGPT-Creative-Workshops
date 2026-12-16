@@ -49,9 +49,31 @@ class PortableSkillContractTests(unittest.TestCase):
         self.assertEqual(self.meta["name"], "revamp-system")
         self.assertRegex(self.meta["name"], r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
         self.assertLessEqual(len(self.meta["description"]), 1024)
+        self.assertNotIn("<", self.meta["description"])
+        self.assertNotIn(">", self.meta["description"])
         self.require(self.meta["description"], "technical system failures",
                      "repository-dependent proposals", "bounded technical transfers",
                      "authorized system changes", "not ordinary domain creation")
+
+    def test_canonical_activation_contract_and_negative_boundary(self):
+        desc = self.meta["description"]
+        self.require(desc, "not Revamp",
+                     "about to recommend a material structural change",
+                     "generic technical explanation", "routine coding",
+                     "local bug fixes")
+        self.require(self.core, "not on whether the target is named Revamp",
+                     "before forming a substantive structural recommendation",
+                     "concrete implementation blocker",
+                     "Do not wait until a structural proposal has already been formed",
+                     "Do not activate merely because a task involves code or technical terms",
+                     "local UI or content corrections",
+                     "Activation grants no authority")
+        operating = "\n".join(text for name, text in self.files.items()
+                              if "HISTORY_AND_WHAT_NOT_TO_DO" not in name)
+        for forbidden in ("Antigravity", "Claude", "GEMINI.md",
+                          "when_to_use", "agents/openai.yaml"):
+            with self.subTest(forbidden=forbidden):
+                self.assertNotIn(forbidden, operating)
 
     def test_closed_resource_set_and_no_workstream_state(self):
         self.assertEqual(set(self.files), EXPECTED)

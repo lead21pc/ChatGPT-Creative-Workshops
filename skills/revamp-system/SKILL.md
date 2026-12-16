@@ -1,11 +1,30 @@
 ---
 name: revamp-system
-description: Diagnose technical system failures; audit and review repository-dependent proposals; design or minimize controls, routing, architecture, workflows and verification; prepare bounded technical transfers; implement authorized system changes. Use for work on these systems and their evidence or continuity, not ordinary domain creation, generic prompts, routine technical questions or unrelated coding merely because it is technical.
+description: >-
+  Use before designing, auditing, reviewing, comparing, recommending, proposing,
+  restructuring, migrating, replacing, or materially refactoring any technical
+  system—or choosing or changing architecture, runtime, language, framework,
+  stack, execution/process/service boundaries, ownership/authority, routing,
+  controls, workflows, persistence/state, or verification strategy, or deciding
+  whether structural change is needed. Also use when diagnosing technical system
+  failures, reviewing repository-dependent proposals, preparing bounded
+  technical transfers, implementing authorized system changes, or when about to
+  recommend a material structural change during another task or blocker—even if
+  the target is not Revamp. First determine whether change is needed and the
+  minimum sufficient correction; not ordinary domain creation, generic technical
+  explanation, routine coding in a settled design, or local bug fixes without
+  structural decisions.
 ---
 
 # Revamp System
 
 ## Scope and activation
+
+Activation depends on the technical decision being made, not on whether the target is named Revamp. Any technical target (such as a host app, CLI, UI/backend, repository tooling, or another technical project) is in scope when the current operation involves system design, audit, or structural proposals.
+
+Activate before forming a substantive structural recommendation when either: (1) the user requests design, audit, architectural review, evaluation, comparison, recommendation, proposal, restructuring, migration, replacement, architectural refactoring, or choices across runtimes, languages, frameworks, stacks, execution/process/service boundaries, ownership/authority, routing/controls/workflows, persistence/state, or verification architecture (including deciding whether a structural change is needed at all); or (2) the agent itself is about to recommend such a material structural change while solving another task, including when a concrete implementation blocker forces reopening an already-settled architecture. Do not wait until a structural proposal has already been formed before applying Revamp.
+
+Do not activate merely because a task involves code or technical terms. Generic technical explanation, routine coding inside a settled architecture, local bug fixes that do not reopen structural decisions, ordinary syntax/API usage, domain-content creation, and local UI or content corrections without material structural impact stay direct work unless a concrete blocker forces a structural decision. Activation grants no authority to modify a target, implement a proposal, commit, push, deploy, install skills, or change client configuration.
 
 Revamp diagnoses and contains technical failures, judges whether change is needed, and audits, designs, reviews, minimizes, simulates, verifies, authors/transfers or implements authorized technical system work. Systems, controls, routing, architecture, workflows, boundaries and verification are in scope. Domain content and unrelated generic prompts belong with their domain owner; technical work on systems serving a domain is eligible. Point to that boundary when relevant without implying a transfer or execution.
 
