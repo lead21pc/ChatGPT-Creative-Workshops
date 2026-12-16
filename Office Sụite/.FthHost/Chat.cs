@@ -35,7 +35,7 @@ public partial class Host
     {
         if(running!=null && Models.SelectedItem==null)return;
         var model=Models.SelectedItem as Model;
-        var session=new Conversation($"Chat {++number} · {model?.Name??"Ngoại tuyến"}",model);
+        var session=new Conversation($"Chat {++number} · {model?.Name??Ui.Text("Ngoại tuyến")}",model);
         Chats.Items.Add(session);Chats.SelectedItem=session;
         if(reveal) ShowRightPanel(0);
         else PanelTabs.SelectedIndex=0;
@@ -64,7 +64,7 @@ public partial class Host
     {
         Messages.Children.Clear();
         if(chat==null || chat.Log.Count==0){
-            Messages.Children.Add(new TextBlock{Foreground=ColorOf("Muted"),Text=client==null?"Kết nối Codex để bắt đầu trò chuyện.":"Đặt câu hỏi hoặc mô tả ý tưởng. Chỉ nội dung bạn xác nhận mới là canon.",Margin=new Thickness(10),TextWrapping=TextWrapping.Wrap});
+            Messages.Children.Add(new TextBlock{Foreground=ColorOf("Muted"),Text=client==null?Ui.Text("Kết nối Codex để bắt đầu trò chuyện."):Ui.Text("Đặt câu hỏi hoặc mô tả ý tưởng. Chỉ nội dung bạn xác nhận mới là canon."),Margin=new Thickness(10),TextWrapping=TextWrapping.Wrap});
             return;
         }
         foreach(var m in chat.Log)Card(m);
@@ -89,9 +89,9 @@ public partial class Host
             var b=new Button {Content=label,FontSize=12,Padding=new Thickness(6,2,6,2)};
             b.Click+=(_,_)=>Try(action);DockPanel.SetDock(b,Dock.Right);bar.Children.Add(b);
         }
-        ActionButton("Chép",()=>Clipboard.SetText(msg.Text));
-        if(msg.Role=="Codex")ActionButton("Chọn → Nháp",()=>Capture(rich.Selection.Text));
-        bar.Children.Add(new TextBlock{Text=msg.Role,Margin=new Thickness(5),FontWeight=FontWeights.SemiBold,Foreground=ColorOf("Accent")});
+        ActionButton(Ui.Text("Chép"),()=>Clipboard.SetText(msg.Text));
+        if(msg.Role=="Codex")ActionButton(Ui.Text("Chọn → Nháp"),()=>Capture(rich.Selection.Text));
+        bar.Children.Add(new TextBlock{Text=Ui.Text(msg.Role),Margin=new Thickness(5),FontWeight=FontWeights.SemiBold,Foreground=ColorOf("Accent")});
         panel.Children.Add(bar);panel.Children.Add(rich);
         Messages.Children.Add(new Border{Child=panel,CornerRadius=new CornerRadius(8),Margin=new Thickness(0,4,0,4),
             BorderBrush=ColorOf("Border"),BorderThickness=new Thickness(1),
@@ -99,9 +99,9 @@ public partial class Host
     }
     void Capture(string text)
     {
-        if(string.IsNullOrWhiteSpace(text)){Status.Text="Bôi phần đề xuất cần giữ trong câu trả lời.";return;}
+        if(string.IsNullOrWhiteSpace(text)){Status.Text=Ui.Text("Bôi phần đề xuất cần giữ trong câu trả lời.");return;}
         Proposal.Text=Draft.Text=text.TrimEnd('\r','\n');ShowRightPanel(1);Draft.Focus();
-        Status.Text="Đã chép sang Bản nháp Canon (chưa chấp nhận).";
+        Status.Text=Ui.Text("Đã chép sang Bản nháp Canon (chưa chấp nhận).");
     }
     void ClearInput(object s,RoutedEventArgs e)=>Input.Clear();
     void Disconnect()
@@ -109,10 +109,10 @@ public partial class Host
         client?.Dispose();client=null;
         foreach(Conversation session in Chats.Items){session.Thread=null;session.Delivery=null;session.DeliveryThread=null;session.DeliveryBinding=null;session.StateStore?.Dispose();session.StateStore=null;}
         Models.ItemsSource=Efforts.ItemsSource=null;
-        Connection.Text="Ngoại tuyến";Link.Content="Kết nối";StopLink.IsEnabled=false;
+        Connection.Text=Ui.Text("Ngoại tuyến");Link.Content=Ui.Text("Kết nối");StopLink.IsEnabled=false;
         if(chat is {Log.Count:0}) RenderChat();
     }
-    void Unlink(object s,RoutedEventArgs e){Disconnect();Status.Text="Đã ngắt Codex.";}
+    void Unlink(object s,RoutedEventArgs e){Disconnect();Status.Text=Ui.Text("Đã ngắt Codex.");}
     async Task Run(Func<Task> action)
     {
         if(running!=null) return;
@@ -120,10 +120,10 @@ public partial class Host
         running=cts;
         Busy.Visibility=Visibility.Visible;
         SessionBar.IsEnabled=Again.IsEnabled=false;
-        Connection.Text=action==Connect?"Đang kết nối…":"Đang xử lý…";
+        Connection.Text=action==Connect?Ui.Text("Đang kết nối…"):Ui.Text("Đang xử lý…");
         Network.IsEnabled=RootButton.IsEnabled=NewButton.IsEnabled=SendButton.IsEnabled=ApplyButton.IsEnabled=false;
         CancelRun.IsEnabled=true;
-        Status.Text="Đang chờ Codex…";
+        Status.Text=Ui.Text("Đang chờ Codex…");
         var task=action();
         _ = task.ContinueWith(t=>_ = t.Exception,TaskContinuationOptions.OnlyOnFaulted);
         try { await task.WaitAsync(cts.Token); }
@@ -133,17 +133,17 @@ public partial class Host
             if(cts.IsCancellationRequested || client is not {Alive:true} || action==Connect)
             {
                 Disconnect();
-                Status.Text=(cts.IsCancellationRequested?"Đã hủy hoặc quá 4 phút.":e.Message)+" Kết nối lại để mở phiên mới.";
+                Status.Text=(cts.IsCancellationRequested?Ui.Text("Đã hủy hoặc quá 4 phút."):e.Message)+Ui.Text(" Kết nối lại để mở phiên mới.");
             }
             else Report(e);
-            if(client==null)Connection.Text="Kết nối lỗi";
+            if(client==null)Connection.Text=Ui.Text("Kết nối lỗi");
             AddMessage("Lỗi",Status.Text);
         }
         finally {
             running=null;
             Busy.Visibility=Visibility.Collapsed;
             SessionBar.IsEnabled=true;Again.IsEnabled=review.After!=null;
-            if(client!=null)Connection.Text="Đã kết nối";
+            if(client!=null)Connection.Text=Ui.Text("Đã kết nối");
             Network.IsEnabled=RootButton.IsEnabled=NewButton.IsEnabled=SendButton.IsEnabled=ApplyButton.IsEnabled=true;
             CancelRun.IsEnabled=false;
         }
@@ -152,7 +152,7 @@ public partial class Host
 
     async Task Connect()
     {
-        Disconnect();Connection.Text="Đang kết nối…";
+        Disconnect();Connection.Text=Ui.Text("Đang kết nối…");
         var server=client=new Codex(Current.Root);
         var models=await server.Connect();
         if(server!=client)return;
@@ -165,8 +165,8 @@ public partial class Host
                 Chats.Items.Add(restored);
             }
         }
-        Link.Content="Kết nối lại";StopLink.IsEnabled=true;
-        Status.Text=$"Đã kết nối · {models.Count} model · Chat mới.";
+        Link.Content=Ui.Text("Kết nối lại");StopLink.IsEnabled=true;
+        Status.Text=Ui.Format("Đã kết nối · {0} model · Chat mới.",models.Count);
     }
     async void ConnectClick(object s,RoutedEventArgs e){ShowRightPanel(0);await Run(Connect);}
     void ModelChanged(object s,RoutedEventArgs e)
@@ -177,13 +177,13 @@ public partial class Host
         prefs.Model=model.Name;prefs.Effort=level;
         if(switching)return;
         NewChat(s,e);
-        AddMessage("Hệ thống","Luồng mới · "+model.Name);
-        Status.Text="Đổi model mở luồng mới. Các chat trước vẫn có trong danh sách.";
+        AddMessage("Hệ thống",Ui.Text("Luồng mới · ")+model.Name);
+        Status.Text=Ui.Text("Đổi model mở luồng mới. Các chat trước vẫn có trong danh sách.");
     }
     Task<string> Ask(string prompt,bool edit,Action<string>? stream=null)
     {
         if(client==null || Models.SelectedItem is not Model model || Efforts.SelectedItem is not string level)
-            throw new IOException("Kết nối Codex và chọn model cùng mức suy luận.");
+            throw new IOException(Ui.Text("Kết nối Codex và chọn model cùng mức suy luận."));
         return client.Turn(model.Name,level,prompt,edit,edit?null:chat,stream);
     }
     async Task Chat()
@@ -191,7 +191,7 @@ public partial class Host
         var message=Input.Text;
         if(!ReferenceEquals(chat?.Model,Models.SelectedItem)){
             NewChat(this,new());
-            AddMessage("Hệ thống","Kết nối đã thay đổi. Đã mở luồng mới.");
+            AddMessage("Hệ thống",Ui.Text("Kết nối đã thay đổi. Đã mở luồng mới."));
         }
         var server=client;
         AddMessage("Tác giả",message);
@@ -202,7 +202,7 @@ public partial class Host
             var result=await Ask(message,false);
             if(client!=server)return;
             AddMessage("Codex",result);
-            Status.Text="Đã nhận phản hồi FTH · nguồn đã đọc không tự cấp thẩm quyền canon.";
+            Status.Text=Ui.Text("Đã nhận phản hồi FTH · nguồn đã đọc không tự cấp thẩm quyền canon.");
         }finally{Messages.Children.Remove(live);}
     }
     internal static List<Conversation> RestoreChats(string root,IReadOnlyList<Model> models,string? stateDirectory=null)
@@ -220,9 +220,9 @@ public partial class Host
     }
     async void ChatClick(object s,RoutedEventArgs e)
     {
-        if(client==null){Status.Text="Kết nối Codex trước.";return;}
+        if(client==null){Status.Text=Ui.Text("Kết nối Codex trước.");return;}
         if(chat!=null && !ReferenceEquals(chat.Model,Models.SelectedItem)){
-            Status.Text="Đây là chat của kết nối cũ. Mở chat mới để tiếp tục.";return;
+            Status.Text=Ui.Text("Đây là chat của kết nối cũ. Mở chat mới để tiếp tục.");return;
         }
         if(!string.IsNullOrWhiteSpace(Input.Text)) await Run(Chat);
     }

@@ -5,6 +5,7 @@ using Microsoft.Win32;
 
 sealed class Preferences
 {
+    public string Language {get;set;}="vi";
     public string Theme {get;set;}="Hệ thống";
     public string Measure {get;set;}="Chuẩn";
     public string Model {get;set;}="gpt-6.1-sol";
@@ -25,6 +26,7 @@ sealed class Preferences
             var p=JsonSerializer.Deserialize<Preferences>(File.ReadAllText(path));
             if(p is {Theme:not null,Roots:not null,Recent:not null,Open:not null,Model:not null,Effort:not null,Size:>=11 and <=32}
                 && p.Roots.Concat(p.Recent).Concat(p.Open).All(x=>!string.IsNullOrEmpty(x))) {
+                if(p.Language is not ("vi" or "en")) p.Language="vi";
                 if(p.Theme is not ("Hệ thống" or "Sáng" or "Tối")) p.Theme="Hệ thống";
                 if(p.Measure is not ("Hẹp" or "Chuẩn" or "Rộng" or "Toàn trang")) p.Measure="Chuẩn";
                 return p;
@@ -93,12 +95,20 @@ public partial class Host
                 if((string?)item.Tag==prefs.Theme){ThemeModeList.SelectedItem=item;break;}
             foreach(ListBoxItem item in MeasureList.Items)
                 if((string?)item.Tag==prefs.Measure){MeasureList.SelectedItem=item;break;}
+            foreach(ListBoxItem item in LanguageList.Items)
+                if((string?)item.Tag==prefs.Language){LanguageList.SelectedItem=item;break;}
             FontSizeValue.Text=prefs.Size.ToString();
             FontSmaller.IsEnabled=prefs.Size>11;
             FontLarger.IsEnabled=prefs.Size<32;
             WrapToggle.IsChecked=prefs.Wrap;
             RestoreToggle.IsChecked=prefs.Restore;
         }finally{syncingSettings=false;}
+    }
+    void LanguageChanged(object s,SelectionChangedEventArgs e)
+    {
+        if(syncingSettings || LanguageList.SelectedItem is not ListBoxItem item || item.Tag is not string tag || prefs.Language==tag)return;
+        prefs.Language=tag;
+        Try(SaveSession);
     }
     void ThemeModeChanged(object s,SelectionChangedEventArgs e)
     {
@@ -135,7 +145,6 @@ public partial class Host
     }
     void Startup()
     {
-        if(!testing) prefs=Preferences.Read(Preferences.Location);
         Theme();
         var desktop=new Rect(SystemParameters.VirtualScreenLeft,SystemParameters.VirtualScreenTop,SystemParameters.VirtualScreenWidth,SystemParameters.VirtualScreenHeight);
         if(prefs.Bounds is Rect r && r.Width>=MinWidth && r.Height>=MinHeight && desktop.Contains(r))
@@ -165,7 +174,7 @@ public partial class Host
     {
         if(space!=null){SelectNavigatorMode("Settings",expandLeft:true);SyncSettingsUI();return;}
         var panel=new StackPanel{Margin=new Thickness(20)};
-        var dialog=new Window{Title="FTH Host  /  Thiết lập",Owner=this,WindowStartupLocation=WindowStartupLocation.CenterOwner,
+        var dialog=new Window{Title=Ui.Text("FTH Host  /  Thiết lập"),Owner=this,WindowStartupLocation=WindowStartupLocation.CenterOwner,
             Width=400,SizeToContent=SizeToContent.Height,Content=panel,Background=ColorOf("Card"),Foreground=ColorOf("Ink")};
 #pragma warning disable WPF0001
         dialog.ThemeMode=ThemeMode;
@@ -173,19 +182,24 @@ public partial class Host
         ComboBox Choice(string label,IEnumerable<string> items,string value)
         {
             panel.Children.Add(new TextBlock {Text=label,Margin=new Thickness(3,9,3,4)});
-            var c=new ComboBox {ItemsSource=items,SelectedItem=value};
+            var c=new ComboBox {SelectedValuePath="Tag"};
+            foreach(var item in items)c.Items.Add(new ComboBoxItem{Content=Ui.Text(item),Tag=item});
+            c.SelectedValue=value;
             panel.Children.Add(c);return c;
         }
-        var theme=Choice("Giao diện",Themes,prefs.Theme);
-        var size=Choice("Cỡ chữ",Enumerable.Range(11,22).Select(i=>i.ToString()),prefs.Size.ToString());
-        var wrap=new CheckBox{Content="Ngắt dòng theo chiều rộng",IsChecked=prefs.Wrap,Margin=new Thickness(3,12,0,2)};
-        var restore=new CheckBox{Content="Mở lại workspace và tài liệu",IsChecked=prefs.Restore,Margin=new Thickness(3)};
+        var language=Choice(Ui.Text("Ngôn ngữ / Language"),["Tiếng Việt","English"],prefs.Language=="en"?"English":"Tiếng Việt");
+        panel.Children.Add(new TextBlock{Text=Ui.Text("Áp dụng khi mở lại app. / Applies after restarting the app."),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(3)});
+        var theme=Choice(Ui.Text("Giao diện"),Themes,prefs.Theme);
+        var size=Choice(Ui.Text("Cỡ chữ"),Enumerable.Range(11,22).Select(i=>i.ToString()),prefs.Size.ToString());
+        var wrap=new CheckBox{Content=Ui.Text("Ngắt dòng theo chiều rộng"),IsChecked=prefs.Wrap,Margin=new Thickness(3,12,0,2)};
+        var restore=new CheckBox{Content=Ui.Text("Mở lại workspace và tài liệu"),IsChecked=prefs.Restore,Margin=new Thickness(3)};
         panel.Children.Add(wrap);panel.Children.Add(restore);
-        var ok=new Button{Content="Lưu thiết lập",Margin=new Thickness(2,16,2,2),IsDefault=true};
+        var ok=new Button{Content=Ui.Text("Lưu thiết lập"),Margin=new Thickness(2,16,2,2),IsDefault=true};
         ok.Click+=(_,_)=>dialog.DialogResult=true;
         panel.Children.Add(ok);
         if(dialog.ShowDialog()!=true)return;
-        prefs.Theme=(string)theme.SelectedItem??Themes[0];prefs.Size=int.Parse((string)size.SelectedItem);
+        prefs.Language=(string?)language.SelectedValue=="English"?"en":"vi";
+        prefs.Theme=(string?)theme.SelectedValue??Themes[0];prefs.Size=int.Parse((string)size.SelectedValue);
         prefs.Wrap=wrap.IsChecked==true;prefs.Restore=restore.IsChecked==true;
         Try(()=>{Theme();SaveSession();});
     }

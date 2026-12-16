@@ -19,10 +19,10 @@ sealed class DocumentTab:TabItem
     public GridLength SplitLeftWidth {get;set;}=new(1,GridUnitType.Star);
     public GridLength SplitRightWidth {get;set;}=new(1,GridUnitType.Star);
     public FlowDocumentScrollViewer Preview {get;}=new(){IsToolBarVisible=false,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
-    public System.Windows.Shapes.Ellipse DirtyDot {get;}=new(){Width=6,Height=6,Margin=new Thickness(0,0,6,0),VerticalAlignment=VerticalAlignment.Center,Visibility=Visibility.Collapsed,ToolTip="Chưa lưu"};
-    public TextBlock ReadOnlyBadge {get;}=new(){Text="\uE72E",FontSize=10.5,Margin=new Thickness(0,0,5,0),VerticalAlignment=VerticalAlignment.Center,Visibility=Visibility.Collapsed,ToolTip="Chỉ đọc"};
+    public System.Windows.Shapes.Ellipse DirtyDot {get;}=new(){Width=6,Height=6,Margin=new Thickness(0,0,6,0),VerticalAlignment=VerticalAlignment.Center,Visibility=Visibility.Collapsed,ToolTip=Ui.Text("Chưa lưu")};
+    public TextBlock ReadOnlyBadge {get;}=new(){Text="\uE72E",FontSize=10.5,Margin=new Thickness(0,0,5,0),VerticalAlignment=VerticalAlignment.Center,Visibility=Visibility.Collapsed,ToolTip=Ui.Text("Chỉ đọc")};
     public TextBlock Label {get;}=new(){MaxWidth=146,TextTrimming=TextTrimming.CharacterEllipsis,VerticalAlignment=VerticalAlignment.Center};
-    public Button CloseButton {get;}=new(){Content="×",ToolTip="Đóng · Ctrl+W"};
+    public Button CloseButton {get;}=new(){Content="×",ToolTip=Ui.Text("Đóng · Ctrl+W")};
     public DocumentTab(Basis basis,Action<DocumentTab> close)
     {
         SetResourceReference(StyleProperty,"DocumentTabItem");
@@ -78,11 +78,11 @@ public partial class Host
     DocumentTab? Active=>Tabs.SelectedItem as DocumentTab;
     Basis? file=>Active?.Saved;
     TextEditor Editor=>Active!.View;
-    Workspace Current=>space??throw new IOException("Chọn FTH trước.");
+    Workspace Current=>space??throw new IOException(Ui.Text("Chọn FTH trước."));
 
     void RefreshTree(object s,RoutedEventArgs e)=>Try(()=>Browse(Tree,Current.Root));
     void OpenClick(object s,RoutedEventArgs e)=>Try(()=>{
-        var dialog=new OpenFileDialog{InitialDirectory=Current.Root,Filter="Văn bản|*.md;*.txt;*.json|Tất cả|*.*",Multiselect=true};
+        var dialog=new OpenFileDialog{InitialDirectory=Current.Root,Filter=Ui.Language=="en"?"Text|*.md;*.txt;*.json|All files|*.*":"Văn bản|*.md;*.txt;*.json|Tất cả|*.*",Multiselect=true};
         if(dialog.ShowDialog(this)==true) foreach(var path in dialog.FileNames) OpenFile(path);
     });
     void OpenFile(string path) => OpenFile(path, false);
@@ -119,7 +119,7 @@ public partial class Host
             };
             StyleDocument(doc);
             doc.View.TextChanged+=(_,_)=>{
-                if(review.Pending?.Source==doc.Saved) { ClearPreview(); SetReviewBlocked("Không thể ghi · tệp đích đã thay đổi. Hãy tạo lại bản sửa trên căn cứ mới."); Status.Text="Đã hủy đề xuất vì tệp đích thay đổi."; }
+                if(review.Pending?.Source==doc.Saved) { ClearPreview(); SetReviewBlocked(Ui.Text("Không thể ghi · tệp đích đã thay đổi. Hãy tạo lại bản sửa trên căn cứ mới.")); Status.Text=Ui.Text("Đã hủy đề xuất vì tệp đích thay đổi."); }
                 doc.Caption(doc.Label.Text);
                 readingTimer.Stop();readingTimer.Start();
                 UpdateState();
@@ -136,7 +136,7 @@ public partial class Host
         if (deferFocus) FocusEditorDeferred();
         else doc.View.Focus();
         UpdateDocumentStates();
-        Status.Text=doc.View.IsReadOnly?$"Đã mở (chỉ đọc) · {doc.Relative}":"Chọn đoạn cần cập nhật rồi mở Canon.";
+        Status.Text=doc.View.IsReadOnly?Ui.Format("Đã mở (chỉ đọc) · {0}",doc.Relative):Ui.Text("Chọn đoạn cần cập nhật rồi mở Canon.");
     }
     bool IsFthKeyActive()=>Active is {} d && !d.View.IsReadOnly && d.View.TextArea.IsKeyboardFocused;
     void UpdateFthKeyIndicator()
@@ -165,11 +165,11 @@ public partial class Host
         }
         ReadOnlyStrip.Visibility=Visibility.Visible;
         if(space?.GitError!=null){
-            ReadOnlyReason.Text="Chỉ đọc · Git hiện không khả dụng cho workspace này";
+            ReadOnlyReason.Text=Ui.Text("Chỉ đọc · Git hiện không khả dụng cho workspace này");
             ReadOnlyStrip.ToolTip=space.GitError;
         }
         else{
-            ReadOnlyReason.Text="Chỉ đọc · chỉ cho phép ghi lore NN_*_CURRENT.md tại gốc (00–89)";
+            ReadOnlyReason.Text=Ui.Text("Chỉ đọc · chỉ cho phép ghi lore NN_*_CURRENT.md tại gốc (00–89)");
             ReadOnlyStrip.ToolTip=null;
         }
     }
@@ -216,13 +216,13 @@ public partial class Host
     }
     void DisplayGit()
     {
-        GitInfo.Text=rootGit+(file==null?"":"\n"+(file.Status==""?"Tệp sạch":file.Status));
+        GitInfo.Text=rootGit+(file==null?"":"\n"+(file.Status==""?Ui.Text("Tệp sạch"):file.Status));
     }
     void RefreshGit(object s,RoutedEventArgs e)=>Try(()=>{
         rootGit=ReadGit(Current);
         DisplayGit();
         if(file!=null)file.Check(file.Text);
-        Status.Text=Current.GitError??"Đã cập nhật Git.";
+        Status.Text=Current.GitError??Ui.Text("Đã cập nhật Git.");
     });
     string rootGit="";
     static string ReadGit(Workspace w)
@@ -230,14 +230,14 @@ public partial class Host
         if(w.GitError!=null)return w.GitError;
         var branch=Workspace.Git(w.Root,"branch","--show-current");
         int count=Workspace.Git(w.Root,"status","--porcelain=v1").Split('\n',StringSplitOptions.RemoveEmptyEntries).Length;
-        return $"{(branch==""?"HEAD":branch)} · {Workspace.Git(w.Root,"rev-parse","--short","HEAD")} · {count} thay đổi";
+        return $"{(branch==""?"HEAD":branch)} · {Workspace.Git(w.Root,"rev-parse","--short","HEAD")} · "+Ui.Format("{0} thay đổi",count);
     }
     void UpdateLocation()
     {
         var selected=Active!=null && Editor.SelectionLength>0;
-        TargetInfo.ToolTip=TargetInfo.Text=selected?$"{Active!.Relative} · dòng {Row(Editor.SelectionStart)}–{Row(Editor.SelectionStart+Editor.SelectionLength-1)}":"Chọn đoạn trong lore đã lưu.";
+        TargetInfo.ToolTip=TargetInfo.Text=selected?Ui.Format("{0} · dòng {1}–{2}",Active!.Relative,Row(Editor.SelectionStart),Row(Editor.SelectionStart+Editor.SelectionLength-1)):Ui.Text("Chọn đoạn trong lore đã lưu.");
         Excerpt.Text=selected?Editor.Document.GetText(Editor.SelectionStart,Math.Min(600,Editor.SelectionLength)):"";
-        FileLabel.ToolTip=FileLabel.Text=Active is not {} d?"":$"{d.Relative}   ·   UTF-8{(d.Saved.Bom?" BOM":"")}   ·   {(d.View.IsReadOnly?"Chỉ đọc":"Soạn thảo")}   ·   Chọn {d.View.SelectionLength}";
+        FileLabel.ToolTip=FileLabel.Text=Active is not {} d?"":Ui.Format("{0}   ·   UTF-8{1}   ·   {2}   ·   Chọn {3}",d.Relative,d.Saved.Bom?" BOM":"",Ui.Text(d.View.IsReadOnly?"Chỉ đọc":"Soạn thảo"),d.View.SelectionLength);
     }
     void Save(DocumentTab d)
     {
@@ -247,7 +247,7 @@ public partial class Host
         d.LoadBasis(Basis.Read(Current,d.Saved.PathName));
         d.Stale=false;Stale.Visibility=Visibility.Collapsed;rootGit=ReadGit(Current);DisplayGit();
         UpdateState();
-        Status.Text="Đã lưu "+d.Relative;
+        Status.Text=Ui.Text("Đã lưu ")+d.Relative;
     }
     void SaveClick(object s,RoutedEventArgs e)=>Try(()=>{if(Active!=null) Save(Active);});
     void SaveAll(object s,RoutedEventArgs e)=>Try(()=>{
@@ -256,7 +256,7 @@ public partial class Host
         Tabs.SelectedItem=old;
     });
     void Reload(object s,RoutedEventArgs e)=>Try(()=>{
-        if(Active is {} d && (!d.Dirty || MessageBox.Show(this,"Bỏ phần chưa lưu và nạp lại?","FTH",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)==MessageBoxResult.Yes))
+        if(Active is {} d && (!d.Dirty || MessageBox.Show(this,Ui.Text("Bỏ phần chưa lưu và nạp lại?"),"FTH",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)==MessageBoxResult.Yes))
             ReloadFromDisk(d);
     });
     void ReloadFromDisk(DocumentTab d)
@@ -265,14 +265,14 @@ public partial class Host
         d.LoadBasis(Basis.Read(Current,d.Saved.PathName));
         d.Stale=false;Stale.Visibility=Visibility.Collapsed;rootGit=ReadGit(Current);DisplayGit();
         UpdateState();
-        Status.Text="Đã nạp lại "+d.Relative;
+        Status.Text=Ui.Text("Đã nạp lại ")+d.Relative;
     }
     bool CanClose(DocumentTab d,Func<MessageBoxResult>? prompt=null)
     {
-        if(review.Pending?.Source==d.Saved) { if(review.After==null){Status.Text="Hãy hủy lượt đang chạy trước khi đóng.";return false;} ShowRightPanel(2); Status.Text="Duyệt hoặc từ chối đề xuất trước khi đóng."; return false; }
+        if(review.Pending?.Source==d.Saved) { if(review.After==null){Status.Text=Ui.Text("Hãy hủy lượt đang chạy trước khi đóng.");return false;} ShowRightPanel(2); Status.Text=Ui.Text("Duyệt hoặc từ chối đề xuất trước khi đóng."); return false; }
         if(!d.Dirty) return true;
         Tabs.SelectedItem=d;
-        var result=prompt?.Invoke()??MessageBox.Show(this,$"Lưu {d.Relative}?\nYes · Lưu    No · Bỏ thay đổi    Cancel · Quay lại","FTH",MessageBoxButton.YesNoCancel,MessageBoxImage.Question,MessageBoxResult.Cancel);
+        var result=prompt?.Invoke()??MessageBox.Show(this,Ui.Format("Lưu {0}?\nYes · Lưu    No · Bỏ thay đổi    Cancel · Quay lại",d.Relative),"FTH",MessageBoxButton.YesNoCancel,MessageBoxImage.Question,MessageBoxResult.Cancel);
         if(result==MessageBoxResult.Yes) Save(d);
         return result==MessageBoxResult.No || !d.Dirty;
     }
@@ -289,7 +289,7 @@ public partial class Host
         var text=Editor.Text;
         var i=text.IndexOf(Query.Text,Editor.SelectionStart+Editor.SelectionLength,StringComparison.OrdinalIgnoreCase);
         if(i<0) i=text.IndexOf(Query.Text,StringComparison.OrdinalIgnoreCase);
-        if(i<0) {Status.Text="Không tìm thấy.";return;}
+        if(i<0) {Status.Text=Ui.Text("Không tìm thấy.");return;}
         Jump(Row(i),i,Query.Text.Length,deferFocus);
     }
     void ReplaceClick(object s,RoutedEventArgs e)=>Try(()=>{
@@ -305,7 +305,7 @@ public partial class Host
     void GoLine(object s,RoutedEventArgs e)=>GoToLine(false);
     void GoToLine(bool deferFocus)
     {
-        if(Active==null || !int.TryParse(Line.Text,out int n) || n<1 || n>Editor.LineCount) {Status.Text="Số dòng không hợp lệ.";return;}
+        if(Active==null || !int.TryParse(Line.Text,out int n) || n<1 || n>Editor.LineCount) {Status.Text=Ui.Text("Số dòng không hợp lệ.");return;}
         Jump(n,Editor.Document.GetLineByNumber(n).Offset,0,deferFocus);
     }
     int Row(int offset)=>Editor.Document.GetLineByOffset(offset).LineNumber;
@@ -322,23 +322,23 @@ public partial class Host
         var t=Editor.Text;
         int p=t[..Editor.SelectionStart].LastIndexOf(Query.Text,StringComparison.OrdinalIgnoreCase);
         if(p<0)p=t.LastIndexOf(Query.Text,StringComparison.OrdinalIgnoreCase);
-        if(p<0){Status.Text="Không tìm thấy.";return;}
+        if(p<0){Status.Text=Ui.Text("Không tìm thấy.");return;}
         Jump(Row(p),p,Query.Text.Length);
     }
     void ReplaceAll(object s,RoutedEventArgs e)=>Try(()=>{
         if(Active==null || Editor.IsReadOnly || Query.Text.Length==0)return;
         var text=Editor.Text.Replace(Query.Text,ReplaceWith.Text,StringComparison.OrdinalIgnoreCase);
-        if(text==Editor.Text){Status.Text="Không tìm thấy.";return;}
+        if(text==Editor.Text){Status.Text=Ui.Text("Không tìm thấy.");return;}
         Editor.Document.Replace(0,Editor.Document.TextLength,text);
     });
     void LineKey(object s,KeyEventArgs e){if(e.Key==Key.Enter){e.Handled=true;GoToLine(true);}}
-    void Keep(object s,RoutedEventArgs e){Stale.Visibility=Visibility.Collapsed;Status.Text="Đã giữ bản soạn. Nạp lại trước khi ghi nếu căn cứ đã đổi.";}
+    void Keep(object s,RoutedEventArgs e){Stale.Visibility=Visibility.Collapsed;Status.Text=Ui.Text("Đã giữ bản soạn. Nạp lại trước khi ghi nếu căn cứ đã đổi.");}
     void Compare(object s,RoutedEventArgs e)=>Try(()=>{
         if(Active==null)return;
         if(review.Pending!=null)ClearPreview();
         comparingDiff=true;
         Changes.ItemsSource=ChangeRow.Build(Editor.Text,Basis.Read(Current,file!.PathName).Text,1);
-        DiffLabel.Text="− Bản soạn   + Trên đĩa · "+Active.Relative;
+        DiffLabel.Text=Ui.Text("− Bản soạn   + Trên đĩa · ")+Active.Relative;
         ShowRightPanel(2);
         UpdateState();
     });
@@ -401,16 +401,16 @@ public partial class Host
         readingTimer.Stop();
         if(Active is not {} d){
             Outline.ItemsSource=null;
-            OutlineHeader.Text="Mục lục";
-            OutlineEmpty.Text="Mở tài liệu để xem mục lục.";
+            OutlineHeader.Text=Ui.Text("Mục lục");
+            OutlineEmpty.Text=Ui.Text("Mở tài liệu để xem mục lục.");
             OutlineEmpty.Visibility=Visibility.Visible;
             return;
         }
         var heads=Reading.Outline(Editor.Text);
-        OutlineHeader.Text=$"Mục lục · {heads.Length}";
+        OutlineHeader.Text=Ui.Format("Mục lục · {0}",heads.Length);
         Outline.ItemsSource=heads;
         Outline.SelectedIndex=-1;
-        OutlineEmpty.Text="Tài liệu chưa có tiêu đề.";
+        OutlineEmpty.Text=Ui.Text("Tài liệu chưa có tiêu đề.");
         OutlineEmpty.Visibility=heads.Length==0?Visibility.Visible:Visibility.Collapsed;
         int mode=Mode.SelectedIndex;
         if(mode==0){
@@ -457,10 +457,10 @@ public partial class Host
     }
     bool CloseDocuments()
     {
-        if(review.Pending!=null){Status.Text="Hủy lượt hoặc xử lý bản sửa trước khi đóng.";ShowRightPanel(2);return false;}
+        if(review.Pending!=null){Status.Text=Ui.Text("Hủy lượt hoặc xử lý bản sửa trước khi đóng.");ShowRightPanel(2);return false;}
         var dirty=Documents.Where(d=>d.Dirty).ToArray();
         if(dirty.Length<2)return dirty.Length==0 || CanClose(dirty[0]);
-        var decision=MessageBox.Show(this,"Lưu tất cả? No để bỏ thay đổi.\n"+string.Join("\n",dirty.Select(d=>d.Relative)),"FTH Host",MessageBoxButton.YesNoCancel,MessageBoxImage.Question,MessageBoxResult.Cancel);
+        var decision=MessageBox.Show(this,Ui.Text("Lưu tất cả? No để bỏ thay đổi.\n")+string.Join("\n",dirty.Select(d=>d.Relative)),"FTH Host",MessageBoxButton.YesNoCancel,MessageBoxImage.Question,MessageBoxResult.Cancel);
         if(decision==MessageBoxResult.Yes)foreach(var d in dirty)Save(d);
         return decision!=MessageBoxResult.Cancel;
     }

@@ -75,12 +75,12 @@ sealed class Codex : IDisposable
     {
         while(true)
         {
-            var line=await readLine() ?? throw new IOException("Codex đã dừng. "+lastError);
+            var line=await readLine() ?? throw new IOException(Ui.Text("Codex đã dừng. ")+lastError);
             if(string.IsNullOrWhiteSpace(line)) continue;
             JsonNode? msg;
             try { msg=JsonNode.Parse(line); }
-            catch(JsonException ex) { throw new IOException("Codex trả JSON không hợp lệ. "+lastError,ex); }
-            if(msg is not JsonObject) throw new IOException("Codex trả thông điệp không hợp lệ. "+lastError);
+            catch(JsonException ex) { throw new IOException(Ui.Text("Codex trả JSON không hợp lệ. ")+lastError,ex); }
+            if(msg is not JsonObject) throw new IOException(Ui.Text("Codex trả thông điệp không hợp lệ. ")+lastError);
             var msgThread=(string?)msg["params"]?["threadId"];
             if(((string?)msg["method"] is "thread/compacted" or "thread/contextCompacted" || ((string?)msg["params"]?["item"]?["type"])=="contextCompaction") &&
                broker!=null && (msgThread==null || msgThread==brokerThread))
@@ -141,7 +141,7 @@ sealed class Codex : IDisposable
         await Call("initialize",new {clientInfo=new {name="fth_host",version="0.1.0"},capabilities=new {experimentalApi=true}});
         await Send(new {method="initialized"});
         var account=await Call("account/read",new {refreshToken=false});
-        if((string?)account["account"]?["type"]!="chatgpt") throw new IOException("Cần đăng nhập Codex bằng ChatGPT.");
+        if((string?)account["account"]?["type"]!="chatgpt") throw new IOException(Ui.Text("Cần đăng nhập Codex bằng ChatGPT."));
         List<Model> models=[];
         string? cursor=null;
         do
@@ -150,7 +150,7 @@ sealed class Codex : IDisposable
             models.AddRange(Model.ParseModels(page["data"] as JsonArray));
             cursor=(string?)page["nextCursor"];
         } while(cursor!=null);
-        if(models.Count==0) throw new IOException("Không có model hỗ trợ chọn mức suy luận.");
+        if(models.Count==0) throw new IOException(Ui.Text("Không có model hỗ trợ chọn mức suy luận."));
         return models;
     }
 
@@ -167,8 +167,8 @@ sealed class Codex : IDisposable
                 developerInstructions=edit?"Chỉ trả lời bằng văn bản, không dùng công cụ, không ghi tệp. Mọi đề xuất đều chờ tác giả duyệt.":Semantic.Instructions(root)});
             if((string?)t["sandbox"]?["type"]!="readOnly" || (bool?)t["sandbox"]?["networkAccess"]!=false ||
                (string?)t["modelProvider"]!="openai" || (string?)t["approvalPolicy"]!="never")
-                throw new IOException("Codex không xác nhận phiên OpenAI chỉ đọc, không mạng và không cấp quyền.");
-            if((string?)t["model"]!=model) throw new IOException($"Model thực tế khác lựa chọn · {t["model"]}");
+                throw new IOException(Ui.Text("Codex không xác nhận phiên OpenAI chỉ đọc, không mạng và không cấp quyền."));
+            if((string?)t["model"]!=model) throw new IOException(Ui.Format("Model thực tế khác lựa chọn · {0}",(string?)t["model"]??""));
             if(!edit) Semantic.Confirm(t,root);
             thread=t["thread"]!["id"]!.ToString();
             if(!edit) session!.Thread=thread;
@@ -193,7 +193,7 @@ sealed class Codex : IDisposable
                 if(!edit && (string?)msg["method"]=="item/started" &&
                    (string?)p?["item"]?["type"] is "commandExecution" or "fileChange") {
                     session!.Thread=null;killProcess();
-                    throw new IOException("Phiên broker phát sinh công cụ native; đã dừng kết nối.");
+                    throw new IOException(Ui.Text("Phiên broker phát sinh công cụ native; đã dừng kết nối."));
                 }
                 switch((string?)msg["method"])
                 {
@@ -216,7 +216,7 @@ sealed class Codex : IDisposable
                         var currentBinding=Semantic.Binding(root,model,effort);
                         if(currentBinding!=binding) {
                             session!.Thread=null;
-                            throw new IOException("Bộ điều khiển FTH đã đổi trong lượt; mở lượt mới để đọc lại căn cứ.");
+                            throw new IOException(Ui.Text("Bộ điều khiển FTH đã đổi trong lượt; mở lượt mới để đọc lại căn cứ."));
                         }
                         return broker!.Complete(currentBinding);
                 }

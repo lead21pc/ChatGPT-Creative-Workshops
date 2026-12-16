@@ -13,6 +13,51 @@ public partial class Host
         throw new Exception("Thao tác đáng lẽ phải bị chặn.");
     }
 
+    void VerifyLanguage(StringBuilder log)
+    {
+        bool english=Ui.Language=="en";
+        Require((string)((System.Windows.Controls.ListBoxItem)Mode.Items[0]).Content==(english?"Edit":"Soạn"),"Interface editor mode");
+        Require((string)((System.Windows.Controls.TabItem)PanelTabs.Items[2]).Header==(english?"Review edit":"Duyệt sửa"),"Interface review tab");
+        Require((string)MoreActionsButton.ContextMenu!.Items.OfType<System.Windows.Controls.MenuItem>().First().Header==(english?"Open file   Ctrl+O":"Mở tệp   Ctrl+O"),"Interface detached menu");
+        Require((string)((System.Windows.Controls.ListBoxItem)ThemeModeList.Items[2]).Content==(english?"Dark":"Tối"),"Interface theme display");
+        Require((string)((System.Windows.Controls.ListBoxItem)ThemeModeList.Items[2]).Tag=="Tối","Stable theme preference key");
+        Require(Commands().Any(h=>h.Title==(english?"Search workspace":"Tìm trong workspace")),"Localized command search");
+        string original=Ui.Language;
+        LanguageList.SelectedIndex=english?0:1;
+        Require(prefs.Language==(english?"vi":"en") && Ui.Language==original,"Language preference applies on next launch");
+        SyncSettingsUI();
+        Require((string)((System.Windows.Controls.ListBoxItem)LanguageList.SelectedItem).Tag==prefs.Language,"Language selector survives settings refresh");
+        LanguageList.SelectedIndex=english?1:0;
+        Require(prefs.Language==original,"Language selector restores original choice");
+        var currentSpace=space;
+        try {
+            space=null;
+            Exception? dialogFailure=null;
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded,()=>{
+                var dialog=OwnedWindows.Cast<Window>().Single();
+                try {
+                    var panel=(System.Windows.Controls.StackPanel)dialog.Content;
+                    var choices=panel.Children.OfType<System.Windows.Controls.ComboBox>().ToArray();
+                    Require(choices.Length==3,"Welcome settings language / theme / font size");
+                    Require((string)choices[0].SelectedValue==(english?"English":"Tiếng Việt"),"Welcome selected language");
+                    Require((string)((System.Windows.Controls.ComboBoxItem)choices[1].Items[2]).Content==(english?"Dark":"Tối"),"Welcome localized theme");
+                    choices[0].SelectedIndex=english?0:1;
+                    panel.Children.OfType<System.Windows.Controls.Button>().Single().RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                } catch(Exception ex) {dialogFailure=ex;dialog.Close();}
+            });
+            SettingsClick(this,new());
+            if(dialogFailure!=null)throw dialogFailure;
+            Require(prefs.Language==(english?"vi":"en") && Ui.Language==original,"Welcome settings saves next-launch language");
+            prefs.Language=original;
+            SyncSettingsUI();
+        } finally {space=currentSpace;}
+        var text="Nội dung tác giả — author content";
+        Require(Ui.Text(text)==text,"Content is not translated");
+        try { new Review().AcceptCanon("");Require(false,"Expected validation error"); }
+        catch(Exception ex) { Require(ex.Message==(english?"Select or enter the content to accept.":"Chọn hoặc nhập phần muốn nhận."),"Localized validation error"); }
+        log.AppendLine("Interface / language selection / commands / menus / stable settings / content preservation PASS ("+original+")");
+    }
+
     async Task VerifyQuickOpen(StringBuilder log)
     {
         async Task Complete()
@@ -101,6 +146,7 @@ public partial class Host
             log.AppendLine("Disposable fixture / four controls / chat binding PASS; không kiểm chứng ngữ nghĩa FTH production");
             SelectRoot(root);
             ProductChecks.Run(Current,log);
+            VerifyLanguage(log);
             RefreshTree(this,new());
             Require(Tree.Items.Count==5,"Cây nguồn thiếu nhóm");
             foreach(var f in new[]{"notes.md","guide.md"})OpenFile(Path.Combine(root,f));
@@ -536,7 +582,7 @@ public partial class Host
             OpenFile(Path.Combine(root,"notes.md"));
             Active!.View.Focus();System.Windows.Input.Keyboard.Focus(Active.View.TextArea);
             await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
-            Require(ReadOnlyStrip.Visibility==Visibility.Visible && ReadOnlyReason.Text.Contains("Chỉ đọc") && (string?)FthKeyBadge.Tag=="Inactive","Slice 6 read-only strip visible and FTHkey inactive");
+            Require(ReadOnlyStrip.Visibility==Visibility.Visible && ReadOnlyReason.Text.Contains(Ui.Text("Chỉ đọc")) && (string?)FthKeyBadge.Tag=="Inactive","Slice 6 read-only strip visible and FTHkey inactive");
             ShowFind(this,new());Line.Text="1";GoToLine(false);HideFind(this,new());
             OpenFile(target);
             Require(ReadOnlyStrip.Visibility==Visibility.Collapsed,"Slice 6 switching back to writable clears read-only strip");
@@ -569,9 +615,9 @@ public partial class Host
             Width=beforePolishWidth;Height=beforePolishHeight;WindowState=beforePolishState;UpdateLayout();
             if(!rightCollapsed)ToggleRightPane();
             Compare(this,new());
-            Require(!rightCollapsed && PanelTabs.SelectedIndex==2 && ReviewStatusText.Text=="So sánh tệp","F3/F4 Compare auto-expands right panel and updates Review status");
+            Require(!rightCollapsed && PanelTabs.SelectedIndex==2 && ReviewStatusText.Text==Ui.Text("So sánh tệp"),"F3/F4 Compare auto-expands right panel and updates Review status");
             ClearPreview();
-            Require(ReviewStatusText.Text=="Chưa có đề xuất","F4 ClearPreview resets Compare status");
+            Require(ReviewStatusText.Text==Ui.Text("Chưa có đề xuất"),"F4 ClearPreview resets Compare status");
             if(!rightCollapsed)ToggleRightPane();
             Capture("Nháp kiểm thử");
             Require(!rightCollapsed && PanelTabs.SelectedIndex==1,"F3 Capture auto-expands right panel to Canon");
@@ -600,7 +646,7 @@ public partial class Host
         catch(Exception ex) { log.AppendLine(ex.ToString()); }
         finally
         {
-            File.WriteAllText(Path.Combine(project,"obj",live?"smoke.log":"test.log"),log.ToString());
+            File.WriteAllText(Path.Combine(project,"obj",live?"smoke.log":Ui.Language=="en"?"test-en.log":"test.log"),log.ToString());
             // Test fixtures must not leave a modal save prompt after a failed assertion.
             review.Reject();Tabs.Items.Clear();
             Application.Current.Shutdown(code);

@@ -4,13 +4,19 @@ static class ProductChecks
     {
         void Check(bool ok,string what){if(!ok)throw new InvalidOperationException(what);}
         string At(string name)=>Path.Combine(w.Root,name);
-        var sample=new Preferences{Size=21,Theme="Tối",Roots=[w.Root],Bounds=new System.Windows.Rect(50,50,1024,700),Open=[At("guide.md")]};
+        var sample=new Preferences{Language="en",Size=21,Theme="Tối",Roots=[w.Root],Bounds=new System.Windows.Rect(50,50,1024,700),Open=[At("guide.md")]};
         var path=At("settings.json");
         sample.Save(path);
         var read=Preferences.Read(path);
-        Check(read.Theme=="Tối" && read.Size==21 && read.Bounds==sample.Bounds && read.Open.Single()==sample.Open.Single(),"Thiết lập");
+        Check(read.Language=="en" && read.Theme=="Tối" && read.Size==21 && read.Bounds==sample.Bounds && read.Open.Single()==sample.Open.Single(),"Thiết lập");
         File.WriteAllText(path,"{\"Theme\":\"Unknown\",\"Size\":18}");
         Check(Preferences.Read(path).Theme=="Hệ thống" && Preferences.Read(path).Size==18,"Chuẩn hóa theme");
+        Check(Preferences.Read(path).Language=="vi","Legacy language defaults to Vietnamese");
+        foreach(var invalid in new[]{"null","\"fr\""}) {
+            File.WriteAllText(path,"{\"Language\":"+invalid+",\"Size\":18}");
+            var normalized=Preferences.Read(path);
+            Check(normalized.Language=="vi" && normalized.Size==18,"Invalid language preserves other settings");
+        }
         File.WriteAllText(path,"{\"Size\":5}");
         Check(Preferences.Read(path).Size==16,"Cỡ chữ ngoài biên");
         File.WriteAllText(path,"{");

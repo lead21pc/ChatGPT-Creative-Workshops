@@ -17,15 +17,18 @@ public partial class Host : Window
         if(args is ["--semantic-test"]) return SemanticChecks.Run();
         if(args is ["--broker-test"]) return BrokerChecks.Run();
         var app=new Application();
-        var host=new Host(args is ["--test"] or ["--smoke"] or ["--fthkey-probe"]);
-        if(args is ["--test"] or ["--smoke"]) host.ContentRendered+=async (_,_)=>await host.Verify(args[0]=="--smoke");
+        var host=new Host(args is ["--test"] or ["--test-en"] or ["--smoke"] or ["--fthkey-probe"],args is ["--test-en"]?"en":"vi");
+        if(args is ["--test"] or ["--test-en"] or ["--smoke"]) host.ContentRendered+=async (_,_)=>await host.Verify(args[0]=="--smoke");
         if(args is ["--fthkey-probe"]) host.ContentRendered+=(_,_)=>host.Try(host.StartFTHkeyProbe);
         return app.Run(host);
     }
 
-    public Host(bool test=false)
+    public Host(bool test=false,string testLanguage="vi")
     {
         testing=test;
+        if(!testing)prefs=Preferences.Read(Preferences.Location);
+        else prefs.Language=testLanguage;
+        Ui.Initialize(Application.Current,prefs.Language);
         InitializeComponent();
         readingTimer.Tick+=(_,_)=>Try(UpdateReading);
         Efforts.SelectionChanged+=(_,_)=>{if(Efforts.SelectedItem is string level)prefs.Effort=level;};
@@ -49,7 +52,7 @@ public partial class Host : Window
         Closed+=(_,_)=>{readingTimer.Stop();try{filtering?.Cancel();}catch(ObjectDisposedException){}filtering=null;try{workspaceSearching?.Cancel();}catch(ObjectDisposedException){}workspaceSearching=null;Disconnect();};
         var timer=new System.Windows.Threading.DispatcherTimer {Interval=TimeSpan.FromSeconds(2)};
         timer.Tick+=(_,_)=>{
-            if(running==null && client is {Alive:false}) {Disconnect();Status.Text="Codex đã dừng. Kết nối lại để tiếp tục.";}
+            if(running==null && client is {Alive:false}) {Disconnect();Status.Text=Ui.Text("Codex đã dừng. Kết nối lại để tiếp tục.");}
         };
         timer.Start();
         Closed+=(_,_)=>timer.Stop();
@@ -59,17 +62,17 @@ public partial class Host : Window
         UpdateLocation();
         UpdateDocumentStates();
         int dirtyCount=Documents.Count(d=>d.Dirty);
-        Counts.Text=dirtyCount==0?"":$"{dirtyCount} chưa lưu";
+        Counts.Text=dirtyCount==0?"":Ui.Format("{0} chưa lưu",dirtyCount);
         bool hasCanon=review.Canon!=null;
-        CanonLabel.Text=hasCanon?"CANON ĐÃ CHẤP NHẬN":"CHƯA CHẤP NHẬN CANON";
-        CanonButton.Content=hasCanon?"Thay thế Canon":"Chấp nhận Canon";
+        CanonLabel.Text=hasCanon?Ui.Text("CANON ĐÃ CHẤP NHẬN"):Ui.Text("CHƯA CHẤP NHẬN CANON");
+        CanonButton.Content=hasCanon?Ui.Text("Thay thế Canon"):Ui.Text("Chấp nhận Canon");
         CanonAcceptedBadge.Visibility=hasCanon?Visibility.Visible:Visibility.Collapsed;
         CanonNotWrittenBadge.Visibility=hasCanon?Visibility.Visible:Visibility.Collapsed;
         Accepted.Text=review.Canon??"";
-        ReviewStatusText.Text=review.Pending!=null && review.After!=null?"Chờ duyệt ghi":
-            review.Pending!=null?"Đang tạo đề xuất…":
-            ReviewBlockedStrip.Visibility==Visibility.Visible?"Đã chặn ghi":
-            comparingDiff?"So sánh tệp":"Chưa có đề xuất";
+        ReviewStatusText.Text=review.Pending!=null && review.After!=null?Ui.Text("Chờ duyệt ghi"):
+            review.Pending!=null?Ui.Text("Đang tạo đề xuất…"):
+            ReviewBlockedStrip.Visibility==Visibility.Visible?Ui.Text("Đã chặn ghi"):
+            comparingDiff?Ui.Text("So sánh tệp"):Ui.Text("Chưa có đề xuất");
     }
     void Try(Action action)
     {
@@ -80,7 +83,7 @@ public partial class Host : Window
     {
         Status.Text=ex.Message;
         if(ex is not StaleException || Active is not {} d) return;
-        if(review.Pending?.Source==d.Saved) { ClearPreview(); SetReviewBlocked("Không thể ghi · tệp trên đĩa đã thay đổi."); }
+        if(review.Pending?.Source==d.Saved) { ClearPreview(); SetReviewBlocked(Ui.Text("Không thể ghi · tệp trên đĩa đã thay đổi.")); }
         d.Stale=true;Stale.Visibility=Visibility.Visible;
     }
     void SelectRoot(string path)
@@ -110,7 +113,7 @@ public partial class Host : Window
         UpdateDocumentStates();
         LocationLabel.ToolTip=$"{next.Root}     /     Git · {next.GitLabel}";
         LocationLabel.Text=Path.GetFileName(next.Root);
-        Status.Text=next.GitError??"Nhấp đúp vào tệp để mở.";
+        Status.Text=next.GitError??Ui.Text("Nhấp đúp vào tệp để mở.");
         Browse(Tree,next.Root);
         if(restore){
             foreach(var item in prefs.Open.Where(File.Exists)){
@@ -130,7 +133,7 @@ public partial class Host : Window
     void Choose(object s,RoutedEventArgs e)=>Try(()=>{
         var dialog=new OpenFolderDialog();
         if(dialog.ShowDialog(this)==true && (space==null ||
-            MessageBox.Show("Bắt đầu phiên mới và bỏ lịch sử cùng canon trong phiên?","FTH",MessageBoxButton.YesNo)==MessageBoxResult.Yes))
+            MessageBox.Show(Ui.Text("Bắt đầu phiên mới và bỏ lịch sử cùng canon trong phiên?"),"FTH",MessageBoxButton.YesNo)==MessageBoxResult.Yes))
             SelectRoot(dialog.FolderName);
     });
 

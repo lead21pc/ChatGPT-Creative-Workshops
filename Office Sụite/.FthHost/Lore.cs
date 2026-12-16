@@ -10,9 +10,9 @@ record Workspace(string Root, string Repo)
     {
         var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
         if (!File.Exists(Path.Combine(root, "00_AETHERFIRE_CONSOLIDATION_INDEX.md")))
-            throw new IOException("Thiếu chỉ mục FTH.");
+            throw new IOException(Ui.Text("Thiếu chỉ mục FTH."));
         try { return new(root, Git(root, "rev-parse", "--show-toplevel")); }
-        catch(Exception ex) { return new(root,"") { GitError="Git không khả dụng · "+ex.Message }; }
+        catch(Exception ex) { return new(root,"") { GitError=Ui.Text("Git không khả dụng · ")+ex.Message }; }
     }
 
     public string? GitError {get;init;}
@@ -43,10 +43,10 @@ record Workspace(string Root, string Repo)
         var relative=Path.GetRelativePath(Root,path);
         if (Path.IsPathRooted(relative) || relative.Contains(':') ||
             relative.Split('\\').Any(p=>p==".." || p.Equals(".git",StringComparison.OrdinalIgnoreCase)))
-            throw new IOException("Tệp nằm ngoài FTH hoặc thuộc metadata Git.");
+            throw new IOException(Ui.Text("Tệp nằm ngoài FTH hoặc thuộc metadata Git."));
         for (string? part=path; part!=null; part=Path.GetDirectoryName(part))
             if (File.GetAttributes(part).HasFlag(FileAttributes.ReparsePoint))
-                throw new IOException("Không hỗ trợ liên kết hoặc junction.");
+                throw new IOException(Ui.Text("Không hỗ trợ liên kết hoặc junction."));
         return path;
     }
 }
@@ -65,30 +65,30 @@ record Basis(Workspace Space, string PathName, string Head, string Branch, strin
         var index="";
         if(w.GitError==null)
         {
-            if (Git("rev-parse","--show-toplevel") != w.Repo) throw new IOException("Kho Git đã đổi.");
+            if (Git("rev-parse","--show-toplevel") != w.Repo) throw new IOException(Ui.Text("Kho Git đã đổi."));
             string name = Path.GetRelativePath(w.Root,file);
             head = Git("rev-parse","HEAD");
             branch = Git("branch","--show-current");
             status = Git("status","--porcelain=v1","--",name);
             index = Git("ls-files","--stage","--",name);
-            if (Git("ls-files","-u","--",name).Length>0) throw new IOException("Tệp đang xung đột Git.");
+            if (Git("ls-files","-u","--",name).Length>0) throw new IOException(Ui.Text("Tệp đang xung đột Git."));
         }
         var bytes = File.ReadAllBytes(file);
         var bom = bytes.AsSpan().StartsWith(Encoding.UTF8.Preamble);
         var text = Utf.GetString(bytes,bom?3:0,bytes.Length-(bom?3:0));
-        if (text.Contains('\0')) throw new IOException("Cần văn bản UTF-8.");
+        if (text.Contains('\0')) throw new IOException(Ui.Text("Cần văn bản UTF-8."));
         return new(w,file,head,branch,status,index,Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)),text,bom);
     }
 
     public void Check(string editor)
     {
         if (editor != Text || Read(Space,PathName)!=this)
-            throw new StaleException("Căn cứ đã cũ hoặc có sửa chưa lưu. Kiểm tra, mở lại và chuẩn bị lại.");
+            throw new StaleException(Ui.Text("Căn cứ đã cũ hoặc có sửa chưa lưu. Kiểm tra, mở lại và chuẩn bị lại."));
     }
 
     public void Write(string content)
     {
-        if(!Space.Writable(PathName)) throw new IOException("Tệp chỉ đọc.");
+        if(!Space.Writable(PathName)) throw new IOException(Ui.Text("Tệp chỉ đọc."));
         string tmp = System.IO.Path.Combine(Space.Root, System.IO.Path.GetRandomFileName());
         using (var stream = new FileStream(tmp,FileMode.CreateNew,FileAccess.Write)) {}
         try
@@ -126,7 +126,7 @@ sealed class Review
     public void ClearCanon() { Reject(); Canon=null; }
     public void AcceptCanon(string text)
     {
-        if (string.IsNullOrWhiteSpace(text)) throw new Exception("Chọn hoặc nhập phần muốn nhận.");
+        if (string.IsNullOrWhiteSpace(text)) throw new Exception(Ui.Text("Chọn hoặc nhập phần muốn nhận."));
         Reject();
         Canon=text;
     }
@@ -134,22 +134,22 @@ sealed class Review
     {
         Reject();
         if (!source.Space.Writable(source.PathName) || Canon==null || count<=0 || start<0 || start>editor.Length-count)
-            throw new Exception("Cần canon đã nhận và vùng chọn trong tệp đích.");
+            throw new Exception(Ui.Text("Cần canon đã nhận và vùng chọn trong tệp đích."));
         source.Check(editor);
         return Pending=new(source,start,count,Canon);
     }
     public void Preview(Request r,string json,string editor)
     {
-        if (!ReferenceEquals(Pending,r) || After!=null) throw new Exception("Yêu cầu đã hết hiệu lực.");
+        if (!ReferenceEquals(Pending,r) || After!=null) throw new Exception(Ui.Text("Yêu cầu đã hết hiệu lực."));
         JsonObject obj;
         try { obj=JsonNode.Parse(json)!.AsObject(); _=obj.Count; }
-        catch(Exception ex) { throw new IOException("JSON bản sửa không hợp lệ. Hãy thử lại.",ex); }
+        catch(Exception ex) { throw new IOException(Ui.Text("JSON bản sửa không hợp lệ. Hãy thử lại."),ex); }
         if (obj.Count!=3 || (string?)obj["target"]!=r.Name || (string?)obj["basis"]!=r.Source.Hash ||
             (string?)obj["replacement"] is not string value || string.IsNullOrWhiteSpace(value) || value.Contains('\0'))
-            throw new Exception("Sai tệp, căn cứ hoặc phạm vi phản hồi.");
+            throw new Exception(Ui.Text("Sai tệp, căn cứ hoặc phạm vi phản hồi."));
         r.Source.Check(editor);
         After=value.ReplaceLineEndings(r.Source.Text.Contains("\r\n")?"\r\n":"\n");
-        if (After==r.Before) { Reject(); throw new Exception("Không có thay đổi."); }
+        if (After==r.Before) { Reject(); throw new Exception(Ui.Text("Không có thay đổi.")); }
     }
     public void AcceptEdit(Basis current,string editor)
     {
@@ -157,7 +157,7 @@ sealed class Review
         var after=After;
         Reject();
         if (r==null || r.Canon!=Canon || current!=r.Source || after==null)
-            throw new Exception("Không có bản sửa hợp lệ.");
+            throw new Exception(Ui.Text("Không có bản sửa hợp lệ."));
         current.Check(editor);
         current.Write(editor.Remove(r.Start,r.Count).Insert(r.Start,after));
     }
