@@ -24,7 +24,9 @@ public partial class Host
         Require(Commands().Any(h=>h.Title==(english?"Search workspace":"Tìm trong workspace")),"Localized command search");
         string original=Ui.Language;
         LanguageList.SelectedIndex=english?0:1;
-        Require(prefs.Language==(english?"vi":"en") && Ui.Language==original,"Language preference applies on next launch");
+        Require(prefs.Language==(english?"vi":"en") && Ui.Language==prefs.Language,"Language applies immediately");
+        Require((string)((System.Windows.Controls.ListBoxItem)Mode.Items[0]).Content==(english?"Soạn":"Edit"),"Existing XAML changes immediately");
+        Require(Connection.Text==(english?"Ngoại tuyến":"Offline"),"Existing code label changes immediately");
         SyncSettingsUI();
         Require((string)((System.Windows.Controls.ListBoxItem)LanguageList.SelectedItem).Tag==prefs.Language,"Language selector survives settings refresh");
         LanguageList.SelectedIndex=english?1:0;
@@ -42,20 +44,145 @@ public partial class Host
                     Require((string)choices[0].SelectedValue==(english?"English":"Tiếng Việt"),"Welcome selected language");
                     Require((string)((System.Windows.Controls.ComboBoxItem)choices[1].Items[2]).Content==(english?"Dark":"Tối"),"Welcome localized theme");
                     choices[0].SelectedIndex=english?0:1;
+                    Require(Ui.Language==(english?"vi":"en") && prefs.Language==Ui.Language,"Welcome selection applies before Save");
+                    Require(dialog.Title==(english?"FTH Host  /  Thiết lập":"FTH Host  /  Settings"),"Open dialog title changes immediately");
+                    Require((string)((System.Windows.Controls.ComboBoxItem)choices[1].Items[2]).Content==(english?"Tối":"Dark"),"Open dialog options change immediately");
                     panel.Children.OfType<System.Windows.Controls.Button>().Single().RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
                 } catch(Exception ex) {dialogFailure=ex;dialog.Close();}
             });
             SettingsClick(this,new());
             if(dialogFailure!=null)throw dialogFailure;
-            Require(prefs.Language==(english?"vi":"en") && Ui.Language==original,"Welcome settings saves next-launch language");
-            prefs.Language=original;
-            SyncSettingsUI();
+            Require(prefs.Language==(english?"vi":"en") && Ui.Language==prefs.Language,"Welcome settings keeps live language");
+            SetLanguage(original);
         } finally {space=currentSpace;}
         var text="Nội dung tác giả — author content";
         Require(Ui.Text(text)==text,"Content is not translated");
         try { new Review().AcceptCanon("");Require(false,"Expected validation error"); }
         catch(Exception ex) { Require(ex.Message==(english?"Select or enter the content to accept.":"Chọn hoặc nhập phần muốn nhận."),"Localized validation error"); }
         log.AppendLine("Interface / language selection / commands / menus / stable settings / content preservation PASS ("+original+")");
+    }
+
+    async Task VerifyLiveLanguage(StringBuilder log,string target,string other)
+    {
+        string originalLanguage=Ui.Language;
+        var oldClient=client;
+        var oldMode=Mode.SelectedIndex;
+        var oldPanel=PanelTabs.SelectedIndex;
+        OpenFile(other);
+        var dirty=Active!;
+        dirty.View.AppendText(" local draft");
+        dirty.View.Select(1,3);
+        var dirtyText=dirty.View.Text;
+        OpenFile(target);
+        var clean=Active!;
+        var document=clean.View.Document;
+        var text=clean.View.Text;
+        var disk=File.ReadAllBytes(target);
+        clean.View.Select(0,1);
+        Mode.SelectedIndex=2;UpdateReading();
+        var preview=clean.Preview.Document;
+        var tabs=Documents.ToArray();
+        review.AcceptCanon("Canon đang giữ");
+        var request=review.Apply(clean.Saved,text,0,1);
+        review.Preview(request,JsonSerializer.Serialize(new {target=request.Name,basis=request.Source.Hash,replacement="Mới"}),text);
+        var rows=ChangeRow.Build(request.Before,review.After!,1);
+        Changes.ItemsSource=rows;
+        ShowEditSummary(request,rows);
+        Draft.Text="Nháp Canon chưa nhận";Accepted.Text=review.Canon;
+        UpdateState();Approve.IsEnabled=Decline.IsEnabled=true;
+        var first=chat!;
+        first.Thread="thread-first";first.Binding="binding-first";
+        AddMessage("Tác giả","Chép");
+        Input.Text="Nháp chat thứ nhất";
+        NewChat(this,new());
+        var second=chat!;
+        second.Thread="thread-second";second.Binding="binding-second";
+        second.DeliveryThread="delivery-thread";second.DeliveryBinding="delivery-binding";
+        second.Trace.Add("source-read");
+        AddMessage("Codex","Nội dung hội thoại giữ nguyên");
+        Input.Text="Nháp chat thứ hai";Input.AppendText("!");Input.Select(2,4);
+        var inputText=Input.Text;
+        var inputCanUndo=Input.CanUndo;
+        var inputUndoLimit=Input.UndoLimit;
+        var cards=Messages.Children.Cast<UIElement>().ToArray();
+        var card=(System.Windows.Controls.Border)cards.Single();
+        var cardPanel=(System.Windows.Controls.StackPanel)card.Child;
+        var rich=cardPanel.Children.OfType<System.Windows.Controls.RichTextBox>().Single();
+        rich.SelectAll();
+        var richSelection=rich.Selection.Text;
+        var chats=Chats.Items.Cast<Conversation>().ToArray();
+        var logs=chats.Select(c=>c.Log.ToArray()).ToArray();
+        var trace=second.Trace.ToArray();
+        var oldThread=second.Thread;
+        var savedSelection=Tabs.SelectedItem;
+        var nav=NavModes.SelectedItem;
+        var selection=(clean.View.SelectionStart,clean.View.SelectionLength);
+        var caret=clean.View.CaretOffset;
+        using var fake=new Codex(Current.Root,()=>Task.FromResult<string?>(null),_=>Task.CompletedTask);
+        client=fake;
+        var completion=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var work=Run(async()=>await completion.Task);
+        var activeRun=running;
+        try {
+            foreach(var language in new[]{originalLanguage=="en"?"vi":"en",originalLanguage}) {
+                LanguageList.SelectedIndex=language=="en"?1:0;
+                await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                bool en=language=="en";
+                Require(Ui.Language==language && prefs.Language==language,"Live selected language");
+                Require((string)((System.Windows.Controls.ListBoxItem)Mode.Items[0]).Content==(en?"Edit":"Soạn"),"Live XAML label");
+                MoreActionsClick(this,new());
+                await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                Require((string)MoreActionsButton.ContextMenu!.Items.OfType<System.Windows.Controls.MenuItem>().First().Header==(en?"Open file   Ctrl+O":"Mở tệp   Ctrl+O"),"Live detached context menu: "+MoreActionsButton.ContextMenu!.Items.OfType<System.Windows.Controls.MenuItem>().First().Header);
+                MoreActionsButton.ContextMenu!.IsOpen=false;
+                Require(Connection.Text==(en?"Working…":"Đang xử lý…"),"Live in-flight connection label");
+                Require(ReviewStatusText.Text==(en?"Awaiting write approval":"Chờ duyệt ghi") && DiffLabel.Text.Contains(en?"Before":"Trước"),"Live pending review labels");
+                Require((string)dirty.DirtyDot.ToolTip==(en?"Unsaved":"Chưa lưu"),"Live existing document tooltip");
+                Require(((System.Windows.Controls.TextBlock)((System.Windows.Controls.TreeViewItem)Tree.Items[0]).Header).Text==(en?"Open files":"Đang mở"),"Live existing tree label");
+                Require(Chats.Text.EndsWith(en?"Offline":"Ngoại tuyến"),"Live selected chat title: "+Chats.Text);
+                Require(Decisions.Text==(en?"Session canon history":"Lịch sử canon trong phiên"),"Live selected canon history label: "+Decisions.Text);
+                Require(ReferenceEquals(Tabs.SelectedItem,savedSelection) && Documents.SequenceEqual(tabs) && ReferenceEquals(NavModes.SelectedItem,nav),"Preserve document tabs and navigation selection");
+                Require(ReferenceEquals(clean.View.Document,document) && clean.View.Text==text && !clean.Dirty && dirty.View.Text==dirtyText && dirty.Dirty,"Preserve clean and unsaved editor content");
+                Require((clean.View.SelectionStart,clean.View.SelectionLength)==selection && clean.View.CaretOffset==caret && dirty.View.SelectionStart==1 && dirty.View.SelectionLength==3,"Preserve editor caret and selection");
+                Require(ReferenceEquals(clean.Preview.Document,preview) && Mode.SelectedIndex==2,"Preserve rendered preview and view mode");
+                Require(File.ReadAllBytes(target).SequenceEqual(disk),"Language switch does not write lore");
+                Require(ReferenceEquals(review.Pending,request) && review.After=="Mới" && review.Canon=="Canon đang giữ" && ReferenceEquals(Changes.ItemsSource,rows) && Approve.IsEnabled && Decline.IsEnabled,"Preserve pending edit and approval state");
+                Require(Draft.Text=="Nháp Canon chưa nhận" && Accepted.Text=="Canon đang giữ","Preserve Canon draft and accepted content");
+                Require(ReferenceEquals(chat,second) && ReferenceEquals(Chats.SelectedItem,second) && Chats.Items.Cast<Conversation>().SequenceEqual(chats),"Preserve chat objects and active chat");
+                Require(Input.Text==inputText && Input.SelectionStart==2 && Input.SelectionLength==4 && Input.CanUndo==inputCanUndo && Input.UndoLimit==inputUndoLimit,"Preserve chat draft selection and undo");
+                Require(chats.Select((c,i)=>c.Log.SequenceEqual(logs[i])).All(x=>x) && first.Draft=="Nháp chat thứ nhất","Preserve messages and inactive draft");
+                Require(second.Thread==oldThread && second.Binding=="binding-second" && first.Thread=="thread-first" && first.Binding=="binding-first" && second.DeliveryThread=="delivery-thread" && second.DeliveryBinding=="delivery-binding" && second.Trace.SequenceEqual(trace),"Preserve thread binding and delivery");
+                Require(ReferenceEquals(client,fake) && ReferenceEquals(running,activeRun) && running is {IsCancellationRequested:false} && !work.IsCompleted,"Preserve active request and client");
+                Require(Messages.Children.Cast<UIElement>().SequenceEqual(cards) && rich.Selection.Text==richSelection,"Preserve chat cards and response selection");
+                var buttons=((System.Windows.Controls.DockPanel)cardPanel.Children[0]).Children.OfType<System.Windows.Controls.Button>().ToArray();
+                Require((string)buttons[0].Content==(en?"Copy":"Chép"),"Live existing message buttons");
+            }
+            Input.Undo();Require(Input.Text!=inputText,"Chat undo still works after language switch");
+            Input.Redo();Require(Input.Text==inputText,"Chat redo still works after language switch");
+            dirty.View.Undo();Require(!dirty.Dirty,"Editor undo still works after language switch");
+            dirty.View.Redo();Require(dirty.View.Text==dirtyText,"Editor redo still works after language switch");
+        } finally {
+            completion.TrySetResult();await work;
+            client=oldClient;
+            review.ClearCanon();ClearPreview();Draft.Clear();Accepted.Clear();
+            dirty.View.Undo();
+            SetLanguage(originalLanguage);
+            Mode.SelectedIndex=oldMode;UpdateReading();PanelTabs.SelectedIndex=oldPanel;
+            ResetChats();Input.Clear();
+        }
+        CommandsClick(this,new());
+        Filter.Text="";
+        async Task FinishPicker() {
+            var elapsed=Stopwatch.StartNew();
+            while(filtering!=null && elapsed.Elapsed<TimeSpan.FromSeconds(2))await Task.Delay(10);
+            Require(filtering==null,"Live command palette completes");
+        }
+        try {
+            await FinishPicker();
+            LanguageList.SelectedIndex=originalLanguage=="en"?0:1;
+            await FinishPicker();
+            Require(Flyout.Visibility==Visibility.Visible && Filter.Text=="" && Results.Items.Cast<Hit>().Any(h=>h.Title==(originalLanguage=="en"?"Tìm trong workspace":"Search workspace")),"Open command palette updates in place");
+        } finally {Dismiss(this,new(),false);SetLanguage(originalLanguage);}
+        log.AppendLine("Live language / dirty documents / selections / undo-redo / preview / Canon / pending review / multiple chats / active request PASS (fixture transport)");
     }
 
     async Task VerifyQuickOpen(StringBuilder log)
@@ -175,6 +302,7 @@ public partial class Host
             OpenFile(target);
             OpenFile(other);
             await VerifyFTHkey(log,target,other);
+            await VerifyLiveLanguage(log,target,other);
             OpenFile(other);
             Search.Visibility=Visibility.Visible;
             Query.Focus();

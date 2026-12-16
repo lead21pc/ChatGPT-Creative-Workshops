@@ -2,7 +2,11 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 
-record Hit(string Title,string PathName="",int Line=0,string Match="",Action? Command=null,string Location="",string Excerpt="");
+record Hit(string Name,string PathName="",int Line=0,string Match="",Action? Command=null,string RelativePath="",string Excerpt="")
+{
+    public string Title=>Command==null?Name:Ui.Text(Name);
+    public string Location=>Ui.Format("{0}  ·  dòng {1}",RelativePath,Line);
+}
 static class Sources
 {
     public static bool Visible(FileSystemInfo f,bool archive=false)=>!f.Attributes.HasFlag(FileAttributes.ReparsePoint) &&
@@ -32,7 +36,7 @@ static class Sources
                 int start=Math.Max(0,pos-36);
                 var rel=Path.GetRelativePath(w.Root,file);
                 var excerpt=line.Substring(start,Math.Min(132,line.Length-start)).Trim();
-                yield return new($"{rel}  ·  {n}    {excerpt}",file,n,q,Location:Ui.Format("{0}  ·  dòng {1}",rel,n),Excerpt:excerpt);
+                yield return new($"{rel}  ·  {n}    {excerpt}",file,n,q,RelativePath:rel,Excerpt:excerpt);
             }
         }
     }
@@ -42,7 +46,8 @@ public partial class Host
     TreeViewItem opened=new(),recent=new();
     TreeViewItem Group(ItemsControl parent,string title,bool expand=false)
     {
-        var label=new TextBlock{Text=title,TextTrimming=TextTrimming.CharacterEllipsis};
+        var label=new TextBlock{TextTrimming=TextTrimming.CharacterEllipsis};
+        Ui.Bind(label,TextBlock.TextProperty,()=>Ui.Text(title));
         var node=new TreeViewItem{Header=label,IsExpanded=expand,FontWeight=FontWeights.SemiBold};
         parent.Items.Add(node);return node;
     }
@@ -75,14 +80,14 @@ public partial class Host
         var files=new DirectoryInfo(folder).EnumerateFileSystemInfos().Where(f=>Sources.Visible(f))
             .OrderBy(f=>f is DirectoryInfo?0:1).ThenBy(f=>f.Name).ToArray();
         if(parent==Tree){
-            opened=Group(Tree,Ui.Text("Đang mở"),true);
+            opened=Group(Tree,"Đang mở",true);
             var lore=Group(Tree,"Lore",true);
-            var controls=Group(Tree,Ui.Text("Điều khiển"));
-            recent=Group(Tree,Ui.Text("Gần đây"));
+            var controls=Group(Tree,"Điều khiển");
+            recent=Group(Tree,"Gần đây");
             RecentNodes();
             foreach(var g in files.Where(f=>f is FileInfo && f.Name.Length>3 && char.IsDigit(f.Name[0]) && char.IsDigit(f.Name[1]) && f.Name[2]=='_')
                 .GroupBy(f=>f.Name[0])){
-                var section=Group(lore,g.Key switch{'0'=>Ui.Text("00   Chung"),'1'=>"10   AetherFire",'2'=>"20   Hoa Nguyệt",'3'=>"30   RF",'4'=>"40   Matriarch’s Lament",'9'=>Ui.Text("90   Hồ sơ"),_=>g.Key+"0"});
+                var section=Group(lore,g.Key switch{'0'=>"00   Chung",'1'=>"10   AetherFire",'2'=>"20   Hoa Nguyệt",'3'=>"30   RF",'4'=>"40   Matriarch’s Lament",'9'=>"90   Hồ sơ",_=>g.Key+"0"});
                 foreach(var f in g) Node(section,f.FullName);
             }
             foreach(var f in files.Where(f=>new[]{" CI","Router","Pipeline","Anti-Drift","RP Module"}.Any(k=>f.Name.Contains(k,StringComparison.OrdinalIgnoreCase))))Node(controls,f.FullName);
@@ -126,7 +131,7 @@ public partial class Host
         WorkspaceQuery.Text="";
         WorkspaceArchive.IsChecked=false;
         WorkspaceResults.ItemsSource=null;
-        WorkspaceSearchStatus.Text=Ui.Text("Tìm trong tệp trên đĩa");
+        Ui.Bind(WorkspaceSearchStatus,TextBlock.TextProperty,()=>Ui.Text("Tìm trong tệp trên đĩa"));
     }
     void WorkspaceQueryChanged(object s,TextChangedEventArgs e)=>RunWorkspaceSearch(debounce:true);
     void WorkspaceArchiveClick(object s,RoutedEventArgs e)=>RunWorkspaceSearch(debounce:false);
@@ -139,20 +144,20 @@ public partial class Host
         var q=WorkspaceQuery.Text;var w=Current;bool archive=WorkspaceArchive.IsChecked==true;
         if(string.IsNullOrEmpty(q)){
             WorkspaceResults.ItemsSource=null;
-            WorkspaceSearchStatus.Text=Ui.Text("Tìm trong tệp trên đĩa");
+            Ui.Bind(WorkspaceSearchStatus,TextBlock.TextProperty,()=>Ui.Text("Tìm trong tệp trên đĩa"));
             return;
         }
         using var cts=new CancellationTokenSource();
         workspaceSearching=cts;
         var token=cts.Token;
-        WorkspaceSearchStatus.Text=Ui.Text("Đang tìm trên đĩa…");
+        Ui.Bind(WorkspaceSearchStatus,TextBlock.TextProperty,()=>Ui.Text("Đang tìm trên đĩa…"));
         try{
             if(debounce)await Task.Delay(130,token);
             var hits=await Task.Run(()=>Sources.Search(w,q,archive,token).Take(500).ToArray(),token);
             token.ThrowIfCancellationRequested();
             WorkspaceResults.ItemsSource=hits;
             WorkspaceResults.SelectedIndex=hits.Length>0?0:-1;
-            WorkspaceSearchStatus.Text=hits.Length==0?Ui.Text("Không tìm thấy kết quả trên đĩa."):Ui.Format("{0} kết quả trên đĩa · ↑ ↓ chọn · Enter mở",hits.Length);
+            Ui.Bind(WorkspaceSearchStatus,TextBlock.TextProperty,()=>hits.Length==0?Ui.Text("Không tìm thấy kết quả trên đĩa."):Ui.Format("{0} kết quả trên đĩa · ↑ ↓ chọn · Enter mở",hits.Length));
         }catch(OperationCanceledException){}catch(Exception ex){if(!token.IsCancellationRequested)WorkspaceSearchStatus.Text=ex.Message;}
         finally{if(workspaceSearching==cts)workspaceSearching=null;}
     }
@@ -180,7 +185,7 @@ public partial class Host
     void ShowPicker(string kind)
     {
         if(space==null)return;
-        picker=kind;PickerTitle.Text=Ui.Text(kind);
+        picker=kind;Ui.Bind(PickerTitle,TextBlock.TextProperty,()=>Ui.Text(kind));
         Flyout.Visibility=Visibility.Visible;
         Filter.Clear();Filter.Focus();FilterChanged(this,null);
     }
@@ -188,11 +193,11 @@ public partial class Host
     void Dismiss(object s,RoutedEventArgs e)=>Dismiss(s,e,true);
     void Dismiss(object s,RoutedEventArgs e,bool focusEditor){var prev=filtering;filtering=null;try{prev?.Cancel();}catch(ObjectDisposedException){}Flyout.Visibility=Visibility.Collapsed;if(focusEditor)Active?.View.Focus();}
     Hit[] Commands()=>[
-        new(Ui.Text("Mở tệp   Ctrl+O"),Command:()=>OpenClick(this,new())),new(Ui.Text("Lưu   Ctrl+S"),Command:()=>SaveClick(this,new())),
-        new(Ui.Text("Lưu hết"),Command:()=>SaveAll(this,new())),new(Ui.Text("Tìm / thay"),Command:()=>ShowFind(this,new())),
-        new(Ui.Text("Tìm trong workspace"),Command:()=>GlobalClick(this,new())),new(Ui.Text("Chat mới"),Command:()=>{if(running==null)NewChat(this,new());}),
-        new(Ui.Text("Kết nối Codex"),Command:()=>ConnectClick(this,new())),new(Ui.Text("Đổi giao diện"),Command:()=>{prefs.Theme=Themes[(Array.IndexOf(Themes,prefs.Theme)+1)%3];Theme();SaveSession();}),
-        new(Ui.Text("Tới dòng"),Command:()=>{ShowFind(this,new());Line.Focus();}),new(Ui.Text("Nạp lại tài liệu"),Command:()=>Reload(this,new()))];
+        new("Mở tệp   Ctrl+O",Command:()=>OpenClick(this,new())),new("Lưu   Ctrl+S",Command:()=>SaveClick(this,new())),
+        new("Lưu hết",Command:()=>SaveAll(this,new())),new("Tìm / thay",Command:()=>ShowFind(this,new())),
+        new("Tìm trong workspace",Command:()=>GlobalClick(this,new())),new("Chat mới",Command:()=>{if(running==null)NewChat(this,new());}),
+        new("Kết nối Codex",Command:()=>ConnectClick(this,new())),new("Đổi giao diện",Command:()=>{prefs.Theme=Themes[(Array.IndexOf(Themes,prefs.Theme)+1)%3];Theme();SaveSession();}),
+        new("Tới dòng",Command:()=>{ShowFind(this,new());Line.Focus();}),new("Nạp lại tài liệu",Command:()=>Reload(this,new()))];
     async void FilterChanged(object s,TextChangedEventArgs? e)
     {
         if(Flyout.Visibility!=Visibility.Visible)return;
@@ -203,14 +208,14 @@ public partial class Host
         filtering=cts;
         var token=cts.Token;
         var q=Filter.Text;var kind=picker;var w=Current;
-        Results.ItemsSource=null;Hint.Text=Ui.Text("Đang tìm…");
+        Results.ItemsSource=null;Ui.Bind(Hint,TextBlock.TextProperty,()=>Ui.Text("Đang tìm…"));
         try{
             await Task.Delay(130,token);
             var hits=kind=="Lệnh"?Commands().Where(h=>h.Title.Contains(q,StringComparison.OrdinalIgnoreCase)).ToArray():
                 await Task.Run(()=>Sources.Quick(w.Root,Sources.Files(w.Root,false,token),q),token);
             token.ThrowIfCancellationRequested();
             Results.ItemsSource=hits;Results.SelectedIndex=0;
-            Hint.Text=hits.Length==0?Ui.Text("Không tìm thấy."):Ui.Format("Hiển thị {0}   ·   ↑ ↓ chọn   ·   Enter mở   ·   Esc đóng",hits.Length);
+            Ui.Bind(Hint,TextBlock.TextProperty,()=>hits.Length==0?Ui.Text("Không tìm thấy."):Ui.Format("Hiển thị {0}   ·   ↑ ↓ chọn   ·   Enter mở   ·   Esc đóng",hits.Length));
         }catch(OperationCanceledException){}catch(Exception ex){if(!token.IsCancellationRequested)Hint.Text=ex.Message;}
         finally{if(filtering==cts)filtering=null;}
     }
@@ -242,7 +247,7 @@ public partial class Host
             var line=Editor.Document.GetLineByNumber(hit.Line);
             offset=Editor.Text.IndexOf(hit.Match,line.Offset,line.Length,StringComparison.OrdinalIgnoreCase);
         }
-        if(offset<0){Status.Text=Ui.Text("Nội dung đang mở khác kết quả tìm trên đĩa.");return;}
+        if(offset<0){Ui.Bind(Status,TextBlock.TextProperty,()=>Ui.Text("Nội dung đang mở khác kết quả tìm trên đĩa."));return;}
         Jump(hit.Line,offset,hit.Match.Length,deferFocus);
     }
 }

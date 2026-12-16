@@ -1,7 +1,9 @@
 using System.Globalization;
+using System.ComponentModel;
+using System.Windows.Data;
 using System.Windows;
 
-// Interface language is fixed for a process. Changing preferences applies at next launch.
+// Update interface bindings in place; author content never passes through these bindings.
 static class Ui
 {
     public static string Language { get; private set; } = "vi";
@@ -215,7 +217,7 @@ static class Ui
         ["Phiên broker phát sinh công cụ native; đã dừng kết nối."] = ("Ui205", "The broker session invoked a native tool; the connection was stopped."),
         ["Bộ điều khiển FTH đã đổi trong lượt; mở lượt mới để đọc lại căn cứ."] = ("Ui206", "FTH controls changed during this turn; start a new turn to reload the basis."),
         ["Ngôn ngữ / Language"] = ("Ui207", "Language / Ngôn ngữ"),
-        ["Áp dụng khi mở lại app. / Applies after restarting the app."] = ("Ui208", "Applies after restarting the app. / Áp dụng khi mở lại app."),
+        ["Áp dụng ngay khi chọn."] = ("Ui208", "Applies immediately when selected."),
         ["{0} chưa lưu"] = ("Ui209", "{0} unsaved"),
         ["Đã mở (chỉ đọc) · {0}"] = ("Ui210", "Opened (read-only) · {0}"),
         ["{0} thay đổi"] = ("Ui211", "{0} changes"),
@@ -238,5 +240,22 @@ static class Ui
     {
         Language = language == "en" ? "en" : "vi";
         foreach (var entry in English) app.Resources[entry.Value.ResourceKey] = Text(entry.Key);
+        Signal.Notify();
     }
+    sealed class LanguageSignal : INotifyPropertyChanged
+    {
+        public string Language => Ui.Language;
+        public event PropertyChangedEventHandler? PropertyChanged;
+        public void Notify() => PropertyChanged?.Invoke(this,new(nameof(Language)));
+    }
+    static readonly LanguageSignal Signal = new();
+    sealed class LabelConverter(Func<string> render) : IValueConverter
+    {
+        public object Convert(object value,Type type,object parameter,CultureInfo culture) => render();
+        public object ConvertBack(object value,Type type,object parameter,CultureInfo culture) => throw new NotSupportedException();
+    }
+    public static void Bind(DependencyObject target,DependencyProperty property,Func<string> render) =>
+        BindingOperations.SetBinding(target,property,new Binding(nameof(LanguageSignal.Language)) {
+            Source=Signal,Mode=BindingMode.OneWay,Converter=new LabelConverter(render)
+        });
 }

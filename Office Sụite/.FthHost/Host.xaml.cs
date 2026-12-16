@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Controls;
 using Microsoft.Win32;
 
 public partial class Host : Window
@@ -52,7 +53,7 @@ public partial class Host : Window
         Closed+=(_,_)=>{readingTimer.Stop();try{filtering?.Cancel();}catch(ObjectDisposedException){}filtering=null;try{workspaceSearching?.Cancel();}catch(ObjectDisposedException){}workspaceSearching=null;Disconnect();};
         var timer=new System.Windows.Threading.DispatcherTimer {Interval=TimeSpan.FromSeconds(2)};
         timer.Tick+=(_,_)=>{
-            if(running==null && client is {Alive:false}) {Disconnect();Status.Text=Ui.Text("Codex đã dừng. Kết nối lại để tiếp tục.");}
+            if(running==null && client is {Alive:false}) {Disconnect();Ui.Bind(Status,TextBlock.TextProperty,()=>Ui.Text("Codex đã dừng. Kết nối lại để tiếp tục."));}
         };
         timer.Start();
         Closed+=(_,_)=>timer.Stop();
@@ -62,17 +63,17 @@ public partial class Host : Window
         UpdateLocation();
         UpdateDocumentStates();
         int dirtyCount=Documents.Count(d=>d.Dirty);
-        Counts.Text=dirtyCount==0?"":Ui.Format("{0} chưa lưu",dirtyCount);
+        Ui.Bind(Counts,TextBlock.TextProperty,()=>dirtyCount==0?"":Ui.Format("{0} chưa lưu",dirtyCount));
         bool hasCanon=review.Canon!=null;
-        CanonLabel.Text=hasCanon?Ui.Text("CANON ĐÃ CHẤP NHẬN"):Ui.Text("CHƯA CHẤP NHẬN CANON");
-        CanonButton.Content=hasCanon?Ui.Text("Thay thế Canon"):Ui.Text("Chấp nhận Canon");
+        Ui.Bind(CanonLabel,TextBlock.TextProperty,()=>hasCanon?Ui.Text("CANON ĐÃ CHẤP NHẬN"):Ui.Text("CHƯA CHẤP NHẬN CANON"));
+        Ui.Bind(CanonButton,System.Windows.Controls.ContentControl.ContentProperty,()=>hasCanon?Ui.Text("Thay thế Canon"):Ui.Text("Chấp nhận Canon"));
         CanonAcceptedBadge.Visibility=hasCanon?Visibility.Visible:Visibility.Collapsed;
         CanonNotWrittenBadge.Visibility=hasCanon?Visibility.Visible:Visibility.Collapsed;
         Accepted.Text=review.Canon??"";
-        ReviewStatusText.Text=review.Pending!=null && review.After!=null?Ui.Text("Chờ duyệt ghi"):
+        Ui.Bind(ReviewStatusText,TextBlock.TextProperty,()=>review.Pending!=null && review.After!=null?Ui.Text("Chờ duyệt ghi"):
             review.Pending!=null?Ui.Text("Đang tạo đề xuất…"):
             ReviewBlockedStrip.Visibility==Visibility.Visible?Ui.Text("Đã chặn ghi"):
-            comparingDiff?Ui.Text("So sánh tệp"):Ui.Text("Chưa có đề xuất");
+            comparingDiff?Ui.Text("So sánh tệp"):Ui.Text("Chưa có đề xuất"));
     }
     void Try(Action action)
     {
@@ -83,7 +84,7 @@ public partial class Host : Window
     {
         Status.Text=ex.Message;
         if(ex is not StaleException || Active is not {} d) return;
-        if(review.Pending?.Source==d.Saved) { ClearPreview(); SetReviewBlocked(Ui.Text("Không thể ghi · tệp trên đĩa đã thay đổi.")); }
+        if(review.Pending?.Source==d.Saved) { ClearPreview(); SetReviewBlocked(()=>Ui.Text("Không thể ghi · tệp trên đĩa đã thay đổi.")); }
         d.Stale=true;Stale.Visibility=Visibility.Visible;
     }
     void SelectRoot(string path)
@@ -99,7 +100,7 @@ public partial class Host : Window
         Shell.Visibility=Visibility.Visible;
         ResetChats();ResetDecisions();
         review=new();
-        rootGit=GitInfo.Text=git;
+        rootGit=git;DisplayGit();
         Tabs.Items.Clear();
         foreach(var box in new[]{Draft,Accepted,Input,Query,ReplaceWith,Line})
         {box.Clear();box.IsUndoEnabled=false;box.IsUndoEnabled=true;}
@@ -113,7 +114,7 @@ public partial class Host : Window
         UpdateDocumentStates();
         LocationLabel.ToolTip=$"{next.Root}     /     Git · {next.GitLabel}";
         LocationLabel.Text=Path.GetFileName(next.Root);
-        Status.Text=next.GitError??Ui.Text("Nhấp đúp vào tệp để mở.");
+        Ui.Bind(Status,TextBlock.TextProperty,()=>next.GitError??Ui.Text("Nhấp đúp vào tệp để mở."));
         Browse(Tree,next.Root);
         if(restore){
             foreach(var item in prefs.Open.Where(File.Exists)){

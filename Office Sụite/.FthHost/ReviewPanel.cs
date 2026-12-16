@@ -1,17 +1,22 @@
 using System.Windows;
+using System.Windows.Controls;
 
-record Decision(string Title,string Text);
+record Decision(string Name,string Text)
+{
+    public string Title=>Text.Length==0?Ui.Text(Name):Name;
+}
 public partial class Host
 {
     void ResetDecisions()
     {
         Decisions.Items.Clear();
-        Decisions.Items.Add(new Decision(Ui.Text("Lịch sử canon trong phiên"),""));
+        Decisions.Items.Add(new Decision("Lịch sử canon trong phiên",""));
         Decisions.SelectedIndex=0;
-        Proposal.Text=Ui.Text("Chọn trong phản hồi Codex hoặc nhập nháp bên dưới.");
+        Ui.Bind(Proposal,TextBlock.TextProperty,()=>Ui.Text("Chọn trong phản hồi Codex hoặc nhập nháp bên dưới."));
     }
     void ReadDecision(object s,RoutedEventArgs e)
     {
+        if(refreshingLanguage)return;
         if(Decisions.SelectedIndex<1 || Decisions.SelectedItem is not Decision d)return;
         ShowText(d.Title,d.Text);
         Decisions.SelectedIndex=0;
@@ -30,18 +35,18 @@ public partial class Host
         review.AcceptCanon(Draft.Text);
         Decisions.Items.Add(new Decision($"Canon #{Decisions.Items.Count} · {DateTime.Now:HH:mm}",Draft.Text));
         ClearPreview();
-        Status.Text=Ui.Text("Đã nhận canon trong phiên. Chưa ghi tệp.");
+        Ui.Bind(Status,TextBlock.TextProperty,()=>Ui.Text("Đã nhận canon trong phiên. Chưa ghi tệp."));
     });
     void ClearCanon(object s,RoutedEventArgs e)
     {
         review.ClearCanon(); ClearPreview();
-        Status.Text=Ui.Text("Đã xóa canon và hủy bản sửa chờ duyệt.");
+        Ui.Bind(Status,TextBlock.TextProperty,()=>Ui.Text("Đã xóa canon và hủy bản sửa chờ duyệt."));
     }
-    void SetReviewBlocked(string? reason)
+    void SetReviewBlocked(Func<string>? reason)
     {
-        bool blocked=!string.IsNullOrWhiteSpace(reason);
+        bool blocked=reason!=null;
         ReviewBlockedStrip.Visibility=blocked?Visibility.Visible:Visibility.Collapsed;
-        ReviewBlockedText.Text=reason??"";
+        Ui.Bind(ReviewBlockedText,TextBlock.TextProperty,()=>reason?.Invoke()??"");
         UpdateState();
     }
     void ClearPreview()
@@ -50,7 +55,7 @@ public partial class Host
         review.Reject();
         Changes.ItemsSource=null;Again.IsEnabled=false;
         Approve.IsEnabled=Decline.IsEnabled=false;
-        DiffLabel.Text=Ui.Text("Chưa có đề xuất. Chọn đoạn trong lore rồi mở Canon.");
+        Ui.Bind(DiffLabel,TextBlock.TextProperty,()=>Ui.Text("Chưa có đề xuất. Chọn đoạn trong lore rồi mở Canon."));
         SetReviewBlocked(null);
         comparingDiff=false;
     }
@@ -58,7 +63,7 @@ public partial class Host
     async Task RegenerateCurrent()
     {
         if(review.Pending is not {} request || running!=null)return;
-        if(client==null){Status.Text=Ui.Text("Kết nối Codex trước.");return;}
+        if(client==null){Ui.Bind(Status,TextBlock.TextProperty,()=>Ui.Text("Kết nối Codex trước."));return;}
         await Run(async ()=>{
             var tab=Documents.Single(d=>d.Saved==request.Source);
             Tabs.SelectedItem=tab;
@@ -66,6 +71,11 @@ public partial class Host
             ClearPreview();
             await Prepare();
         });
+    }
+    void ShowEditSummary(Request r,ChangeRow[] rows,bool written=false)
+    {
+        int first=Row(r.Start),last=Row(r.Start+r.Count-1);
+        Ui.Bind(DiffLabel,TextBlock.TextProperty,()=>Ui.Format("{0} · dòng {1}–{2} · UTF-16 [{3}, {4})\n− Trước {5}   + Sau {6}",r.Name,first,last,r.Start,r.Start+r.Count,rows.Count(x=>x.Sign=="-"),rows.Count(x=>x.Sign=="+"))+(written?Ui.Text(" · Đã ghi"):""));
     }
     async Task Prepare()
     {
@@ -81,12 +91,12 @@ public partial class Host
             review.Preview(r,json,d.View.Text);
             var rows=ChangeRow.Build(r.Before,review.After!,Row(r.Start));
             Changes.ItemsSource=rows;
-            DiffLabel.Text=Ui.Format("{0} · dòng {1}–{2} · UTF-16 [{3}, {4})\n− Trước {5}   + Sau {6}",r.Name,Row(r.Start),Row(r.Start+r.Count-1),r.Start,r.Start+r.Count,rows.Count(x=>x.Sign=="-"),rows.Count(x=>x.Sign=="+"));
+            ShowEditSummary(r,rows);
             ShowRightPanel(2);
             if(rows.FirstOrDefault(x=>x.Sign!=" ") is {} first)Changes.ScrollIntoView(first);
             SetReviewBlocked(null);
             Approve.IsEnabled=Decline.IsEnabled=true;
-            Status.Text=Ui.Text("Kiểm tra vùng thay thế trước khi ghi.");
+            Ui.Bind(Status,TextBlock.TextProperty,()=>Ui.Text("Kiểm tra vùng thay thế trước khi ghi."));
         }
         catch {
             if(ReferenceEquals(review.Pending,r)) ClearPreview();
@@ -96,30 +106,31 @@ public partial class Host
     async void ApplyClick(object s,RoutedEventArgs e)
     {
         if(Active==null || Active.Dirty || Editor.IsReadOnly || review.Canon==null || Editor.SelectionLength==0 || review.Pending!=null)
-        { Status.Text=Ui.Text("Cần canon, lore đã lưu, vùng chọn và không có bản sửa chờ duyệt.");return; }
+        { Ui.Bind(Status,TextBlock.TextProperty,()=>Ui.Text("Cần canon, lore đã lưu, vùng chọn và không có bản sửa chờ duyệt."));return; }
         await Run(Prepare);
     }
     void RejectClick(object s,RoutedEventArgs e)
     {
         ClearPreview();
-        Status.Text=Ui.Text("Đã từ chối bản sửa. Canon vẫn giữ nguyên.");
+        Ui.Bind(Status,TextBlock.TextProperty,()=>Ui.Text("Đã từ chối bản sửa. Canon vẫn giữ nguyên."));
     }
     void ApproveClick(object s,RoutedEventArgs e)=>Try(()=>{
         var r=review.Pending??throw new IOException(Ui.Text("Không có đề xuất."));
         if(review.After==null)throw new IOException(Ui.Text("Chưa có bản xem trước."));
         var d=Documents.Single(x=>x.Saved==r.Source);
         Tabs.SelectedItem=d;
-        int length=review.After!.Length;
+        var replacement=review.After!;
+        int length=replacement.Length;
         try { review.AcceptEdit(d.Saved,d.View.Text); }
-        catch(Exception ex) { ClearPreview(); SetReviewBlocked(Ui.Text("Không thể ghi · ")+ex.Message); throw; }
+        catch(Exception ex) { ClearPreview(); SetReviewBlocked(()=>Ui.Text("Không thể ghi · ")+ex.Message); throw; }
         SetReviewBlocked(null);
         comparingDiff=false;
         Approve.IsEnabled=Decline.IsEnabled=false;
         Again.IsEnabled=false;
-        DiffLabel.Text+=Ui.Text(" · Đã ghi");
+        ShowEditSummary(r,ChangeRow.Build(r.Before,replacement,Row(r.Start)),written:true);
         ReloadFromDisk(d);
         Editor.Select(r.Start,length);
         Editor.ScrollToLine(Editor.Document.GetLineByOffset(r.Start).LineNumber);
-        Status.Text=Ui.Text("Đã ghi bản sửa đã duyệt.");
+        Ui.Bind(Status,TextBlock.TextProperty,()=>Ui.Text("Đã ghi bản sửa đã duyệt."));
     });
 }
