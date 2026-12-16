@@ -13,6 +13,9 @@ public partial class Host : Window
     [STAThread]
     public static int Main(string[] args)
     {
+        if(args is ["--semantic-live"]) return SemanticChecks.Live().GetAwaiter().GetResult();
+        if(args is ["--semantic-test"]) return SemanticChecks.Run();
+        if(args is ["--broker-test"]) return BrokerChecks.Run();
         var app=new Application();
         var host=new Host(args is ["--test"] or ["--smoke"] or ["--fthkey-probe"]);
         if(args is ["--test"] or ["--smoke"]) host.ContentRendered+=async (_,_)=>await host.Verify(args[0]=="--smoke");

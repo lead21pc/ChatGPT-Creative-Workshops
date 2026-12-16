@@ -48,6 +48,25 @@ static class ProductChecks
         Check(Model.Choose([model],"unknown")==model && model.Level("low")=="low" && model.Level("x")=="high","Model");
         var parsedModels=Model.ParseModels(JsonNode.Parse("[{\"model\":\"m1\",\"supportedReasoningEfforts\":[{\"reasoningEffort\":\"low\"}]},{\"model\":\"m2\",\"hidden\":true,\"supportedReasoningEfforts\":[{\"reasoningEffort\":\"high\"}]},{\"model\":\"bad\"}]")!.AsArray());
         Check(parsedModels.Count==1 && parsedModels[0].Name=="m1" && parsedModels[0].Default=="low","ParseModels");
+        foreach(var relative in new[]{"../outside.md","Source_Archive/notes.md","a/sOuRcE_aRcHiVe/x.md","missing.md"}) {
+            bool rejected=false;
+            try {Semantic.Source(w.Root,relative);} catch(IOException){rejected=true;} catch(UnauthorizedAccessException){rejected=true;}
+            Check(rejected,"Biên nguồn "+relative);
+        }
+        var semanticRoot=Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(w.Root)!,"semantic-"+Guid.NewGuid().ToString("N"))).FullName;
+        foreach(var file in Semantic.Controls) {
+            var full=Path.Combine(semanticRoot,file);Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+            File.WriteAllText(full,"Control thử");
+        }
+        var binding=Semantic.Binding(semanticRoot,"m","low");
+        Check(binding!=Semantic.Binding(semanticRoot,"m","high") && binding!=Semantic.Binding(semanticRoot,"n","low"),"Ràng buộc model/effort");
+        File.AppendAllText(Path.Combine(semanticRoot,"AGENTS.md")," đổi");
+        Check(binding!=Semantic.Binding(semanticRoot,"m","low"),"Đổi controls");
+        Semantic.Confirm(JsonNode.Parse(JsonSerializer.Serialize(new {cwd=w.Root,instructionSources=Array.Empty<string>(),runtimeWorkspaceRoots=Array.Empty<string>(),thread=new {environments=Array.Empty<object>()}}))!,w.Root);
+        bool wrong=false;
+        try {Semantic.Confirm(JsonNode.Parse("{}")!,w.Root);}catch(IOException){wrong=true;}
+        Check(wrong,"Sai root/entry");
+        log.AppendLine("A3: kiểm biên preflight, controls, model/effort, entry PASS; không chứng minh biên công cụ native hoặc ngữ nghĩa live");
         log.AppendLine("Settings / containment / search / outline / markdown / diff / model PASS");
     }
 }

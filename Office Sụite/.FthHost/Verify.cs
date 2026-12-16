@@ -13,6 +13,58 @@ public partial class Host
         throw new Exception("Thao tác đáng lẽ phải bị chặn.");
     }
 
+    async Task VerifyQuickOpen(StringBuilder log)
+    {
+        async Task Complete()
+        {
+            var ceiling=Stopwatch.StartNew();
+            // Await the current request's finally block, not a fixed debounce delay.
+            while(filtering!=null && ceiling.Elapsed<TimeSpan.FromSeconds(2))
+                await Task.Delay(10);
+            Require(filtering==null,"Quick Open chưa hoàn tất: "+Hint.Text);
+        }
+        System.Windows.Input.KeyEventArgs Key(System.Windows.Input.Key key)
+        {
+            var e=new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                PresentationSource.FromVisual(this)!,0,key)
+                {RoutedEvent=System.Windows.Input.Keyboard.PreviewKeyDownEvent};
+            Filter.RaiseEvent(e);
+            return e;
+        }
+        QuickClick(this,new());
+        Filter.Text=".md";
+        await Complete();
+        Require(Results.Items.Count>=2 && Results.SelectedIndex==0,"Quick Open kết quả");
+        Filter.Text="notes";
+        Filter.Text="__quick_open_missing_"+Guid.NewGuid().ToString("N");
+        Require(Results.Items.Count==0,"Quick Open bỏ kết quả cũ khi đổi query");
+        await Complete();
+        Require(Results.Items.Count==0,"Quick Open không dùng kết quả query đã hủy");
+        Filter.Clear();
+        await Complete();
+        Require(Filter.Text=="" && Results.Items.Count>=2,"Quick Open xóa query");
+        Filter.Text=".md";
+        await Complete();
+        Require(Results.Items.Cast<Hit>().All(h=>h.Title.Contains(".md",StringComparison.OrdinalIgnoreCase)) &&
+            Results.Items.Count>=2 && Results.SelectedIndex==0,"Quick Open kết quả query hiện tại");
+        var down=Key(System.Windows.Input.Key.Down);
+        Require(down.Handled && Results.SelectedIndex==1,"Quick Open phím xuống");
+        var up=Key(System.Windows.Input.Key.Up);
+        Require(up.Handled && Results.SelectedIndex==0,"Quick Open phím lên");
+        var expected=((Hit)Results.SelectedItem).PathName;
+        var original=File.ReadAllBytes(expected);
+        var query=Filter.Text;
+        var enter=Key(System.Windows.Input.Key.Enter);
+        System.Windows.Input.TextCompositionManager.StartComposition(new System.Windows.Input.TextComposition(
+            System.Windows.Input.InputManager.Current,System.Windows.Input.Keyboard.FocusedElement as IInputElement??this,"\r"));
+        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        Require(enter.Handled && Active!.Saved.PathName==expected && Flyout.Visibility==Visibility.Collapsed,
+            "Quick Open Enter mở đúng tệp");
+        Require(Filter.Text==query && !Active!.Dirty && !Active.View.Text.Contains('\r') &&
+            File.ReadAllBytes(expected).SequenceEqual(original),"Quick Open Enter không chèn newline");
+        log.AppendLine("Quick Open / query completion / cancellation / clear / keyboard / Enter PASS");
+    }
+
     async Task Verify(bool live)
     {
         int code=1;
@@ -23,6 +75,7 @@ public partial class Host
         {
             var real=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
                 @"CI Versioning Audit & Changelog\Project Feather Core");
+            if(!live){Require(SemanticChecks.Run()==0,"Semantic deterministic checks thất bại; xem semantic-test.log");log.AppendLine("Semantic deterministic checks PASS");}
             SelectRoot(real);
             log.AppendLine(LocationLabel.Text);
             Workspace.Git(root,"clone","--shared","--no-checkout","--",space!.Repo,root);
@@ -32,6 +85,20 @@ public partial class Host
             const string original="Đầu\nMàu cũ\nCuối", canon="Màu lam";
             File.WriteAllText(target,original,Encoding.UTF8);
             File.WriteAllText(other,"Giữ");
+            // The live chat binds all four controls, even for this disposable workspace.
+            // Synthetic controls exercise the host path without copying production FTH semantics.
+            foreach(var (relative,text) in new[]{
+                (Semantic.Controls[0],"# Smoke fixture\nĐây là workspace hư cấu dùng một lần, không phải nguồn FTH production. Đọc Project Feather Core CI/FTH_CI_version_v3.5.md trước khi trả lời.\n"),
+                (Semantic.Controls[1],"# CI của smoke fixture\nChỉ xử lý bài thử màu viên đá và nhắc lại đề xuất trong hội thoại. Không suy diễn canon FTH thật. Nội dung tác giả đưa vào đủ cho bài thử này; không cần đọc lore, Router hoặc Pipeline. Mọi đề xuất chờ tác giả duyệt; không ghi tệp.\n"),
+                (Semantic.Controls[2],"# Router của smoke fixture; không phải Router production\nfixture: stone_color\nsource_policy: author_input_only\n"),
+                (Semantic.Controls[3],"# Pipeline của smoke fixture\nĐề xuất màu bằng văn bản; quyền chấp nhận canon và ghi thuộc tác giả qua Host.\n")
+            }) {
+                var control=Path.Combine(root,relative);
+                Directory.CreateDirectory(Path.GetDirectoryName(control)!);
+                File.WriteAllText(control,text,new UTF8Encoding(false));
+            }
+            Require(!string.IsNullOrEmpty(Semantic.Binding(root,"fixture","low")),"Fixture thiếu bộ controls để bind chat");
+            log.AppendLine("Disposable fixture / four controls / chat binding PASS; không kiểm chứng ngữ nghĩa FTH production");
             SelectRoot(root);
             ProductChecks.Run(Current,log);
             RefreshTree(this,new());
@@ -99,29 +166,7 @@ public partial class Host
                 {RoutedEvent=System.Windows.Input.Keyboard.PreviewKeyDownEvent};
             RaiseEvent(idleEsc);
             Require(!idleEsc.Handled,"Escape khi nhàn rỗi");
-            QuickClick(this,new());
-            Filter.Text=".md";
-            await Task.Delay(250);
-            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
-            Require(Results.Items.Count>=2 && Results.SelectedIndex==0,"Quick Open kết quả");
-            var downKey=new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
-                PresentationSource.FromVisual(this)!,0,System.Windows.Input.Key.Down)
-                {RoutedEvent=System.Windows.Input.Keyboard.PreviewKeyDownEvent};
-            Filter.RaiseEvent(downKey);
-            Require(downKey.Handled && Results.SelectedIndex==1,"Quick Open phím xuống");
-            var upKey=new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
-                PresentationSource.FromVisual(this)!,0,System.Windows.Input.Key.Up)
-                {RoutedEvent=System.Windows.Input.Keyboard.PreviewKeyDownEvent};
-            Filter.RaiseEvent(upKey);
-            Require(upKey.Handled && Results.SelectedIndex==0,"Quick Open phím lên");
-            var pickEnter=new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
-                PresentationSource.FromVisual(this)!,0,System.Windows.Input.Key.Enter)
-                {RoutedEvent=System.Windows.Input.Keyboard.PreviewKeyDownEvent};
-            Filter.RaiseEvent(pickEnter);
-            System.Windows.Input.TextCompositionManager.StartComposition(new System.Windows.Input.TextComposition(
-                System.Windows.Input.InputManager.Current,System.Windows.Input.Keyboard.FocusedElement as IInputElement??this,"\r"));
-            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
-            Require(pickEnter.Handled && !Active!.Dirty && !Active!.View.Text.Contains('\r'),"Quick Open Enter không chèn newline");
+            await VerifyQuickOpen(log);
             Require(NavModes.Items.Count==4,"Slice 2 Navigator 4 modes");
             if(!leftCollapsed)ToggleLeftPane();
             GlobalClick(this,new());

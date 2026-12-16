@@ -8,7 +8,14 @@ sealed class Conversation(string title,Model? model)
 {
     public string Title {get;}=title;
     public Model? Model {get;}=model;
+    public string SemanticId=Guid.NewGuid().ToString("N");
+    public SemanticStateStore? StateStore;
+    public SemanticDelivery? Delivery;
+    public string? DeliveryThread;
+    public string? DeliveryBinding;
     public string? Thread;
+    public string? Binding;
+    public List<string> Trace {get;}=[];
     public string Draft="";
     public List<Message> Log {get;}=[];
 }
@@ -18,7 +25,7 @@ public partial class Host
     Conversation? chat;
     int number;
     bool switching;
-    int deltaCount;
+    int deltaCount=0;
     void ResetChats()
     {
         chat=null;Chats.Items.Clear();number=0;
@@ -37,6 +44,7 @@ public partial class Host
     void CloseChat(object s,RoutedEventArgs e)
     {
         if(chat==null)return;
+        chat.StateStore?.Dispose();chat.StateStore=null;chat.Delivery=null;
         Chats.Items.Remove(chat);
         if(Chats.Items.Count==0)NewChat(s,e);
         else Chats.SelectedIndex=Chats.Items.Count-1;
@@ -99,7 +107,7 @@ public partial class Host
     void Disconnect()
     {
         client?.Dispose();client=null;
-        foreach(Conversation session in Chats.Items)session.Thread=null;
+        foreach(Conversation session in Chats.Items){session.Thread=null;session.Delivery=null;session.DeliveryThread=null;session.DeliveryBinding=null;session.StateStore?.Dispose();session.StateStore=null;}
         Models.ItemsSource=Efforts.ItemsSource=null;
         Connection.Text="Ngoại tuyến";Link.Content="Kết nối";StopLink.IsEnabled=false;
         if(chat is {Log.Count:0}) RenderChat();
@@ -151,6 +159,12 @@ public partial class Host
         if(chat is {Model:null,Log.Count:0} && chat.Draft=="" && Input.Text=="")Chats.Items.Remove(chat);
         Models.ItemsSource=models;
         Models.SelectedItem=Model.Choose(models,prefs.Model);
+        if(!testing){
+            foreach(var restored in RestoreChats(Current.Root,models)) {
+                if(Chats.Items.Cast<Conversation>().Any(c=>c.SemanticId==restored.SemanticId))continue;
+                Chats.Items.Add(restored);
+            }
+        }
         Link.Content="Kết nối lại";StopLink.IsEnabled=true;
         Status.Text=$"Đã kết nối · {models.Count} model · Chat mới.";
     }
@@ -185,17 +199,24 @@ public partial class Host
         var live=new TextBlock{Foreground=ColorOf("Ink"),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(10)};
         Messages.Children.Add(live);
         try {
-            var result=await Ask(message,false,delta=>{
-                if(client!=server)return;
-                deltaCount++;
-                bool follow=ScrollChat.ScrollableHeight-ScrollChat.VerticalOffset<40;
-                live.Text+=delta;
-                if(follow)ScrollChat.ScrollToEnd();
-            });
+            var result=await Ask(message,false);
             if(client!=server)return;
             AddMessage("Codex",result);
-            Status.Text="Đã nhận phản hồi.";
+            Status.Text="Đã nhận phản hồi FTH · nguồn đã đọc không tự cấp thẩm quyền canon.";
         }finally{Messages.Children.Remove(live);}
+    }
+    internal static List<Conversation> RestoreChats(string root,IReadOnlyList<Model> models,string? stateDirectory=null)
+    {
+        var restoredChats=new List<Conversation>();
+        using var durable=new SemanticStateStore(root,stateDirectory);durable.Recover();
+        foreach(var saved in durable.All("chat")) {
+            var id=(string?)saved["id"];if(id==null)continue;
+            var selected=models.FirstOrDefault(m=>m.Name==(string?)saved["model"]);if(selected==null)continue;
+            var restored=new Conversation((string?)saved["title"]??"Chat",selected){SemanticId=id};
+            if(saved["log"] is JsonArray messages)foreach(var entry in messages)restored.Log.Add(new((string)entry!["Role"]!,(string)entry["Text"]!));
+            restoredChats.Add(restored);
+        }
+        return restoredChats;
     }
     async void ChatClick(object s,RoutedEventArgs e)
     {
