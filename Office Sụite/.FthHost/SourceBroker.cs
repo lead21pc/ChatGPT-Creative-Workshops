@@ -50,6 +50,8 @@ sealed class SemanticDelivery(string root,SemanticStateStore store,string sessio
         public int Next;
         public bool Ack;
         public int Bytes;
+        public string Kind="FULL_FILE", Scope="", Contract="", Identity="", RevisionKey="";
+        public string[] Closure=[];
     }
     readonly Dictionary<string,Delivery> deliveries=new();
     public object Read(JsonNode args)
@@ -59,33 +61,67 @@ sealed class SemanticDelivery(string root,SemanticStateStore store,string sessio
         var file=Semantic.Source(root,path);path=Path.GetRelativePath(root,file).Replace('\\','/');
         if(Path.GetExtension(file).ToLowerInvariant() is not (".md" or ".yaml" or ".yml" or ".txt" or ".json"))throw new IOException("Lớp nguồn không hợp lệ.");
         var currentHash=RoutingCatalog.Hash(file);
-        var acked=deliveries.Values.LastOrDefault(d=>d.Path==path && d.Hash==currentHash && d.Ack);
+        var acked=deliveries.Values.LastOrDefault(d=>d.Kind=="FULL_FILE" && d.Path==path && d.Hash==currentHash && d.Ack);
         if(acked!=null)return new {reused=true,source_hash=acked.Hash,state="ACKED_IN_CONTEXT_GENERATION"};
-        var inFlight=deliveries.Values.LastOrDefault(d=>d.Path==path && d.Hash==currentHash && !d.Ack && d.Next<d.Chunks.Length);
+        var inFlight=deliveries.Values.LastOrDefault(d=>d.Kind=="FULL_FILE" && d.Path==path && d.Hash==currentHash && !d.Ack && d.Next<d.Chunks.Length);
         if(inFlight!=null)return Chunk(inFlight);
-        foreach(var oldId in deliveries.Where(kv=>kv.Value.Path==path && !kv.Value.Ack).Select(kv=>kv.Key).ToArray())deliveries.Remove(oldId);
+        foreach(var oldId in deliveries.Where(kv=>kv.Value.Kind=="FULL_FILE" && kv.Value.Path==path && !kv.Value.Ack).Select(kv=>kv.Key).ToArray())deliveries.Remove(oldId);
         using var stream=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.Read);using var data=new MemoryStream();stream.CopyTo(data);
         var bytes=data.ToArray();if(stream.Position!=stream.Length)throw new IOException("Chưa tới EOF.");
         var bom=bytes.AsSpan().StartsWith(Encoding.UTF8.Preamble);var text=new UTF8Encoding(false,true).GetString(bytes,bom?3:0,bytes.Length-(bom?3:0));
         if(text.Contains('\0'))throw new IOException("UTF-8 không hợp lệ.");
+        return Start(path,Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)),text,"FULL_FILE","","",[],"",bytes.Length);
+    }
+    object Start(string path,string hash,string text,string kind,string scope,string contract,string[] closure,string revisionKey,int? byteLength=null)
+    {
+        var identity=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+        var prior=deliveries.Values.LastOrDefault(d=>d.Path==path && d.Hash==hash && d.Kind==kind && d.Scope==scope && d.Contract==contract && d.Identity==identity && d.RevisionKey==revisionKey && d.Ack);
+        if(prior!=null)return new {reused=true,source_hash=hash,kind,scope,content_identity=identity,state="ACKED_IN_CONTEXT_GENERATION"};
         var chunks=new List<string>();for(int i=0;i<text.Length;){int count=Math.Min(16000,text.Length-i);if(i+count<text.Length && char.IsHighSurrogate(text[i+count-1]))count--;chunks.Add(text.Substring(i,count));i+=count;}if(chunks.Count==0)chunks.Add("");
-        var fresh=new Delivery{Id=Guid.NewGuid().ToString("N"),Path=path,Hash=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)),Token=Guid.NewGuid().ToString("N"),Chunks=chunks.ToArray(),Bytes=bytes.Length};
+        var fresh=new Delivery{Id=Guid.NewGuid().ToString("N"),Path=path,Hash=hash,Token=Guid.NewGuid().ToString("N"),Chunks=chunks.ToArray(),Bytes=byteLength??Encoding.UTF8.GetByteCount(text),Kind=kind,Scope=scope,Contract=contract,Closure=closure,Identity=identity,RevisionKey=revisionKey};
         deliveries.Add(fresh.Id,fresh);
         return Chunk(fresh);
     }
+    public object IssueCatalog()
+    {
+        var source=new IssueSource(root);
+        return Start(IssueSource.PathName,source.Hash,source.Discovery(),"ISSUE_DISCOVERY","",IssueSource.Contract,[],"");
+    }
+    public object IssueGroup(string address,string revisionKey)
+    {
+        var source=new IssueSource(root);
+        if(!IssueSatisfied("", "",true))throw new IOException("92 discovery chưa ACK hoặc đã stale; dùng FULL_FILE.");
+        var closure=source.Closure(address);
+        return Start(IssueSource.PathName,source.Hash,closure.Content,"ISSUE_GROUP",address,IssueSource.Contract,closure.Addresses,revisionKey);
+    }
+    bool Current(Delivery d)
+    {
+        if(RoutingCatalog.Hash(Semantic.Source(root,d.Path))!=d.Hash)return false;
+        if(d.Kind=="FULL_FILE")return true;
+        try {
+            var source=new IssueSource(root);
+            if(d.Contract!=IssueSource.Contract || source.Hash!=d.Hash)return false;
+            var content=d.Kind=="ISSUE_DISCOVERY"?source.Discovery():source.Closure(d.Scope).Content;
+            var addresses=d.Kind=="ISSUE_DISCOVERY"?Array.Empty<string>():source.Closure(d.Scope).Addresses;
+            return d.Closure.SequenceEqual(addresses) && d.Identity==Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(content)));
+        }catch(IOException){return false;}
+    }
+    public bool IssueSatisfied(string address,string revisionKey,bool discovery=false)=>deliveries.Values.Any(d=>
+        d.Kind==(discovery?"ISSUE_DISCOVERY":"ISSUE_GROUP") && d.Scope==address && (discovery || d.RevisionKey==revisionKey) && d.Ack && d.Next==d.Chunks.Length && Current(d));
     object Chunk(Delivery d)
     {
         if(d.Next>=d.Chunks.Length)throw new IOException("Đã truyền hết; cần ACK.");
         var index=d.Next;var next=index+1;var last=next==d.Chunks.Length;
-        store.Save("delivery",d.Id,new {session,epoch,thread,generation,d.Path,d.Hash,d.Bytes,next,count=d.Chunks.Length,ack=false},"SOURCE_DELIVER");
+        store.Save("delivery",d.Id,Evidence(d,next,false),"SOURCE_DELIVER");
         d.Next=next;
-        return new {delivery_id=d.Id,source_id=d.Path,source_hash=d.Hash,total_bytes=d.Bytes,chunk_index=index,chunk_count=d.Chunks.Length,is_last=last,content=d.Chunks[index],terminal_token=last?d.Token:null};
+        return new {delivery_id=d.Id,source_id=d.Path,source_hash=d.Hash,total_bytes=d.Bytes,chunk_index=index,chunk_count=d.Chunks.Length,is_last=last,content=d.Chunks[index],terminal_token=last?d.Token:null,kind=d.Kind,scope=d.Scope,parser_contract_version=d.Contract,closure_addresses=d.Closure,content_identity=d.Identity,revision_key=d.RevisionKey};
     }
-    public object Next(JsonNode a){var id=(string?)a["delivery_id"]??"";if(!deliveries.TryGetValue(id,out var d))throw new IOException("Delivery không rõ.");return Chunk(d);}
-    public object Ack(JsonNode a)
+    object Evidence(Delivery d,int next,bool ack)=>new {session,epoch,thread,generation,d.Path,d.Hash,d.Bytes,d.Kind,d.Scope,parser_contract_version=d.Contract,closure_addresses=d.Closure,content_identity=d.Identity,revision_key=d.RevisionKey,next,count=d.Chunks.Length,ack};
+    public object Next(JsonNode a,string? issueRevisionKey=null){var id=(string?)a["delivery_id"]??"";if(!deliveries.TryGetValue(id,out var d) || (issueRevisionKey!=null && d.Kind=="ISSUE_GROUP" && d.RevisionKey!=issueRevisionKey))throw new IOException("Delivery không rõ hoặc sai revision.");return Chunk(d);}
+    public object Ack(JsonNode a,string? issueRevisionKey=null)
     {
-        if(!deliveries.TryGetValue((string?)a["delivery_id"]??"",out var d) || (string?)a["terminal_token"]!=d.Token || d.Next!=d.Chunks.Length || RoutingCatalog.Hash(Semantic.Source(root,d.Path))!=d.Hash)throw new IOException("ACK không hợp lệ.");
-        store.Save("delivery",d.Id,new {session,epoch,thread,generation,d.Path,d.Hash,d.Bytes,next=d.Next,count=d.Chunks.Length,ack=true},"SOURCE_ACK");d.Ack=true;return new {acked=true};
+        if(!deliveries.TryGetValue((string?)a["delivery_id"]??"",out var d) || (string?)a["terminal_token"]!=d.Token || d.Next!=d.Chunks.Length || (issueRevisionKey!=null && d.Kind=="ISSUE_GROUP" && d.RevisionKey!=issueRevisionKey) || !Current(d))throw new IOException("ACK không hợp lệ.");
+        store.Save("delivery",d.Id,Evidence(d,d.Next,true),"SOURCE_ACK");d.Ack=true;return new {acked=true};
     }
-    public bool Satisfied(string path)=>deliveries.Values.Any(d=>d.Path==path && d.Ack && d.Next==d.Chunks.Length && RoutingCatalog.Hash(Semantic.Source(root,path))==d.Hash);
+    public bool Satisfied(string path)=>deliveries.Values.Any(d=>d.Kind=="FULL_FILE" && d.Path==path && d.Ack && d.Next==d.Chunks.Length && RoutingCatalog.Hash(Semantic.Source(root,path))==d.Hash);
 }

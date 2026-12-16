@@ -450,6 +450,7 @@ static class SemanticChecks
 
             // F3 + F5: Codex.Turn deterministic transport tests
             Check(RunTransportTests(root,dir,log)==4,"Codex.Turn deterministic transport suite");
+            IssueDeliveryChecks.Run(root,dir,log);
 
             // F9: RoutingCatalog negative fixtures
             {

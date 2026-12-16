@@ -1,3 +1,5 @@
+ISSUE_SCOPE_LOADING_SUFFIX = ' Exception for normalized 92 only, GROUP_CLOSURE_V1: a narrow task with model-declared sufficient scope coverage may replace the default 92 FULL_FILE bootstrap/read rule (including the default wording in 00 and 92) with ACKed issue discovery plus ACKed required group closures. This is VERIFIED_ISSUE_GROUP_CLOSURE, distinct from module closure and FULL_FILE. The model selects relevance and applicability after discovery, declares issue_coverage=narrow and required_issue_scopes via fth_route_plan, and expands scopes when reasoning exposes further material dependencies. Host follows only source CONTEXT/REQUIRE edges and structural parents. An ancestor frame is its own text, excluding child blocks, plus declared mandatory context. A selected group includes its complete subtree. FULL_FILE metadata on any selected/required block or ancestor forces fallback. Source metadata confers no canon or lifecycle authority. Broad audits, canon mutation, whole-register coverage, uncertain relevance/coverage, ambiguous cross-group closure, malformed/duplicate markers, contract/catalog mismatch, unknown address or stale source require 92 FULL_FILE; failure to obtain that source blocks dependent work. No arbitrary ranges, SQL or independent issue fragments. Discovery is navigation only; absence does not establish falsehood or resolution, and 92 is not the complete set of UNKNOWN in owner modules. Preserve owner reads, reconciliation and all other gates. Explicit required_sources paths remain FULL_FILE. Scoped evidence binds source hash, parser contract, address, closure, delivered-content identity, thread/binding/generation and route revision. It cannot satisfy a FULL_FILE requirement. New scope requirements need matching ACK; cancellation requires new revision evidence. Changed source invalidates discovery and scope ACK. On any unproved scoped coverage request/read 92 FULL_FILE instead of guessing or weakening requirements.'
+
 """Read-only active control maintenance checks. Never execute prompts or determine canon authority."""
 from pathlib import Path
 import re
@@ -408,7 +410,8 @@ def validate_router6(data, root):
     for key in baseline.keys() - {'deployment', 'policies'}:
         require(data[key] == baseline[key], f'Router 6 changed protected section: {key}')
     expected_policies = dict(baseline['policies'], discovery=trial['policies']['discovery'],
-                             access=router6_access(trial['policies']['access']))
+                             access=router6_access(trial['policies']['access']),
+                             loading=baseline['policies']['loading'] + ISSUE_SCOPE_LOADING_SUFFIX)
     require(data['policies'] == expected_policies, 'Router 6 policy delta mismatch')
     ci5 = local_file(root, baseline['deployment']['ci']).read_text(encoding='utf-8-sig')
     ci6 = local_file(root, expected['ci']).read_text(encoding='utf-8-sig')

@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 import test_local_binding_trial as local_tests
 from test_local_binding_trial import LocalTrialHarness, ROOT, read_page
 from tools.router_candidate import (
-    CandidateError, ROUTER, ROUTER6, LOCAL_BINDING_TRIAL,
+    CandidateError, ROUTER, ROUTER6, LOCAL_BINDING_TRIAL, ISSUE_SCOPE_LOADING_SUFFIX,
     check, check_baseline5, check_fthx_candidate, check_local_adapter,
     check_local_binding_trial, load, local_file, resolve_control, router6_access,
     validate, validate_router6,
@@ -103,12 +103,13 @@ class Router6StructureTests(unittest.TestCase):
         self.assertEqual(resolve_control(ROOT / 'Project Feather Core CI',
                          'FTH_CI_version', excluded).name, 'FTH_CI_version_v3.5.md')
 
-    def test_router_delta_is_only_deployment_access_and_discovery(self):
+    def test_router_delta_is_only_deployment_access_discovery_and_issue_loading(self):
         for key in self.base.keys() - {'deployment', 'policies'}:
             self.assertEqual(self.base[key], self.data[key])
         changed = {key for key in self.base['policies']
                    if self.base['policies'][key] != self.data['policies'][key]}
-        self.assertEqual(changed, {'access', 'discovery'})
+        self.assertEqual(changed, {'access', 'discovery', 'loading'})
+        self.assertEqual(self.data['policies']['loading'], self.base['policies']['loading'] + ISSUE_SCOPE_LOADING_SUFFIX)
         self.assertEqual(self.data['policies']['discovery'], self.trial['policies']['discovery'])
         self.assertEqual(self.data['policies']['access'], router6_access(self.trial['policies']['access']))
         self.assertEqual(self.data['deployment']['baseline_router'], ROUTER)
@@ -151,6 +152,7 @@ class Router6StructureTests(unittest.TestCase):
 
     def test_rejects_protected_changes_fthx_archive_or_fallback_weakening(self):
         mutations = [
+            lambda d: d['policies'].update(loading=d['policies']['loading'].replace('It cannot satisfy a FULL_FILE requirement.', 'It may satisfy a FULL_FILE requirement.')),
             lambda d: d['deployment'].update(status='CANDIDATE'),
             lambda d: d['deployment'].update(ci_version='3.4'),
             lambda d: d['policies'].update(discovery=self.trial['policies']['discovery'] + ' Activate FTHX.'),

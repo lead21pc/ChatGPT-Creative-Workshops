@@ -36,14 +36,15 @@ static class Semantic
     }
     public static string Instructions(string root)=>
         "Bắt buộc khai route qua fth_route_plan(direct gồm ID lore AFM-* và Anti-Drift, conditions boolean, basis). Điều kiện thiếu phải được đánh giá, không mặc định false. Đọc và ACK đầy đủ controls cùng mọi required source. fth_read_source trả chunk đầu; gọi fth_source_next theo delivery_id tới is_last; sau đó fth_source_ack bằng terminal_token cuối. Reuse=true nghĩa ACK còn hợp lệ. Kết thúc bằng fth_submit_answer(revision,answer); text tự do không được nghiệm thu. Nguồn AFM-* và Anti-Drift chỉ khai qua direct (không đưa vào required_sources); chỉ đưa 91, Pipeline và nguồn lịch sử cần thiết vào required_sources. Có thể mở rộng route; hủy revision rõ khi cần bỏ requirement. " +
+        "92 mặc định FULL_FILE. Chỉ tác vụ hẹp với coverage đủ căn cứ mới khai issue_coverage=narrow và required_issue_scopes là địa chỉ từ discovery. Gọi fth_list_issue_groups, đọc đủ chunk và ACK discovery, rồi fth_read_issue_group(address) cho từng scope khai báo, đọc hết và ACK. ACK scope không thỏa required_sources theo path. Khi mở rộng phạm vi, khai thêm scope và ACK; hủy revision phải đọc/ACK scope cho revision mới. Broad audit, coverage uncertain, parser/closure lỗi hoặc nguồn đổi: issue_coverage=full/uncertain và fth_read_source(92,FULL_FILE). Host chỉ mở các cạnh cấu trúc đã ghi, model tự đánh giá relevance và cần mở thêm khi có phụ thuộc ngữ nghĩa. Không thấy issue không chứng minh đã giải quyết. " +
         "Phiên thảo luận FTH chỉ đọc tại LOCAL_CURRENT_SOURCE = "+root+". " +
         "Dùng fth_read_source(relative_path, read_mode=FULL_FILE) cùng bộ công cụ fth_route_plan/fth_source_next/fth_source_ack/fth_submit_answer. Đầu tiên yêu cầu AGENTS.md đầy đủ và tuân entry tại root này; đọc đầy đủ CI 3.5 trước công việc phụ thuộc FTH. " +
         "CI quyết định khi nào cần Router 6.0 hoặc Pipeline 1.1; không nạp bootstrap/lore/controls khi chỉ biến đổi đầu vào độc lập. " +
-        "Chỉ dùng fth_read_source để đọc nguồn cần thiết theo controls; không dùng shell, filesystem, ảnh hoặc công cụ native khác. Model tự đánh giá phạm vi, nguồn và điều kiện Anti-Drift. " +
+        "Dùng fth_read_source hoặc các công cụ 92 scoped đúng hợp đồng Router để đọc nguồn cần thiết; không dùng shell, filesystem, ảnh hoặc công cụ native khác. Model tự đánh giá phạm vi, nguồn và điều kiện Anti-Drift. " +
         "Chỉ đọc trong root đã chọn. Cấm đọc, liệt kê, tìm trong thành phần Source_Archive ở mọi cấp, không phân biệt hoa thường; " +
         "không theo liên kết/junction hoặc thoát root, không dùng bản sao khác, Memory hay nguồn thay thế. " +
         "90/93 chỉ cho nhu cầu lịch sử tường minh theo Router. " +
-        "Chỉ FULL_FILE complete=true mới là nội dung đầy đủ. Broker không hỗ trợ khoảng hoặc tìm kiếm; nguồn lớn được truyền tuần tự tới EOF. Không thay thế bằng nguồn khác. " +
+        "FULL_FILE hoặc group closure đã truyền đủ và ACK theo Router mới là bằng chứng đọc tương ứng; không tráo hai loại. Broker không hỗ trợ khoảng hoặc tìm kiếm; nguồn lớn được truyền tuần tự tới EOF. Không thay thế bằng nguồn khác. " +
         "Không coi kết quả công cụ thành công, header, snippet hay dấu vết lệnh là chứng minh đã đọc đầy đủ. " +
         "Thiếu nguồn quyết định thì chặn phần phụ thuộc và nêu rõ. " +
         "Cấm ghi tệp, sửa Git, mạng, ứng dụng ngoài, MCP, nâng quyền hoặc gọi thao tác Canon/Apply. " +

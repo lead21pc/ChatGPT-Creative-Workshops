@@ -1,9 +1,14 @@
+<!-- FTH92 BEGIN document:92 -->
+<!-- FTH92 CONTRACT GROUP_CLOSURE_V1 -->
+<!-- FTH92 CONTEXT constraint:processing constraint:old-canon-quarantine constraint:coverage -->
+<!-- FTH92 NOTE Địa chỉ chỉ định vị cấu trúc, không cấp ID issue hoặc vòng đời mới. Mọi khối con phải giữ ngữ cảnh nhóm cha tới document:92. Step 1 vẫn đọc toàn tệp FULL_FILE; các ranh giới này chưa chứng nhận đọc độc lập. -->
 # Project Feather Core — Open Issues Current
 > **Generated control view:** compact routing layer derived from the active reconciliation record; not a world-bible source and not authority to resolve its own entries.  
 > **Use:** read after `00_AETHERFIRE_CONSOLIDATION_INDEX.md` and before relevant current canon, new sources, or substantive prompt execution.  
 > **Truth rule:** `UNKNOWN / NOT ESTABLISHED` is neither `FALSE` nor permission to invent.
 
 
+<!-- FTH92 BEGIN group:world-meta-giant -->
 ## World/meta/Giant — các mục mở 2026-10-08
 
 **AF-WMG-CHRON-001 — CONFLICTED / CHRONOLOGY OPEN.** `40` / `03` giữ hai nhóm mệnh đề. Cosmos/quan hệ sinh thành và giới hạn Fictionize trong Fiction 1 DEFERRED cho lần bàn sau; chi tiết chưa chốt khác UNKNOWN.
@@ -47,6 +52,9 @@
 
 
 
+<!-- FTH92 END group:world-meta-giant -->
+<!-- FTH92 BEGIN index:domain-records -->
+<!-- FTH92 DESCRIPTION Nền công nghệ; quan hệ Hội đồng–chi nhánh–Học viện. -->
 ## Đọc hồ sơ theo miền
 
 `00` chỉ nguồn quản lý. Quyết định tách miền và hồ sơ đã đóng ở `91`.
@@ -55,12 +63,16 @@
 | --- | --- | --- |
 | AF-ORG-002 | UNKNOWN / OPEN | Mức triển khai, chuẩn dùng chung và backend của nền công nghệ. Guest Pass ở `02` §§4–8 giữ phạm vi AF. |
 | AF-ORG-003 | UNKNOWN / OPEN | Quan hệ Hội đồng–chi nhánh–Học viện, địa hạt, quyền với phòng nghiên cứu và cổng. Xem `10` §§5/8 và `14` §11. |
+<!-- FTH92 END index:domain-records -->
+<!-- FTH92 BEGIN constraint:processing -->
 ## 1. Processing rule
 
 Đọc đầy đủ sổ này cùng `00` theo hợp đồng Router. Khi vấn đề chạm mệnh đề hiện hành, đọc nguồn quản lý tương ứng. Router quy định trường hợp cần đọc đầy đủ `91`.
 
 A newly supplied source remains `UNCONFIRMED` until explicit user acceptance. Compare it with both the current baseline and every affected entry here. Do not silently close, overwrite or fill an open item.
 
+<!-- FTH92 END constraint:processing -->
+<!-- FTH92 BEGIN constraint:old-canon-quarantine -->
 ## 2. Old-canon quarantine
 
 Old, legacy, excluded, retired, rejected and `SUPERSEDED` material is provenance/comparison evidence only. Never use it as a baseline, fallback, analogy anchor, default answer, missing bridge, mapping, transition or mechanism.
@@ -73,6 +85,9 @@ FORMER BASELINE ≠ PRESENT REFERENCE POINT
 
 Only explicit current user confirmation can restore an old claim. Restoring one claim does not restore its former dependency tree.
 
+<!-- FTH92 END constraint:old-canon-quarantine -->
+<!-- FTH92 BEGIN group:user-resolution -->
+<!-- FTH92 DESCRIPTION Danh mục lao động Criminal; penal Brown; Temp-Y; tái phạm Yellow. -->
 ## 3. Requires user resolution
 
 | ID | Type / state | Open issue | Required baseline and dependency |
@@ -82,6 +97,9 @@ Only explicit current user confirmation can restore an old claim. Restoring one 
 | AF-OPEN-003 | UNKNOWN / OPEN | Whether Temp-Y is currently operating and, if so, its law, duration and interface. | Read `11`; full evidence: `91` AF-CX-002. Do not merge Temp-Y with disciplinary Yellow. |
 | AF-OPEN-004 | UNKNOWN / OPEN — scope revised | Thời điểm tái phạm Yellow, chế tài thay thế và trang phục Yellow. | `11`; Yellow→Red/Undie/quota ×2 đã nghỉ hưu theo `91` AF-UR-004/010; không phục hồi hình phạt nghề. |
 
+<!-- FTH92 END group:user-resolution -->
+<!-- FTH92 BEGIN group:implementation-details -->
+<!-- FTH92 DESCRIPTION Civil rời sớm, quyền, gia đình, service; quyền Criminal; đồ thị màu Undie; điểm giao Clash #2. -->
 ## 4. Intentionally unknown implementation details
 
 | ID | State | Unknown | Required baseline and dependency |
@@ -95,6 +113,8 @@ Only explicit current user confirmation can restore an old claim. Restoring one 
 | AF-OPEN-013 | SUPERSEDED IN UNDIE SCOPE | Full color graph, Credit Score thresholds và Contribution Points formulas không còn là câu hỏi triển khai Undie hiện hành. Career Rank ngoài Undie vẫn mở. | `11`/`13`; `91` AF-UR-002/007. Không xóa biến/quy tắc ngoài phạm vi. |
 | AF-OPEN-015 | PARTIALLY RESOLVED / IMPLEMENTATION OPEN | Điểm giao Clash #2 đã chốt: cùng điều kiện tử vong V0.5 đã thực hiện ở Canon 1 và còn treo ở Canon 2. Cơ chế kỹ thuật, bản chất của áp lực nhân quả và diễn giải chủ đề ngoài phần đã chốt vẫn mở. | `03` Part II §§14.1–18, 29; `04` giữ narrator split và ranh giới năng lực. Hai canon giữ lịch sử riêng; triển khai pháp lý, cái chết khả dĩ và số phận cuối của MC2 trong Canon 2 còn mở. |
 
+<!-- FTH92 END group:implementation-details -->
+<!-- FTH92 BEGIN group:rf-academy-mc4-cross-world -->
 ## 5. RF, Academy, MC4 and cross-world open issues — updated 2026-09-16
 
 | ID | Type / state | Open issue | Required baseline and dependency |
@@ -116,6 +136,8 @@ Only explicit current user confirmation can restore an old claim. Restoring one 
 | AF-OPEN-031 | CONFLICT / OPEN | Legacy label `khu nghiên cứu cơ thể người` coexists with canon Academy subjects listed as Elf, Beastman and Dragon. | `10` §5; decide whether this is a technical umbrella label or must be renamed to a species-neutral body-research term. Do not infer personhood from the label. |
 | AF-AC-001 | UNKNOWN / OPEN | DI legal powers and direct sanctions; review/appeal procedures; permitted function overlap; final qualification authority and requalification; advisor/medical/command confidentiality; supervised year-6 missions and professional-unit transfer rules; treatment of students who do not qualify; Academy authority over adjacent facilities. | `14` section 11 and military-training source section 16; `10` §5 for external/site authority. No Marine Corps structure or replacement failure-to-Undie route is inferred. |
 
+<!-- FTH92 END group:rf-academy-mc4-cross-world -->
+<!-- FTH92 BEGIN group:ml-interfaces -->
 ## 6. Matriarch's Lament open interfaces — updated 2026-09-16
 
 | ID | Type / state | Open issue | Required baseline and dependency |
@@ -128,6 +150,9 @@ Only explicit current user confirmation can restore an old claim. Restoring one 
 | AF-ML-008 | UNKNOWN / OPEN — scope revised | Đối tượng/ràng buộc của “giải phóng tại chỗ”, quyền, đích đến và công nhận pháp lý trong can thiệp ML. | `40`/`13`; wording không chứng minh đối tượng là Slave hoặc tự thành Citizen. |
 | AF-ML-010 | UNKNOWN / OPEN | Granularity of Saintess/Temple knowledge concerning leaks and covert activity. | `40`; institution-level awareness does not establish knowledge or authorization of every operative or operation. |
 
+<!-- FTH92 END group:ml-interfaces -->
+<!-- FTH92 BEGIN group:aviation-rf-airspace -->
+<!-- FTH92 REQUIRE group:rf-academy-mc4-cross-world -->
 ## 7. Stable aviation and RF airspace open issues — updated 2026-09-17
 
 | ID | Type / state | Open issue | Required baseline and dependency |
@@ -139,6 +164,8 @@ Only explicit current user confirmation can restore an old claim. Restoring one 
 | AF-AV-007 | UNKNOWN / OPEN — nền cũ SUPERSEDED | Cấu hình không phận hỗn hợp và exact identification/crossing/separation/restricted-zone/rescue/accident-investigation/military-control. | `06` §§5–6; sơ đồ ba lớp với magical flight không còn current theo quyết định 2026-10-06. Giữ các câu hỏi độc lập; không gán một hệ thay thế. |
 | AF-AV-008 | UNKNOWN / OPEN — danh mục tu tiên SUPERSEDED | Năng lực bay/chiến đấu/cơ động bản địa RF phải xác lập lại. | `06`; không mặc định cultivation tradition/pháp khí/trận pháp/sinh vật bay, không suy RF yếu hoặc AF air supremacy. |
 
+<!-- FTH92 END group:aviation-rf-airspace -->
+<!-- FTH92 BEGIN group:institution-technology-guest -->
 ## 9. Institution/technology/guest-service implementation — 2026-10-03
 
 | ID | Type / state | Open issue | Required baseline and dependency |
@@ -147,6 +174,8 @@ Only explicit current user confirmation can restore an old claim. Restoring one 
 | AF-TECH-002 | UNKNOWN / OPEN | Industrial energy, possible future nano mechanism, standards authority, ID/payment ownership, data architecture, backend concentration, privacy/data rights, cybersecurity, robot/android production, automation share, rare materials, device/aircraft costs, procurement, banking/currency/public finance and inter-sector technology gaps. | The detailed list is below in this register; `06` controls aviation. Historical nano is not accepted canon and industry-scale inference does not close these items. |
 | AF-STATE-001 | UNKNOWN / OPEN | Domain-specific lawmaking/interpretation/enforcement/veto; Parliament budget/appointment/investigation powers; Crown rights; security data-sharing; recognition of civil/professional groups; lawful opposition boundary; infrastructure ownership; standards/operations authority across ID/payment/aviation/security; infrastructure funding; material/manpower/energy/political bottlenecks. | `12` section 5.1; ten State Notes questions preserved. Multipolar power does not establish constitutional precedence, agency mandates or universal high state capacity. |
 
+<!-- FTH92 END group:institution-technology-guest -->
+<!-- FTH92 BEGIN group:civil-baseline -->
 ## Civil baseline: câu hỏi triển khai — 2026-10-05
 
 Nguồn `AetherFire_Civil_Co_So_Canon_2026-10-05.md`; `11` là owner Civil, `12` giữ chuẩn công quyền chung. Các ID cũ 007–011 chỉ cụ thể hóa/retire đúng scope, không đóng toàn bộ luật.
@@ -208,6 +237,8 @@ Chưa tự điền các mục sau:
 
 Các câu hỏi nguyên nguồn ở trên và các nhóm bổ sung không biến framework thành agency/law đầy đủ. Rời sớm có đường hợp pháp ≠ unrestricted refusal; công quyền phải trung lập ≠ đã chứng minh mọi institution/event tuân thủ; upkeep ≠ debt; assignment khó có incentive direction ≠ có số canon.
 
+<!-- FTH92 END group:civil-baseline -->
+<!-- FTH92 BEGIN group:undie-revamp -->
 ## Undie revamp: các câu hỏi mới — 2026-10-05
 
 Retcon đã được người dùng chấp nhận; không phải một đề xuất đang chờ chốt. Quyền nghề không phải địa vị pháp lý, khả năng có một cơ chế không chứng minh cơ chế ấy đã được triển khai.
@@ -224,18 +255,24 @@ Retcon đã được người dùng chấp nhận; không phải một đề xu�
 | AF-UR-OPEN-008 | DEFERRED | TE tourism/experience-economy revamp: institutions/economy/law/professions/Undie relation. | `13` §15; không tự thay `40`. |
 | AF-UR-OPEN-009 | UNKNOWN / REQUIRES RECONCILIATION | Chi tiết cũ không tự chuyển sang nghề mới: intake ages/counts/gender, workload/bonuses, branch-specific 1:1/prepaid workline, transport/services, inheritance/health/AI rules còn phụ thuộc kiến trúc cũ. | `91` AF-UR-LEGACY; không khẳng định chúng bị phủ định hoặc đã được khôi phục. |
 
+<!-- FTH92 END group:undie-revamp -->
+<!-- FTH92 BEGIN group:mc2-academy -->
 ## Tuyến Học viện của MC2 — câu hỏi mở 2026-11-26
 
 - **Tiếp nhận và đào tạo.** Ai đề xuất hoặc cho phép, MC2 có đồng ý hay không và vì sao, điều kiện hoặc ngoại lệ nhập học, tuổi và năm vào, xếp lớp/năm đào tạo, thời lượng hiện diện, tư cách học viên hay tư cách khác, hoàn tất khóa và thời điểm Clash #2 so với tốt nghiệp.
 - **Thẩm quyền và bảo vệ.** Quan hệ pháp lý giữa Quân đội, Học viện, chi nhánh Hội đồng Pháp sư, site Tiring Slope, Nghị viện, quý tộc, Bộ Nội vụ và các tác nhân khác. Căn cứ có thể giới hạn can thiệp, sự bảo vệ chủ đích hay phát sinh, mức tranh chấp và thời hạn, cùng những gì mỗi cơ quan biết về huyết hệ và True Crown.
 - **Cầu nối tới Clash #2 — đã cụ thể hóa.** Khủng hoảng ML–TE dẫn tới áp lực gọi Elena về, Rumor B, vượt biên chủ ý, bị gài và tù nhân chính trị. Lệnh gọi về, lịch đào tạo và thủ tục phản quốc còn mở. `03` §§14.1–18 giữ can thiệp POC và điểm giao hai canon; cơ chế kỹ thuật và kết cục vẫn mở ở AF-OPEN-015.
 
+<!-- FTH92 END group:mc2-academy -->
+<!-- FTH92 BEGIN group:mc2-pathway -->
+<!-- FTH92 FULL_FILE -->
 ## MC2 pathway: câu hỏi triển khai — 2026-10-05
 
 Nguồn `AetherFire_MC2_Pathway_Canon_Status_2026-10-05.md`, phần III/IX. Trích nguyên văn để giữ đủ câu hỏi, không phải canon bổ sung. ID nhóm AF-MC2-OPEN-001–010 tương ứng III.1–10. `12` là owner chính trị/phong ấn-governance/RF/TE/MC2.2/an ninh; `01` giữ ontology/toàn cục, `13` ghi hướng cover tiền nhiệm, `03` giữ trạng thái checkpoint. Các câu hỏi về tuyến Học viện được ghi ở trên; các citation section chính trị cũ ở `01` nay được route sang `12`.
 
 ### III. UNKNOWN / OPEN
 
+<!-- FTH92 BEGIN group:mc2-pathway-001 -->
 #### 1. Seal / sacrifice mechanics
 
 The following remain UNKNOWN unless later authorized:
@@ -254,6 +291,8 @@ The following remain UNKNOWN unless later authorized:
 
 ---
 
+<!-- FTH92 END group:mc2-pathway-001 -->
+<!-- FTH92 BEGIN group:mc2-pathway-002 -->
 #### 2. Founding / settlement legal structure
 
 Still UNKNOWN:
@@ -269,6 +308,8 @@ Still UNKNOWN:
 
 ---
 
+<!-- FTH92 END group:mc2-pathway-002 -->
+<!-- FTH92 BEGIN group:mc2-pathway-003 -->
 #### 3. Queen / TE protection details
 
 The fact of TE protection is canon, but the following are UNKNOWN / later design:
@@ -286,6 +327,8 @@ The fact of TE protection is canon, but the following are UNKNOWN / later design
 
 ---
 
+<!-- FTH92 END group:mc2-pathway-003 -->
+<!-- FTH92 BEGIN group:mc2-pathway-004 -->
 #### 4. MC2.2 knowledge state
 
 Canon minimum:
@@ -310,6 +353,8 @@ Still UNKNOWN:
 
 ---
 
+<!-- FTH92 END group:mc2-pathway-004 -->
+<!-- FTH92 BEGIN group:mc2-pathway-005 -->
 #### 5. Operation Swap
 
 Still UNKNOWN because the preferred proposal has not yet been promoted to a canon event:
@@ -333,6 +378,8 @@ Still UNKNOWN because the preferred proposal has not yet been promoted to a cano
 
 ---
 
+<!-- FTH92 END group:mc2-pathway-005 -->
+<!-- FTH92 BEGIN group:mc2-pathway-006 -->
 #### 6. Undie cover implementation
 
 The function is canon; implementation remains OPEN:
@@ -351,6 +398,8 @@ The function is canon; implementation remains OPEN:
 
 ---
 
+<!-- FTH92 END group:mc2-pathway-006 -->
+<!-- FTH92 BEGIN group:mc2-pathway-007 -->
 #### 7. RF rescue operations
 
 Still OPEN:
@@ -369,6 +418,8 @@ Still OPEN:
 
 ---
 
+<!-- FTH92 END group:mc2-pathway-007 -->
+<!-- FTH92 BEGIN group:mc2-pathway-008 -->
 #### 8. Treason implementation
 
 Mốc phản quốc được giữ. Elena biết mình vi phạm khi chủ ý thử vượt biên và đồng thời bị gài/thao túng. Cô mất tự do, là tù nhân chính trị trong phòng cũ. Các câu hỏi triển khai dưới đây chỉ còn mở ngoài những mệnh đề đã chốt đó:
@@ -386,6 +437,8 @@ Mốc phản quốc được giữ. Elena biết mình vi phạm khi chủ ý th
 
 ---
 
+<!-- FTH92 END group:mc2-pathway-008 -->
+<!-- FTH92 BEGIN group:mc2-pathway-009 -->
 #### 9. Counterintelligence authority and thresholds
 
 Still UNKNOWN:
@@ -403,6 +456,8 @@ Still UNKNOWN:
 
 ---
 
+<!-- FTH92 END group:mc2-pathway-009 -->
+<!-- FTH92 BEGIN group:mc2-pathway-010 -->
 #### 10. Other RF blocs and substitutability
 
 Still UNKNOWN:
@@ -418,6 +473,7 @@ Still UNKNOWN:
 
 ---
 
+<!-- FTH92 END group:mc2-pathway-010 -->
 ### Những quyết định cần tác giả chọn
 
 The highest-value remaining canon decisions are:
@@ -435,10 +491,14 @@ The highest-value remaining canon decisions are:
 
 ---
 
+<!-- FTH92 END group:mc2-pathway -->
+<!-- FTH92 BEGIN constraint:coverage -->
 ## 10. Scope boundary
 
 This compact register carries the material open items recorded by the current reconciliation layer. It does not replace local `UNKNOWN` sections inside current-domain files `01`–`06`, `10`–`14`, `20`, `30` and `40`, and it is not proof that no other unknown exists. When a domain file exposes another relevant unknown, preserve it and route to the full reconciliation record if provenance is needed.
 
+<!-- FTH92 END constraint:coverage -->
+<!-- FTH92 BEGIN group:rf-power -->
 ## RF — nền sức mạnh chưa chốt sau quyết định 2026-10-06
 
 `30` giữ toàn bộ quyết định; `01` giữ ontology, `06` giữ hàng không. AF-OPEN-016–019 và các cơ chế Raging Fire đã chốt độc lập giữ hiệu lực; không dùng khoảng trống để phục hồi tu tiên.
@@ -467,6 +527,8 @@ This compact register carries the material open items recorded by the current re
 
 Tất cả giữ CHƯA CHỐT. Danh sách là câu hỏi thiết kế, không bằng chứng một cơ chế đã tồn tại hoặc quyền tự điền.
 
+<!-- FTH92 END group:rf-power -->
+<!-- FTH92 BEGIN group:matriarch-saints-fresh -->
 ## Matriarch / Saint's Fresh — các mục mở 2026-10-06
 
 `40` §25 giữ đủ canon delta, `03` giữ timeline interface. Matriarch và Trúc Nha đã chốt Fiction 0, không mặc định chung cơ chế; MC4 từ chiều khác/con Cosmos. AF-OPEN-027/028 cập nhật từng phạm vi; ứng viên khác vẫn mở.
@@ -509,6 +571,8 @@ Tất cả giữ CHƯA CHỐT. Danh sách là câu hỏi thiết kế, không b�
 
 Các UNKNOWN ở §§3/6/9/11/13 và tại các owner vẫn giữ: ngưỡng người/thần, vật chất/linh hồn/tín đồ/quyền siêu hình, transformation, danh sách người biết, counterfeit/failure, quyền mở các relic khác, nơi tạo/quản lý Saint's Fresh, body location relative Trinity và knowledge của chuyên gia. Không đổi spelling **Saint's Fresh** hoặc **Redemption Rope** theo suy đoán; không tự đổi Fresh thành Flesh.
 
+<!-- FTH92 END group:matriarch-saints-fresh -->
+<!-- FTH92 BEGIN group:hoa-nguyet-principles -->
 ## Hoa Nguyệt — bảy nguyên tắc nền, các mục mở 2026-10-10
 
 `20` §5.2 / `AFM-012` giữ nguồn gốc ba quốc gia tiền thân; `21_HOA_NGUYET_CULTURE_LANGUAGE_DRESS_CURRENT.md` §5 / `AFM-015` giữ ba vùng văn hóa Hoa/Nhật/Việt, căn tính riêng, trang phục đa thời kỳ/quyền mặc xuyên vùng theo nguồn gốc, hệ chữ hiện đại theo vùng và tiếng Trung hiện đại cho văn bản hành chính chung. AF-HN-OPEN-006 thuộc hồ sơ nguồn gốc `20` và giao diện vùng `21`; AF-HN-OPEN-007–009 thuộc `21`. Các nhãn Hoa/Nhật/Việt chưa là tên vùng chính thức. Không suy quyền hành chính từng vùng hoặc cơ chế truyền văn hóa xuyên thế giới.
@@ -520,6 +584,8 @@ Các UNKNOWN ở §§3/6/9/11/13 và tại các owner vẫn giữ: ngưỡng ng�
 | AF-HN-OPEN-008 | UNKNOWN / OPEN | Dạng Hán tự phồn thể/giản thể, phạm vi chính xác của chuẩn văn bản cấp quốc gia/liên vùng, quy tắc văn kiện địa phương, quy trình dịch và năng lực tương ứng từng công việc quan chức. Không suy nghĩa vụ thông thạo cho toàn dân. |
 | AF-HN-OPEN-009 | UNKNOWN / OPEN | Giáo dục ngôn ngữ và quy định triển khai/bảo tồn di sản chữ viết. Hướng học/bảo tồn cổ văn và văn học truyền thống tự nguyện trong ghi chú nguồn chưa được nhập thành chính sách hoặc nguyên tắc thứ tám. |
 
+<!-- FTH92 END group:hoa-nguyet-principles -->
+<!-- FTH92 BEGIN group:hoa-nguyet-name-geography -->
 ## Hoa Nguyệt — các mục mở sau chốt 2026-10-07
 
 `20_HOA_NGUYET_NATIONAL_CANON_CURRENT.md` / `AFM-012` giữ hồ sơ quốc gia. `22_HOA_NGUYET_STATE_IDENTITY_SYMBOLS_CURRENT.md` / `AFM-016` quản lý quốc hiệu/biểu tượng và AF-HN-OPEN-001–002; `23_HOA_NGUYET_GEOGRAPHY_TRADE_RELATIONS_CURRENT.md` / `AFM-017` quản lý địa lý/giao thương/đối ngoại và AF-HN-OPEN-003–005. Hán tự 華 đã RESOLVED, không còn UNKNOWN hiện hành. Một chủ thể nhà nước với hai lớp trình diện không tạo hai quốc gia hoặc hai địa vị công dân.
@@ -573,6 +639,8 @@ File này không tự chốt:
 Nguồn quốc hiệu §§5/8/9 vẫn không chốt nghĩa vụ của từng công trình/cơ quan, lịch sử chữ 華 từ lập quốc/thí nghiệm, công khai/tôn vinh/phủ nhận dark foundation hoặc toàn dân biết, và phản ứng chính thức từng vụ appropriation. Nhận diện Hoa Nguyệt không chứng minh hiểu toàn bộ tên/biểu tượng; không cấp tri thức cho mọi actor. AF–RF Seaborne/aviation giữ scope cũ, không được áp toàn mọi tuyến Hoa Nguyệt.
 
 
+<!-- FTH92 END group:hoa-nguyet-name-geography -->
+<!-- FTH92 BEGIN index:ml-post-creed -->
 ## Matriarch's Lament — hậu-Creed, 2026-10-07
 
 Khung chức năng đã được tác giả chốt; không đồng nghĩa chốt triển khai. `40` §26 là nơi quản lý canon. Các nhóm dưới đây chỉ là chỉ mục, không thay thế 30 câu hỏi gốc.
@@ -623,8 +691,11 @@ Khung chức năng đã được tác giả chốt; không đồng nghĩa chốt
 29. Matriarch có thể từ chối Temple use hay không;
 30. mức nào của hệ này là tôn giáo, luật, hành chính hay hỗn hợp.
 
+<!-- FTH92 END index:ml-post-creed -->
+<!-- FTH92 BEGIN group:domain-questions -->
 ## Danh mục câu hỏi theo miền
 
+<!-- FTH92 BEGIN group:terminal-industry -->
 ### Terminal và nền công nghiệp · AF-TECH-001/002
 
 1. Hình thức/vật liệu thiết bị.
@@ -645,6 +716,9 @@ Khung chức năng đã được tác giả chốt; không đồng nghĩa chốt
 
 industrial energy; cơ chế nanotechnology nếu sau này phục hồi; device standards authority; ownership ID/payment network; national data architecture; backend concentration/distribution; privacy/data-rights; cybersecurity; robot/android production scale; automation share; rare-material supply; collar/Undi/aircraft cost; procurement; banking/currency/public finance; civilian/commercial/military/intelligence technology gaps. Việc ghi câu hỏi không chấp nhận nanofabric hay một ngành công nghiệp cụ thể thành canon.
 
+<!-- FTH92 END group:terminal-industry -->
+<!-- FTH92 BEGIN group:metafiction-narrators -->
+<!-- FTH92 FULL_FILE -->
 ### Metafiction và người kể chuyện
 
 - Fiction 1 được tạo ra, hiện thực hóa hay truy cập theo cơ chế nào;
@@ -701,6 +775,8 @@ industrial energy; cơ chế nanotechnology nếu sau này phục hồi; device 
 
 Phương án chuyển ngữ chưa chốt dùng `we → me` và `switch roles`. “There used to be a we. Now there’s a me.” và “I lost us.” là ví dụ. Các ứng viên xuyên tầng chưa thành canon gồm undead ở tây Hoa Nguyệt, sheep-man ở cường quốc Thú Nhân phương Bắc, họa sĩ, bard, doanh nhân du hành thời gian và tù nhân chính trị. Chưa xác lập cơ chế, cosmology, phe hay tri thức chung giữa họ.
 
+<!-- FTH92 END group:metafiction-narrators -->
+<!-- FTH92 BEGIN group:aviation-af-academy -->
 ### Hàng không, hồ sơ AF và Học viện
 
 - exact constitutional form của RF;
@@ -751,6 +827,8 @@ Các câu hỏi Civil tại AF-CR-OPEN-001–007 còn gồm re-entry và chống
 
 Additional preserved unknowns from the prior Academy baseline: entry age; exact site map; specialist/dangerous-practice group sizes; per-term competency gates; scholarship weights, thresholds, funding percentage, approving authority and external-work liability; definition of `quality`; and lab-subject/live-target details stated above.
 
+<!-- FTH92 END group:aviation-af-academy -->
+<!-- FTH92 BEGIN group:ml-domain-questions -->
 ### Matriarch's Lament
 
 - tên chính thức của người đứng đầu nhà nước;
@@ -767,6 +845,8 @@ Additional preserved unknowns from the prior Academy baseline: entry age; exact 
 - full map mới giữa ML, TE và AF;
 - cơ chế bảo hộ/custody, địa điểm, tư cách pháp lý và phạm vi biết: mẹ MC2 được TE bảo hộ theo chốt 2026-10-05 ở `01`, không còn unknown về host theo nghĩa bảo hộ.
 
+<!-- FTH92 END group:ml-domain-questions -->
+<!-- FTH92 BEGIN group:mc2-proposals -->
 ### Phương án và giả thuyết MC2 cần đối chiếu với tuyến Học viện
 
 - **P1–P3:** Operation Swap, thế thân công khai và nhánh giải cứu tùy tri thức tác nhân. Chưa chốt sự kiện, người bảo trợ, đồng ý, độ bền vỏ bọc hay ai biết người thật.
@@ -778,12 +858,17 @@ Additional preserved unknowns from the prior Academy baseline: entry age; exact 
 
 Các mục patrol, barrier, dịch vụ đặt riêng, thiết kế an ninh và một số chức năng Hội đồng Pháp sư từng ghi là đang cân nhắc. Cần xác định tình trạng hiện thời của từng phần trước khi dùng. Địa chỉ nguyên văn ở `91`.
 
+<!-- FTH92 END group:mc2-proposals -->
+<!-- FTH92 BEGIN group:cross-domain-questions -->
 ### Các câu hỏi xuyên miền từ hồ sơ thế giới
 
 - Cách MC1 và MC3 có thể trở về Fiction 0, điểm kết sau khi MC1 xuất hiện, powerset Raging Phoenix ngoài phần đã chốt, và chiều sâu tri thức sự tồn tại ngoài thế giới của gia tộc mẫu hệ và Cult vẫn mở hoặc `SEALED` theo trường hợp.
 - Quy trình an toàn phần cứng nghề, luật nghề và tiếp cận, cơ chế thị trường ngoài sổ sách, giới hạn vai trò POW quý tộc, ma trận công việc Criminal và triển khai đồng phục còn mở trong đúng phạm vi hiện hành. Chi tiết phụ thuộc kiến trúc cũ áp dụng AF-UR-OPEN-009.
 - Quyền hiến định, cơ chế sổ sách/biển thủ quân sự, chính sách Nội vụ, chương trình xuất khẩu nghề của Bộ Ngoại giao, giới hạn hệ phép và hình thái cụ thể của thay đổi thể chế trong 5–8 năm vẫn chưa được xác lập.
 
+<!-- FTH92 END group:cross-domain-questions -->
+<!-- FTH92 END group:domain-questions -->
+<!-- FTH92 BEGIN group:rumor-ml-clash2 -->
 ## Phạm vi đã chốt và câu hỏi còn mở — delta Rumor/ML/Clash #2
 
 Đã chốt chuỗi ML ly khai → áp lực gọi Elena về → tin đồn → vượt biên → phản quốc/giam giữ → hội tụ tử vong và can thiệp POC. Mốc giải thích trực tiếp thân phận nhân vật là cuộc gặp Maylander tại Học viện. Các mục cũ về hành vi phản quốc, nguồn giải thích thân phận và cầu nối Học viện được cụ thể hóa trong đúng phạm vi này. POC ảnh hưởng giao tiếp và hành động đưa phần POC còn sót vào nhân quả là hai biểu hiện đã được ghi nhận.
@@ -808,3 +893,5 @@ Các câu hỏi còn mở theo nguồn delta §13:
 16. Hiệu ứng chính xác của can thiệp POC trước Clash #2.
 17. Tương tác kỹ thuật giữa phần POC đó, Fictionize, điều kiện V0.5, Raging Phoenix và việc MC1 sang.
 18. Số phận Elena sau Clash #2.
+<!-- FTH92 END group:rumor-ml-clash2 -->
+<!-- FTH92 END document:92 -->

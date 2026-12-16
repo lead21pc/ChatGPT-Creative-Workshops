@@ -2,6 +2,8 @@
 
 Đọc đầy đủ chỉ mục và [92 — Sổ vấn đề hiện hành](92_OPEN_ISSUES_CURRENT.md) từ cùng một thế hệ gói khi vào các bước kiểm tra nguồn hiện hành. Dùng bảng để tìm nơi quản lý nội dung theo miền. Việc liệt kê không cấp quyền truy cập, tiếp nhận, thẩm quyền hay phụ thuộc. Mã `AFM-*` nhận dạng mô-đun. Số đầu tên file chỉ địa chỉ tài liệu.
 
+Ngoại lệ đọc 92 cho tác vụ hẹp theo Router 6.0: discovery đã ACK cùng group closure đã kiểm chứng và ACK có thể thay lần đọc toàn sổ. Chưa chứng minh đủ phạm vi, audit rộng hoặc lỗi cấu trúc thì quay về 92 FULL_FILE. Quy tắc và quyền nguồn giữ theo Router.
+
 ## 1. Nơi quản lý theo miền
 
 | Miền | Nguồn quản lý |

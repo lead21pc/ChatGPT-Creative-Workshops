@@ -6,6 +6,8 @@ sealed class RoutingControl(RoutingCatalog catalog)
     public HashSet<string> Direct {get;}=[];
     public HashSet<string> Active {get;}=[];
     public HashSet<string> Required {get;}=[];
+    public HashSet<string> IssueScopes {get;}=[];
+    public string IssueCoverage {get;private set;}="full";
     public Dictionary<string,bool> Judgments {get;}=new();
     public string[] Missing=>Active.SelectMany(id=>catalog.Nodes[id].Conditional.Keys).Distinct().Where(k=>!Judgments.ContainsKey(k)).ToArray();
     public object Declare(JsonNode args)
@@ -20,11 +22,19 @@ sealed class RoutingControl(RoutingCatalog catalog)
             if(catalog.FindNodeIdByPath(source) is string nodeId)throw new IOException($"Nguồn {source} thuộc catalog node {nodeId}; phải khai báo trong direct để chạy bao đóng phụ thuộc.");
             if(!Semantic.Controls.Contains(source) && source is not ("00_AETHERFIRE_CONSOLIDATION_INDEX.md" or "92_OPEN_ISSUES_CURRENT.md" or "91_RECONCILIATION_RECORD.md" or "90_DESIGN_HISTORY_AND_RECONSIDERATIONS.md" or "93_SUPERSEDED_IDEAS.md"))throw new IOException("Required source không rõ: "+source);
         }
+        var coverage=(string?)args["issue_coverage"]??(Declared?IssueCoverage:"full");
+        if(coverage is not ("narrow" or "full" or "uncertain"))throw new IOException("issue_coverage không hợp lệ.");
+        var scopes=(args["required_issue_scopes"] as JsonArray)?.Select(x=>x!.GetValue<string>()).ToArray()??[];
+        if(coverage=="narrow" && scopes.Length==0 && IssueScopes.Count==0)throw new IOException("Narrow cần required_issue_scopes.");
         bool cancel=(bool?)args["cancel_revision"]==true;
         if(cancel && !Declared)throw new IOException("Chưa có route để hủy revision.");
+        if(!cancel && Declared && IssueCoverage!="narrow" && coverage=="narrow")throw new IOException("Thu hẹp full/uncertain cần hủy revision.");
+        if(cancel && coverage=="narrow" && scopes.Length==0)throw new IOException("Revision narrow mới cần scope mới.");
         if(!cancel)foreach(var v in values)if(Judgments.TryGetValue(v.Key,out var prior) && prior!=v.Value!.GetValue<bool>())throw new IOException("Đổi judgment cần hủy revision.");
         LastEvent=cancel?"ROUTE_CANCEL":(Declared?"ROUTE_EXPAND":"ROUTE_DECLARE");
-        if(cancel){Revision++;Direct.Clear();Active.Clear();Required.Clear();Judgments.Clear();}
+        if(cancel){Revision++;Direct.Clear();Active.Clear();Required.Clear();Judgments.Clear();IssueScopes.Clear();}
+        IssueCoverage=coverage;
+        foreach(var scope in scopes)IssueScopes.Add(scope);
         foreach(var source in sources)Required.Add(source);
         foreach(var id in ids)Direct.Add(id);
         foreach(var v in values){var value=v.Value!.GetValue<bool>();if(Judgments.TryGetValue(v.Key,out var old) && old!=value)throw new IOException("Đổi judgment cần hủy revision.");Judgments[v.Key]=value;}
@@ -40,6 +50,6 @@ sealed class RoutingControl(RoutingCatalog catalog)
             while(q.TryDequeue(out var target)){if(!Active.Add(target))continue;grew=true;Required.Add(catalog.Nodes[target].Path);foreach(var dep in catalog.Nodes[target].Requires)q.Enqueue(dep);}
         }}while(grew);
         Declared=true;
-        return new {revision=Revision,active=Active,required=Required,missing_judgments=Missing};
+        return new {revision=Revision,active=Active,required=Required,issue_coverage=IssueCoverage,required_issue_scopes=IssueScopes,missing_judgments=Missing};
     }
 }
