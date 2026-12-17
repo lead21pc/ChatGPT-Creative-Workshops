@@ -49,6 +49,7 @@ sealed class SemanticDelivery(string root,SemanticStateStore store,string sessio
         public required string[] Chunks;
         public int Next;
         public bool Ack;
+        public object? AckReceipt;
         public int Bytes;
         public string Kind="FULL_FILE", Scope="", Contract="", Identity="", RevisionKey="";
         public string[] Closure=[];
@@ -94,17 +95,22 @@ sealed class SemanticDelivery(string root,SemanticStateStore store,string sessio
         var closure=source.Closure(address);
         return Start(IssueSource.PathName,source.Hash,closure.Content,"ISSUE_GROUP",address,IssueSource.Contract,closure.Addresses,revisionKey);
     }
-    bool Current(Delivery d)
+    bool Current(Delivery d)=>FrozenContentCurrent(JsonSerializer.SerializeToNode(new {d.Path,d.Hash,d.Kind,d.Scope,d.Contract,d.Identity,d.Closure,d.Bytes,content=string.Concat(d.Chunks)})!,root);
+    internal static bool FrozenContentCurrent(JsonNode d,string root)
     {
-        if(RoutingCatalog.Hash(Semantic.Source(root,d.Path))!=d.Hash)return false;
-        if(d.Kind=="FULL_FILE")return true;
         try {
-            var source=new IssueSource(root);
-            if(d.Contract!=IssueSource.Contract || source.Hash!=d.Hash)return false;
-            var content=d.Kind=="ISSUE_DISCOVERY"?source.Discovery():source.Closure(d.Scope).Content;
-            var addresses=d.Kind=="ISSUE_DISCOVERY"?Array.Empty<string>():source.Closure(d.Scope).Addresses;
-            return d.Closure.SequenceEqual(addresses) && d.Identity==Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(content)));
-        }catch(IOException){return false;}
+            var path=(string)d["Path"]!;var content=(string)d["content"]!;
+            if(RoutingCatalog.Hash(Semantic.Source(root,path))!=(string?)d["Hash"])return false;
+            if((string?)d["Kind"]=="FULL_FILE") {
+                var bytes=Encoding.UTF8.GetBytes(content);
+                if((int?)d["Bytes"]==bytes.Length+3)bytes=Encoding.UTF8.Preamble.ToArray().Concat(bytes).ToArray();
+                return (int?)d["Bytes"]==bytes.Length && Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes))==(string?)d["Hash"];
+            }
+            var source=new IssueSource(root);var kind=(string?)d["Kind"];
+            var expected=kind=="ISSUE_DISCOVERY"?source.Discovery():source.Closure((string)d["Scope"]!).Content;
+            var closure=kind=="ISSUE_DISCOVERY"?Array.Empty<string>():source.Closure((string)d["Scope"]!).Addresses;
+            return kind is "ISSUE_DISCOVERY" or "ISSUE_GROUP" && content==expected && (string?)d["Contract"]==IssueSource.Contract && (string?)d["Identity"]==AntiDriftCatalog.Digest(content) && JsonNode.DeepEquals(JsonSerializer.SerializeToNode(closure),d["Closure"]);
+        }catch{return false;}
     }
     public bool IssueSatisfied(string address,string revisionKey,bool discovery=false)=>deliveries.Values.Any(d=>
         d.Kind==(discovery?"ISSUE_DISCOVERY":"ISSUE_GROUP") && d.Scope==address && (discovery || d.RevisionKey==revisionKey) && d.Ack && d.Next==d.Chunks.Length && Current(d));
@@ -121,13 +127,14 @@ sealed class SemanticDelivery(string root,SemanticStateStore store,string sessio
     public object Ack(JsonNode a,string? issueRevisionKey=null)
     {
         if(!deliveries.TryGetValue((string?)a["delivery_id"]??"",out var d) || (string?)a["terminal_token"]!=d.Token || d.Next!=d.Chunks.Length || (issueRevisionKey!=null && d.Kind=="ISSUE_GROUP" && d.RevisionKey!=issueRevisionKey) || !Current(d))throw new IOException("ACK không hợp lệ.");
-        store.Save("delivery",d.Id,Evidence(d,d.Next,true),"SOURCE_ACK");d.Ack=true;return new {acked=true};
+        var receipt=new {delivery_id=d.Id,terminal_token=d.Token,source_hash=d.Hash,next=d.Next,count=d.Chunks.Length,thread,generation,epoch,session};
+        store.Save("delivery",d.Id,Evidence(d,d.Next,true),"SOURCE_ACK");d.AckReceipt=receipt;d.Ack=true;return new {acked=true};
     }
     public string ControlStatus(string path)
     {
         try {if(Satisfied(path))return "ACK";}catch(IOException){return "pending";}
         return deliveries.Values.Any(d=>d.Kind=="FULL_FILE" && d.Path==path && d.Next>0)?"loaded":"pending";
     }
-    public object FrozenEvidence()=>deliveries.Values.OrderBy(d=>d.Id).Select(d=>new {d.Id,d.Path,d.Hash,d.Token,d.Bytes,content=string.Concat(d.Chunks),chunks=d.Chunks.ToArray(),d.Next,d.Ack,d.Kind,d.Scope,d.RevisionKey,session,epoch,thread,generation}).ToArray();
+    public object FrozenEvidence()=>deliveries.Values.OrderBy(d=>d.Id).Select(d=>new {d.Id,d.Path,d.Hash,d.Token,d.Bytes,content=string.Concat(d.Chunks),chunks=d.Chunks.ToArray(),d.Next,d.Ack,d.AckReceipt,d.Kind,d.Scope,d.Contract,d.Identity,d.Closure,d.RevisionKey,session,epoch,thread,generation}).ToArray();
     public bool Satisfied(string path)=>deliveries.Values.Any(d=>d.Kind=="FULL_FILE" && d.Path==path && d.Ack && d.Next==d.Chunks.Length && RoutingCatalog.Hash(Semantic.Source(root,path))==d.Hash);
 }

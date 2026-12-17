@@ -95,16 +95,17 @@ sealed class TurnControlState(ControlOptions options,string provider,string mode
     public ControlDecision? Decision {get;private set;}
     public string Classifier {get;private set;}="NOT RUN";
     public string Raw {get;private set;}="";
+    public object? ClassifierReceipt {get;private set;}
     public string? Rejection {get;private set;}
     public string Status=>!Enabled?"UNCONTROLLED":Classifier!="ACCEPTED" || Rejection!=null?"blocked":"ready";
     public void Running(){Classifier="RUNNING";}
     public void Accept(string raw){Raw=raw;Decision=Catalog.Validate(raw,options.Pinned);Classifier="ACCEPTED";}
     public void Block(Exception ex){Rejection=ex.Message;if(Classifier!="ACCEPTED")Classifier="BLOCKED";}
     public object Trace(int revision,object sources)=>new {AntiDrift=Enabled?"ON":"OFF",Classifier,Selected=Decision?.Selected??[],Pinned=options.Pinned,Expanded=Decision?.Expanded??[],Conditions=Decision?.Conditions,ControlSources=sources,Revision=revision,State=Status=="ready" && JsonSerializer.SerializeToNode(sources) is JsonArray a && a.Any(n=>(bool?)n?["ack"]!=true)?"blocked":Status,Rejection};
-    public TurnEvidenceSnapshot Snapshot(int revision,object deliveries,object events,string? result)=>TurnEvidenceSnapshot.Create(new {
+    public TurnEvidenceSnapshot Snapshot(int revision,object deliveries,object events,string? result,object? hostExecution=null)=>TurnEvidenceSnapshot.Create(new {
         turn_id=TurnId,provider,model,reasoning,user_input=input,operation=options.Operation.ToString(),gate=Enabled?"ON":"OFF",
         pinned_ids=options.Pinned,selected_ids=Decision?.Selected??[],expanded_controls=Decision?.Expanded??[],catalog_hash=Catalog.Hash,catalog=Catalog.Json,classifier_raw=Raw,classifier_validated=Decision,
-        control_revision=revision,delivery_evidence=deliveries,events,rejection=Rejection,final_result=result
+        classifier_state=Classifier,classifier_receipt=ClassifierReceipt,host_execution=hostExecution,control_revision=revision,delivery_evidence=deliveries,events,rejection=Rejection,final_result=result
     });
     public static async Task Classify(IFthProvider provider,ProviderModel model,string reasoning,string root,string prompt,TurnControlState state,CancellationToken ct)
     {
@@ -120,6 +121,7 @@ sealed class TurnControlState(ControlOptions options,string provider,string mode
                 JsonSerializer.Serialize(new {user_request=prompt,operation=state.Operation.ToString()}),[],false,[],state.Catalog.Schema(),
                 (_,_)=>throw new IOException("Classifier không được gọi công cụ."),null,MaxOutputTokens:2048),bounded.Token);
             HttpProviderSupport.RequireActualModel(result.ActualModel,model.Name);
+            state.ClassifierReceipt=new {turn_id=state.TurnId,input_hash=AntiDriftCatalog.Digest(prompt),raw_hash=AntiDriftCatalog.Digest(result.Text),provider=provider.Id,requested_model=model.Name,actual_model=result.ActualModel,reasoning,completed=true};
             state.Accept(result.Text);
         }catch(Exception ex){state.Block(ex);throw;}
         finally {if(session!=null)await provider.CloseSessionAsync(session,CancellationToken.None);}

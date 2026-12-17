@@ -10,6 +10,7 @@ sealed class SemanticRuntime:IDisposable
     string? pendingAnswer;
     int pendingRevision;
     bool invalid,accepted,issueFallback;
+    int validatedRevision;
     string IssueRevisionKey=>turn+":"+route.Revision;
     readonly Conversation conversation;
     readonly TurnControlState? controls;
@@ -92,7 +93,7 @@ sealed class SemanticRuntime:IDisposable
                 case "fth_source_ack":result=delivery.Ack(args,IssueRevisionKey);break;
                 case "fth_submit_answer":
                     int rev=(int?)args["revision"]??0;
-                    Validate(rev);
+                    Validate(rev);validatedRevision=rev;
                     var answer=(string?)args["answer"];if(string.IsNullOrWhiteSpace(answer))throw new IOException("Answer rỗng.");
                     store.Save("turn",turn,new {session,epoch,prompt,revision=rev,answer,status="PENDING_SUBMISSION"},"SUBMIT_PENDING");
                     pendingAnswer=answer;pendingRevision=rev;
@@ -115,12 +116,18 @@ sealed class SemanticRuntime:IDisposable
         var r=DispatchTool(name,args);
         return new {success=r.Success,contentItems=new[]{new {type="inputText",text=r.Content}}};
     }
+    string[] RequiredFullFiles()
+    {
+        bool bootstrap=route.Direct.Count>0 || route.Active.Count>0 || route.Required.Contains("91_RECONCILIATION_RECORD.md") || (controls?.Decision?.Expanded.Length??0)>0;
+        return Semantic.Controls.Take(2).Concat(bootstrap?new[]{Semantic.Controls[2],"00_AETHERFIRE_CONSOLIDATION_INDEX.md"}:Array.Empty<string>()).Concat(route.Required)
+            .Concat((bootstrap || route.IssueScopes.Count>0) && (issueFallback || route.IssueCoverage!="narrow")?new[]{IssueSource.PathName}:Array.Empty<string>()).Distinct().Order().ToArray();
+    }
     void Validate(int revision)
     {
         if(invalid || !route.Declared || route.Revision!=revision || route.Missing.Length!=0)throw new IOException("Route/revision/judgments chưa hoàn tất.");
         catalog.Validate(root);
         bool needsBootstrap=route.Direct.Count>0 || route.Active.Count>0 || route.Required.Contains("91_RECONCILIATION_RECORD.md") || (controls?.Decision?.Expanded.Length??0)>0;
-        foreach(var path in Semantic.Controls.Take(2).Concat(needsBootstrap?new[]{Semantic.Controls[2],"00_AETHERFIRE_CONSOLIDATION_INDEX.md"}:Array.Empty<string>()).Concat(route.Required))if(!delivery.Satisfied(path))throw new IOException("Thiếu delivery/ACK: "+path);
+        foreach(var path in RequiredFullFiles())if(!delivery.Satisfied(path))throw new IOException("Thiếu delivery/ACK: "+path);
         if(needsBootstrap || route.IssueScopes.Count>0) {
             if(issueFallback || route.IssueCoverage!="narrow") {
                 if(!delivery.Satisfied(IssueSource.PathName))throw new IOException("Thiếu 92 FULL_FILE ACK.");
@@ -135,7 +142,7 @@ sealed class SemanticRuntime:IDisposable
         if(currentBinding!=binding)throw new IOException("Binding đã đổi.");
         if(accepted && Answer!=null){Validate(route.Revision);return Answer;}
         if(pendingAnswer==null)throw new IOException("Chưa submit answer được nghiệm thu.");
-        Validate(pendingRevision);
+        Validate(pendingRevision);validatedRevision=pendingRevision;
         store.SaveMany(
             ("turn",turn,new {session,epoch,prompt,revision=pendingRevision,answer=pendingAnswer,status="ACCEPTED"},"SUBMIT_ACCEPT"),
             ("chat",session,new {id=session,title=conversation.Title,provider=conversation.ProviderId,model=conversation.Model?.Name,log=conversation.Log.Concat(new[]{new Message(Message.Assistant,pendingAnswer)})},"ANSWER_COMMIT"));
@@ -146,7 +153,8 @@ sealed class SemanticRuntime:IDisposable
         if(controls==null)return;
         var sources=(controls.Decision?.Expanded??[]).Select(id=>new {id,path=controls.Catalog.Resource(id),delivery=delivery.ControlStatus(controls.Catalog.Resource(id)),ack=delivery.ControlStatus(controls.Catalog.Resource(id))=="ACK"}).ToArray();
         conversation.ControlChanged?.Invoke(controls.Trace(route.Revision,sources));
-        var snapshot=controls.Snapshot(route.Revision,delivery.FrozenEvidence(),controlEvents,Answer);
+        var snapshot=controls.Snapshot(route.Revision,delivery.FrozenEvidence(),controlEvents,Answer,new {turn_id=turn,session,accepted,invalid,required_full_files=RequiredFullFiles(),validated_revision=validatedRevision,revision=route.Revision,binding,thread,generation,requirements=route.Required.Order().ToArray(),catalog_basis=catalog.Basis,issue_coverage=route.IssueCoverage,issue_scopes=route.IssueScopes.Order().ToArray(),issue_fallback=issueFallback});
+        conversation.Evidence=snapshot;conversation.Verification.SetEvidence(snapshot);
         store.Save("evidence",snapshot.EvidenceSha256,snapshot,"TURN_EVIDENCE_SNAPSHOT");
     }
     public void Dispose()

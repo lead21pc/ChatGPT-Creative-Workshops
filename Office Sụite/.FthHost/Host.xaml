@@ -275,6 +275,16 @@
            <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto"><TextBlock x:Name="ControlTrace" TextWrapping="Wrap" Text="Chưa có lượt · Classifier: NOT RUN"/></ScrollViewer>
           </StackPanel>
          </Expander>
+         <Expander DockPanel.Dock="Top" Header="Execution Verification / Semantic Review" Margin="0,0,0,6">
+          <StackPanel>
+           <CheckBox x:Name="ExecutionChecker" Content="Bật checker execution độc lập" Checked="CheckerToggleChanged" Unchecked="CheckerToggleChanged"/>
+           <CheckBox x:Name="SemanticReview" Content="Yêu cầu Semantic Review"/>
+           <TextBlock Text="Checker dùng provider/model/reasoning đang chọn; mỗi call là phiên mới." TextWrapping="Wrap"/>
+           <Button Content="Kiểm lại execution" Click="RefreshVerificationClick"/>
+           <Button Content="Audit Checker" Click="AuditCheckerClick"/>
+           <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto"><TextBlock x:Name="VerificationTrace" TextWrapping="Wrap" Text="Execution: NOT RUN · Checker: OFF · Semantic Review: NOT RUN"/></ScrollViewer>
+          </StackPanel>
+         </Expander>
          <DockPanel DockPanel.Dock="Top" x:Name="SessionBar" Margin="0,0,0,6">
           <Button Style="{StaticResource CmdButton}" Padding="8,4" MinHeight="26" Margin="4,0,0,0" Content="×" Click="CloseChat" DockPanel.Dock="Right" ToolTip="{DynamicResource Ui66}"/>
           <Button Style="{StaticResource CmdButton}" Padding="8,4" MinHeight="26" Margin="4,0,0,0" Content="{DynamicResource Ui67}" Click="NewChat" x:Name="NewButton" DockPanel.Dock="Right"/>

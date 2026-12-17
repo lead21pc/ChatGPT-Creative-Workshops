@@ -278,6 +278,7 @@ public partial class Host
                 new("model-plain",[],"")
             ]),
             async (req,ct)=>{
+                if(req.OutputSchema?["properties"]?["findings"]!=null)return new ProviderTurnResult(JsonSerializer.Serialize(new {status=(string?)req.OutputSchema["properties"]?["status"]?["enum"]?[0]=="CHECKER_CORRECT"?"CHECKER_CORRECT":"PASS",findings=Array.Empty<object>()}),req.Model);
                 if(req.OutputSchema!=null && !req.Edit)return new ProviderTurnResult(JsonSerializer.Serialize(new {selected_ids=Array.Empty<string>(),conditional_flags=new AntiDriftCatalog().Conditions.ToDictionary(k=>k,k=>"no"),short_reason="UI fixture"}),req.Model);
                 var r1=await req.OnToolCall!(new ToolCall("1","fth_route_plan",JsonSerializer.SerializeToNode(new {direct=Array.Empty<string>(),conditions=new {},basis="ui-test"})!),ct);
                 Require(r1.Success,"UI provider route");
@@ -326,13 +327,22 @@ public partial class Host
             Models.SelectedItem=Models.Items.Cast<ProviderModel>().Single(m=>m.Name=="model-plain");
             Require(Efforts.Visibility==Visibility.Collapsed && !Efforts.IsEnabled,"Model without reasoning hides/disables Reasoning selector");
 
+            Require(chat!.Verification.CheckerState(false)=="OFF","Checker defaults OFF");
+            ExecutionChecker.IsChecked=true;
             Input.Text="Kiểm thử provider UI";
             await Run(Chat);
             Require(chat!.Log.Any(m=>Message.IsAssistant(m.Role) && m.Text=="**ui-provider-ok**"),"Provider A semantic turn succeeds without reasoning");
 
+            Require(chat!.Verification.Deterministic?.Status=="PASS" && chat.Verification.Checker?.Status=="PASS" && chat.Verification.Semantic==null,"UI separates deterministic/checker PASS from semantic NOT RUN");
+            RefreshVerificationClick(this,new());
+            Require(chat.Verification.CheckerState(true)=="PASS","UI deterministic refresh preserves healthy checker binding");
+            await Run(AuditCurrentChecker);
+            Require(chat.Verification.Meta?.Status=="CHECKER_CORRECT","UI Audit Checker uses original report");
             AntiDriftGate.IsChecked=false;
             var controlledEdit=await Ask("Controlled fixture",true);
             Require((string?)JsonNode.Parse(controlledEdit)?["replacement"]=="controlled","Controlled apply creates JSON in same ACK-gated primary turn");
+            Require(chat!.Verification.Semantic?.Status=="PASS" && chat.Verification.Deterministic?.Status=="PASS","Controlled apply operation automatically runs separate semantic review");
+            ExecutionChecker.IsChecked=false;
             Draft.Text="Canon fixture";
             AntiDriftGate.IsChecked=false;
             await AcceptCanonControlled();

@@ -11,9 +11,12 @@ record Message(string Role,string Text)
 
 sealed class Conversation(string title,ProviderModel? model,int? number=null,string? providerId=null,string? providerName=null)
 {
+    public TurnEvidenceSnapshot? Evidence;
+    public VerificationState Verification {get;set;}=new();
     public TurnControlState? ControlState;
     public string ControlTraceJson="Chưa có lượt · Classifier: NOT RUN";
     public Action<object>? ControlChanged;
+    public Action? VerificationChanged;
     public string? ProviderId=providerId;
     public string? ProviderName=providerName;
     public string Title=>number is int n
@@ -110,6 +113,7 @@ public partial class Host
         }
         Input.Text=chat.Draft;Input.IsUndoEnabled=false;Input.IsUndoEnabled=true;
         ControlTrace.Text=chat.ControlTraceJson;
+        VerificationTrace.Text=chat.Verification.Display(ExecutionChecker.IsChecked==true);
         RenderChat();
     }
     void RenderChat()
@@ -329,18 +333,21 @@ public partial class Host
         }
         if(chat!=null) {
             var owner=chat;
+            owner.VerificationChanged=()=>Dispatcher.Invoke(()=>{if(ReferenceEquals(chat,owner))VerificationTrace.Text=owner.Verification.Display(ExecutionChecker.IsChecked==true);});
             owner.ControlChanged=state=>Dispatcher.Invoke(()=>{
+                VerificationTrace.Text=owner.Verification.Display(ExecutionChecker.IsChecked==true);
                 owner.ControlTraceJson=JsonSerializer.Serialize(state,new JsonSerializerOptions{WriteIndented=true});
                 if(ReferenceEquals(chat,owner))ControlTrace.Text=owner.ControlTraceJson;
             });
         }
         if(edit) {
-            var preflight=new Conversation("Controlled authoring apply",model,providerId:client.Id){ControlChanged=chat?.ControlChanged};
+            var preflight=new Conversation("Controlled authoring apply",model,providerId:client.Id){ControlChanged=chat?.ControlChanged,VerificationChanged=chat?.VerificationChanged};
+            if(chat!=null)chat.Verification=preflight.Verification;
             try {return await Semantic.RunTurnAsync(client,Current.Root,model,level,prompt,false,preflight,ct,stateDirectory:stateDirectoryOverride,
-                controlOptions:new(true,FthOperation.ControlledAuthoringApply,ControlPins.Text.Split(',',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries)));}
-            finally {preflight.StateStore?.Dispose();}
+                controlOptions:new(true,FthOperation.ControlledAuthoringApply,ControlPins.Text.Split(',',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries)),verificationOptions:new(ExecutionChecker.IsChecked==true,SemanticReview.IsChecked==true));}
+            finally {if(chat!=null)chat.Evidence=preflight.Evidence;preflight.StateStore?.Dispose();}
         }
-        return await Semantic.RunTurnAsync(client,Current.Root,model,level,prompt,edit,edit?null:chat,ct,stream,stateDirectory:stateDirectoryOverride,history:history,controlOptions:new(AntiDriftGate.IsChecked==true,operation,ControlPins.Text.Split(',',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries)));
+        return await Semantic.RunTurnAsync(client,Current.Root,model,level,prompt,edit,edit?null:chat,ct,stream,stateDirectory:stateDirectoryOverride,history:history,controlOptions:new(AntiDriftGate.IsChecked==true,operation,ControlPins.Text.Split(',',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries)),verificationOptions:new(ExecutionChecker.IsChecked==true,SemanticReview.IsChecked==true));
     }
 
     async Task Chat(CancellationToken ct=default)

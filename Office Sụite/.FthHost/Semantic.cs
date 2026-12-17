@@ -69,7 +69,8 @@ static class Semantic
         Action<string>? stream=null,
         string? stateDirectory=null,
         IReadOnlyList<ProviderMessage>? history=null,
-        ControlOptions? controlOptions=null)
+        ControlOptions? controlOptions=null,
+        VerificationOptions? verificationOptions=null)
     {
         if(provider.Capabilities.ReasoningControl && model.HasReasoning) {
             if(!string.IsNullOrEmpty(reasoning) && !model.ReasoningLevels.Contains(reasoning))
@@ -111,6 +112,7 @@ static class Semantic
         var control=new TurnControlState(controlOptions??new(false,FthOperation.Discussion,[]),provider.Id,model.Name,reasoning,prompt);
         var previousControl=session.ControlState;
         session.ControlState=control;
+        session.Verification.BeginTurn(control.TurnId);
         session.ControlChanged?.Invoke(control.Trace(1,Array.Empty<object>()));
         try {
             var classification=TurnControlState.Classify(provider,model,reasoning,root,prompt,control,ct);
@@ -121,6 +123,7 @@ static class Semantic
             session.StateStore??=new(root,stateDirectory);
             var failed=control.Snapshot(1,Array.Empty<object>(),Array.Empty<object>(),null);
             session.StateStore.Save("evidence",failed.EvidenceSha256,failed,"CONTROL_BLOCKED");
+            VerificationRunner.RecordFailure(session,failed,root);
             session.ControlChanged?.Invoke(control.Trace(1,Array.Empty<object>()));
             throw;
         }
@@ -169,7 +172,9 @@ static class Semantic
                 session.Thread=null;
                 throw new IOException(Ui.Text("Bộ điều khiển FTH đã đổi trong lượt; mở lượt mới để đọc lại căn cứ."));
             }
-            return runtime.Complete(currentBinding);
+            var answer=runtime.Complete(currentBinding);
+            await VerificationRunner.RunAsync(provider,model,reasoning,root,session,verificationOptions??new(),ct);
+            return answer;
         } catch(Exception ex) {
             control.Block(ex);
             if(ex is OperationCanceledException)session.Thread=null;
@@ -180,6 +185,7 @@ static class Semantic
             session.StateStore??=new(root,stateDirectory);
             var failed=control.Snapshot(1,session.Delivery?.FrozenEvidence()??Array.Empty<object>(),new[]{ex.Message},null);
             session.StateStore.Save("evidence",failed.EvidenceSha256,failed,"CONTROL_TURN_BLOCKED");
+            VerificationRunner.RecordFailure(session,failed,root);
             session.ControlChanged?.Invoke(control.Trace(1,Array.Empty<object>()));
             throw;
         }
