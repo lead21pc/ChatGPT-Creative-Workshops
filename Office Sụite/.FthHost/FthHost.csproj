@@ -8,6 +8,10 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="AntiDriftCatalog.json" />
+    <EmbeddedResource Include="SemanticPayloads/*.md" />
+    <EmbeddedResource Include="ModelPolicy.md" />
+    <EmbeddedResource Include="AuthoringPolicy.md" />
+    <Content Include="Fixtures/SemanticMigration.json" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="YamlDotNet" Version="16.3.0" />
     <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="3.50.3" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.0" />

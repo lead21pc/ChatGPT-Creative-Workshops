@@ -1,168 +1,164 @@
+enum TurnStage { ADMISSION, CLASSIFYING, PLANNING, LOADING, PACKAGE_PENDING, EXECUTING, REENTRY, SUBMITTED, COMPLETE, BLOCKED, INTERRUPTED }
+enum TurnOutcome { COMPLETE, PARTIAL, BLOCKED, INTERRUPTED }
 sealed class SemanticRuntime:IDisposable
 {
     readonly string root,binding,session,epoch,thread,turn,prompt;
-    readonly int generation;
-    readonly bool allowCrossTurnReuse;
+    int generation;
     readonly SemanticStateStore store;
     readonly RoutingCatalog catalog;
     readonly RoutingControl route;
-    readonly SemanticDelivery delivery;
-    string? pendingAnswer;
-    int pendingRevision;
-    bool invalid,accepted,issueFallback;
-    int validatedRevision;
-    string IssueRevisionKey=>turn+":"+route.Revision;
+    SemanticDelivery delivery;
     readonly Conversation conversation;
-    readonly TurnControlState? controls;
-    readonly List<object> controlEvents=[];
-    void RequireIssueFull(string reason)
-    {
-        issueFallback=true;pendingAnswer=null;pendingRevision=0;Answer=null;
-        store.Save("requirement",turn+":"+route.Revision+":92-full-fallback",new {session,epoch,route.Revision,source=IssueSource.PathName,reason},"ISSUE_FULL_FALLBACK");
-    }
-    static ToolSpec Spec(string name,object properties,string[] required)=>new(
-        name,
-        "Giao thức FTH; phải hoàn thành trước câu trả lời.",
-        JsonSerializer.SerializeToNode(new {type="object",properties,required,additionalProperties=false})!.AsObject());
-    static ToolSpec SourceReadSpec()=>new(
-        "fth_read_source",
-        "Đọc nguồn local chính xác FULL_FILE. Không tìm kiếm hoặc thay thế nguồn. Lỗi chặn phần suy luận phụ thuộc.",
-        JsonSerializer.SerializeToNode(new {type="object",properties=new {relative_path=new {type="string"},read_mode=new {type="string",@enum=new[]{"FULL_FILE"}}},required=new[]{"relative_path","read_mode"},additionalProperties=false})!.AsObject());
+    readonly IReadOnlyList<ProviderMessage> reference;
+    readonly TurnControlState controls;
+    readonly List<object> events=[];
+    readonly List<(string Id,string Token)> packageReceipts=[];
+    string? packageId,packageToken,pendingAnswer;
+    string? plannerRaw,preparedPackage,plannerIssueHash,plannerObservedIssueHash;
+    readonly string modelInstructions;
+    int validatedRevision;
+    bool accepted,invalid,packageAck,issueFallback;
+    OperationState? operation;
+    public TurnStage Stage {get;private set;}=TurnStage.ADMISSION;
+    public TurnOutcome Outcome {get;private set;}=TurnOutcome.PARTIAL;
+    public string? InformationNeed {get;private set;}
+    public string? Answer {get;private set;}
+    public int Revision=>route.Revision;
+    string RevisionKey=>turn+":"+Revision;
+    static ToolSpec Spec(string name,object properties,string[] required)=>new(name,"Host control-plane contract.",JsonSerializer.SerializeToNode(new {type="object",properties,required,additionalProperties=false})!.AsObject());
     public static ToolSpec[] ToolSpecs=>[
-        SourceReadSpec(),
-        Spec("fth_route_plan",new {direct=new {type="array",items=new {type="string"}},conditions=new {type="object",additionalProperties=new {type="boolean"}},basis=new {type="string"},cancel_revision=new {type="boolean"},required_sources=new {type="array",items=new {type="string"}},required_issue_scopes=new {type="array",items=new {type="string"}},issue_coverage=new {type="string",@enum=new[]{"narrow","full","uncertain"}}},["direct","conditions","basis"]),
-        Spec("fth_list_issue_groups",new {},[]),
-        Spec("fth_read_issue_group",new {address=new {type="string"}},["address"]),
-        Spec("fth_source_next",new {delivery_id=new {type="string"}},["delivery_id"]),
-        Spec("fth_source_ack",new {delivery_id=new {type="string"},terminal_token=new {type="string"}},["delivery_id","terminal_token"]),
+        Spec("fth_package_ack",new {package_id=new {type="string"},revision=new {type="integer"},terminal_token=new {type="string"}},["package_id","revision","terminal_token"]),
+        Spec("fth_information_need",new {need=new {type="string"}},["need"]),
         Spec("fth_submit_answer",new {revision=new {type="integer"},answer=new {type="string"}},["revision","answer"])
     ];
     public static object[] Tools=>ToolSpecs.Select(t=>(object)new {type="function",name=t.Name,description=t.Description,inputSchema=t.InputSchema}).ToArray();
-    public string? Answer {get;private set;}
-    public SemanticRuntime(string root,Conversation c,string binding,string thread,string prompt,string? stateDirectory=null,bool allowCrossTurnReuse=true,TurnControlState? controls=null)
+    public SemanticRuntime(string root,Conversation c,string binding,string thread,string prompt,string? stateDirectory=null,TurnControlState? controls=null,IReadOnlyList<ProviderMessage>? reference=null,string? modelInstructions=null)
     {
-        this.controls=controls;conversation=c;this.prompt=prompt;this.root=root;this.binding=binding;this.thread=thread;this.allowCrossTurnReuse=allowCrossTurnReuse;
-        session=c.SemanticId;epoch=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(binding)));turn=controls?.TurnId??Guid.NewGuid().ToString("N");
-        store=c.StateStore??=new(root,stateDirectory);catalog=new(root);route=new(catalog,controls);
-        var prior=store.Load("session",session);generation=(int?)prior?["generation"]??0;
-        // Continuity is deliberately not inferred after a process restart or reconnect, or when provider lacks continuity guarantee.
-        bool newGen=!allowCrossTurnReuse || c.Delivery==null || c.DeliveryThread!=thread || c.DeliveryBinding!=binding;
-        if(newGen){generation++;c.Delivery=new(root,store,session,epoch,thread,generation);c.DeliveryThread=thread;c.DeliveryBinding=binding;}
-        delivery=c.Delivery!;
-        store.SaveMany(
-            ("session",session,new {root,binding,epoch,thread,generation,status="ACTIVE"},newGen?"SESSION_GENERATION_START":"SESSION_REUSE"),
-            ("turn",turn,new {session,epoch,prompt,status="IN_PROGRESS"},"TURN_START"));
+        this.modelInstructions=modelInstructions??Semantic.Instructions(root);this.reference=reference??[];this.root=root;conversation=c;this.binding=binding;this.thread=thread;this.prompt=prompt;
+        this.controls=controls??new(new(false,FthOperation.Discussion,[]),c.ProviderId??"fixture",c.Model?.Name??"fixture","",prompt);
+        turn=this.controls.TurnId;session=c.SemanticId;epoch=AntiDriftCatalog.Digest(binding);
+        store=c.StateStore??=new(root,stateDirectory);catalog=new(root);route=new(catalog,this.controls);
+        generation=((int?)store.Load("session",session)?["generation"]??0)+1;
+        delivery=new(root,store,session,epoch,thread,generation);
+        store.Save("turn",turn,new {session,status="IN_PROGRESS",revision=Revision},"TURN_START");
+        store.Save("session",session,new {root,binding,thread,generation,status="ACTIVE"},"SESSION_GENERATION_START");Publish();
     }
-    public void Invalidate()
+    public void BeginPlanning(OperationState state)
     {
-        invalid=true;pendingAnswer=null;pendingRevision=0;
-        conversation.Delivery=null;conversation.DeliveryThread=null;conversation.DeliveryBinding=null;conversation.Thread=null;
-        store.Save("session",session,new {root,binding,epoch,thread,generation=generation+1,status="NEEDS_REHYDRATION"},"CONTEXT_INVALIDATE");
+        if(Stage is not (TurnStage.ADMISSION or TurnStage.REENTRY))throw new IOException("Sai stage admission/planning.");
+        state.Admit();operation=state;
+        if(state.GateRequired && !controls.Enabled)throw new IOException("Controlled operation cần gate ON.");
+        Stage=TurnStage.CLASSIFYING;
+        if(controls.Enabled && (controls.Classifier!="ACCEPTED" || controls.ClassifierReceipt==null))throw new IOException("Classifier chưa hoàn tất.");
+        Stage=TurnStage.PLANNING;Publish();
+    }
+    public string Prepare(SourcePlan plan,string raw,string? expectedIssueHash=null,bool discoveryObserved=true)
+    {
+        if(Stage!=TurnStage.PLANNING || operation==null)throw new IOException("Source planning chưa được admission.");
+        // Revalidate ở ranh giới Host, không tin object do caller dựng.
+        plan=SourcePlanner.Validate(raw,catalog,operation);plannerRaw=raw;
+        if(operation.RequiresControlled(plan.CurrentRequired) && !controls.Enabled){Block("Biến đổi phụ thuộc current lore cần gate ON và classifier.");throw new IOException("Controlled source transition required.");}
+        if(plan.Gaps.Length>0){Block("Decisive source gap: "+string.Join("; ",plan.Gaps));throw new IOException("Source package bị chặn bởi decisive gap.");}
+        plannerIssueHash=plan.CurrentRequired?expectedIssueHash:null;
+        if(plan.CurrentRequired){catalog.Validate(root);if(plannerIssueHash!=null){plannerObservedIssueHash=RuntimeResource.Hash(root,IssueSource.PathName);if(plannerObservedIssueHash!=plannerIssueHash){Block("Issue discovery đã đổi sau planning.");throw new IOException("Stale source-planning discovery.");}}}
+        bool discoveryFallback=plan.CurrentRequired && plan.IssueCoverage=="narrow" && !discoveryObserved;
+        route.Apply(discoveryFallback?plan with {IssueCoverage="full"}:plan,packageId!=null);InformationNeed=null;pendingAnswer=null;packageAck=false;issueFallback=discoveryFallback;packageReceipts.Clear();
+        generation++;delivery=new(root,store,session,epoch,thread,generation);Stage=TurnStage.LOADING;
+        var resources=new List<object>();
+        void Collect(object first) {
+            var chunks=new List<JsonNode>();var chunk=JsonSerializer.SerializeToNode(first)!;
+            if((bool?)chunk["reused"]==true)throw new IOException("Package revision mới không được bỏ delivery proof.");
+            while(true){chunks.Add(chunk.DeepClone());if((bool?)chunk["is_last"]==true)break;chunk=JsonSerializer.SerializeToNode(delivery.Next(new JsonObject {["delivery_id"]=(string)chunk["delivery_id"]!},RevisionKey))!;}
+            packageReceipts.Add(((string)chunk["delivery_id"]!,(string)chunk["terminal_token"]!));
+            var sourceId=(string)chunk["source_id"]!;var truthStatus=sourceId.StartsWith("@control/",StringComparison.Ordinal)?"SEMANTIC_POLICY_NOT_CANON":sourceId is "90_DESIGN_HISTORY_AND_RECONSIDERATIONS.md" or "93_SUPERSEDED_IDEAS.md"?"HISTORICAL_PROVENANCE_ONLY":"CURRENT_SOURCE_CONTENT_NOT_AUTOMATIC_CANON";
+            resources.Add(new {source_id=sourceId,truth_status=truthStatus,chunks});
+        }
+        try {
+            foreach(var path in route.Required.Order())Collect(delivery.Read(new JsonObject {["relative_path"]=path,["read_mode"]="FULL_FILE"}));
+            if(plan.CurrentRequired && route.IssueCoverage=="narrow") {
+                try {
+                    var source=new IssueSource(root);
+                    foreach(var scope in route.IssueScopes)_=source.Closure(scope);
+                    Collect(delivery.IssueCatalog());
+                    // Discovery acknowledgement ở package terminal; group loading không tự nhận discovery đã đọc.
+                    foreach(var scope in route.IssueScopes)Collect(delivery.PreparedIssueGroup(scope,RevisionKey));
+                }catch(IOException) {
+                    issueFallback=true;route.Required.Add(IssueSource.PathName);Collect(delivery.Read(new JsonObject {["relative_path"]=IssueSource.PathName,["read_mode"]="FULL_FILE"}));
+                }
+            }
+            packageId=Guid.NewGuid().ToString("N");packageToken=Guid.NewGuid().ToString("N");Stage=TurnStage.PACKAGE_PENDING;
+            var package=JsonSerializer.Serialize(new {user_request=prompt,conversation_reference=reference,conversation_reference_status="NOT_CANON_EVIDENCE",operation,revision=Revision,truth_state=new {anti_drift=controls.Enabled?"ON":"OFF",classifier=controls.Classifier,verification_scope=controls.Enabled?"CONTROLLED_PACKAGE":"UNCONTROLLED",source_status="CURRENT_PACKAGE_NOT_CANON_AUTHORITY",unknown="PRESERVED",canon_authority="USER_ONLY",history_scope=plan.HistoryNeed},active_controls=controls.Decision?.Expanded??[],sources=resources,package_id=packageId,terminal_token=packageToken});
+            if(package.Length>2000000)throw new IOException("Source package vượt giới hạn; không cắt nội dung.");
+            preparedPackage=PreparedPackageEvidence.Encode(package);
+            events.Add(new {tool="HOST_PACKAGE_PREPARE",revision=Revision,package_id=packageId,package_hash=AntiDriftCatalog.Digest(package),planner_raw=raw});Publish();return package;
+        }catch(Exception ex){Block(ex.Message);throw;}
     }
     public ToolResult DispatchTool(string name,JsonNode args)
     {
         try {
-            if(accepted)throw new IOException("Answer đã commit; không sửa route sau nghiệm thu.");
-            if(invalid)throw new IOException("Ngữ cảnh đã mất liên tục; mở lượt mới.");
+            if(accepted || invalid || Stage is TurnStage.BLOCKED or TurnStage.INTERRUPTED)throw new IOException("Lượt đã đóng hoặc bị chặn.");
             object result;
-            switch(name){
-                case "fth_route_plan":
-                    pendingAnswer=null;pendingRevision=0;Answer=null;result=route.Declare(args);
-                    object routeState=new {session,epoch,prompt,route.Revision,route.Direct,route.Active,route.Required,route.Judgments,route.IssueCoverage,route.IssueScopes,issueFallback,status="ROUTED"};
-                    var writes=new List<(string,string,object,string)>{("turn",turn,routeState,route.LastEvent)};
-                    foreach(var judgment in route.Judgments)writes.Add(("condition",turn+":"+route.Revision+":"+judgment.Key,new {session,epoch,route.Revision,condition=judgment.Key,value=judgment.Value},"CONDITION_JUDGMENT"));
-                    foreach(var required in route.Required)writes.Add(("requirement",turn+":"+route.Revision+":"+required,new {session,epoch,route.Revision,source=required},"DEPENDENCY_REQUIRE"));
-                    foreach(var scope in route.IssueScopes)writes.Add(("requirement",turn+":"+route.Revision+":issue:"+scope,new {session,epoch,route.Revision,scope},"ISSUE_SCOPE_REQUIRE"));
-                    store.SaveMany(writes.ToArray());break;
-                case "fth_list_issue_groups":result=delivery.IssueCatalog();break;
-                case "fth_read_issue_group":
-                    var address=(string?)args["address"]??throw new IOException("Thiếu address.");
-                    if(!route.Declared || route.IssueCoverage!="narrow" || !route.IssueScopes.Contains(address))throw new IOException("Scope chưa khai trong route narrow.");
-                    result=delivery.IssueGroup(address,IssueRevisionKey);break;
-                case "fth_read_source":
-                    var rawPath=(string?)args["relative_path"]??throw new IOException("Thiếu đường dẫn.");
-                    var canonicalPath=Path.GetRelativePath(root,Semantic.Source(root,rawPath)).Replace('\\','/');
-                    if(controls!=null && canonicalPath.StartsWith("Anti-Drift Source/",StringComparison.OrdinalIgnoreCase) && !Semantic.Controls.Contains(canonicalPath) &&
-                        !(controls.Decision?.Expanded??[]).Any(id=>controls.Catalog.Resource(id)==canonicalPath))
-                        throw new IOException("Nguồn control chưa được Host kích hoạt.");
-                    if(catalog.FindNodeIdByPath(canonicalPath) is string nodeId && (!route.Declared || !(controls!=null && controls.Catalog.Controls.ContainsKey(nodeId)?(controls.Decision?.Expanded??[]).Contains(nodeId):route.Active.Contains(nodeId))))
-                        throw new IOException($"Nguồn {canonicalPath} ({nodeId}) thuộc catalog; phải khai báo trong fth_route_plan(direct) trước khi đọc.");
-                    if(canonicalPath==IssueSource.PathName && route.IssueCoverage=="narrow")RequireIssueFull("Model yêu cầu FULL_FILE tường minh.");
-                    result=delivery.Read(args);break;
-                case "fth_source_next":result=delivery.Next(args,IssueRevisionKey);break;
-                case "fth_source_ack":result=delivery.Ack(args,IssueRevisionKey);break;
+            switch(name) {
+                case "fth_package_ack":
+                    if((string?)args["package_id"]!=packageId || (int?)args["revision"]!=Revision || (string?)args["terminal_token"]!=packageToken)throw new IOException("Package ACK sai terminal/revision/stage.");
+                    if(packageAck && Stage is TurnStage.EXECUTING or TurnStage.SUBMITTED){Validate(Revision);result=new {acked=true,reused=true,revision=Revision};break;}
+                    if(Stage!=TurnStage.PACKAGE_PENDING)throw new IOException("Package ACK sai stage.");
+                    try {foreach(var receipt in packageReceipts)delivery.Ack(new JsonObject {["delivery_id"]=receipt.Id,["terminal_token"]=receipt.Token},RevisionKey);}
+                    catch(Exception ex){Block(ex.Message);throw;}
+                    packageAck=true;Stage=TurnStage.EXECUTING;result=new {acked=true,revision=Revision};break;
+                case "fth_information_need":
+                    if(Stage!=TurnStage.EXECUTING)throw new IOException("InformationNeed cần package hiện hành đã ACK.");
+                    var need=(string?)args["need"];if(string.IsNullOrWhiteSpace(need) || need.Length>4000)throw new IOException("InformationNeed không hợp lệ.");
+                    InformationNeed=need;pendingAnswer=null;packageAck=false;Stage=TurnStage.REENTRY;Outcome=TurnOutcome.PARTIAL;
+                    result=new {reentry_pending=true,publish_dependent_conclusion=false,revision=Revision};break;
                 case "fth_submit_answer":
-                    int rev=(int?)args["revision"]??0;
-                    Validate(rev);validatedRevision=rev;
+                    int revision=(int?)args["revision"]??0;Validate(revision);
                     var answer=(string?)args["answer"];if(string.IsNullOrWhiteSpace(answer))throw new IOException("Answer rỗng.");
-                    store.Save("turn",turn,new {session,epoch,prompt,revision=rev,answer,status="PENDING_SUBMISSION"},"SUBMIT_PENDING");
-                    pendingAnswer=answer;pendingRevision=rev;
-                    result=new {pending=true,revision=rev};break;
-                default:throw new IOException("Công cụ không được phép.");
+                    store.Save("turn",turn,new {session,status="PENDING_SUBMISSION",stage="SUBMITTED",revision,pending_answer_hash=AntiDriftCatalog.Digest(answer)},"SUBMIT_PENDING");
+                    pendingAnswer=answer;validatedRevision=revision;Stage=TurnStage.SUBMITTED;result=new {pending=true,revision};break;
+                default:throw new IOException("Công cụ đã retire hoặc không được phép: "+name);
             }
-            controlEvents.Add(new {tool=name,args=args.ToJsonString(),success=true,result=JsonSerializer.Serialize(result)});
-            PublishControls();
-            return new("",true,JsonSerializer.Serialize(result));
-        }catch(Exception ex){
-            if(name is "fth_list_issue_groups" or "fth_read_issue_group" || name=="fth_submit_answer" && route.IssueCoverage=="narrow")RequireIssueFull(ex.Message);
-            controlEvents.Add(new {tool=name,args=args.ToJsonString(),success=false,error=ex.Message});
-            PublishControls();
-            store.Save("rejection",turn,new {tool=name,error=ex.Message},name=="fth_submit_answer"?"SUBMIT_REJECT":"TOOL_REJECT");
-            return new("",false,ex.Message+(issueFallback?" Yêu cầu đọc và ACK 92 FULL_FILE; scoped không đủ căn cứ.":""));
-        }
+            events.Add(new {tool=name,args=args.ToJsonString(),success=true,result=JsonSerializer.Serialize(result)});Publish();return new("",true,JsonSerializer.Serialize(result));
+        }catch(Exception ex){events.Add(new {tool=name,args=args.ToJsonString(),success=false,error=ex.Message});Publish();return new("",false,ex.Message);}
     }
-    public object Dispatch(string name,JsonNode args)
-    {
-        var r=DispatchTool(name,args);
-        return new {success=r.Success,contentItems=new[]{new {type="inputText",text=r.Content}}};
-    }
-    string[] RequiredFullFiles()
-    {
-        bool bootstrap=route.Direct.Count>0 || route.Active.Count>0 || route.Required.Contains("91_RECONCILIATION_RECORD.md") || (controls?.Decision?.Expanded.Length??0)>0;
-        return Semantic.Controls.Take(2).Concat(bootstrap?new[]{Semantic.Controls[2],"00_AETHERFIRE_CONSOLIDATION_INDEX.md"}:Array.Empty<string>()).Concat(route.Required)
-            .Concat((bootstrap || route.IssueScopes.Count>0) && (issueFallback || route.IssueCoverage!="narrow")?new[]{IssueSource.PathName}:Array.Empty<string>()).Distinct().Order().ToArray();
-    }
+    public object Dispatch(string name,JsonNode args){var r=DispatchTool(name,args);return new {success=r.Success,contentItems=new[]{new {type="inputText",text=r.Content}}};}
     void Validate(int revision)
     {
-        if(invalid || !route.Declared || route.Revision!=revision || route.Missing.Length!=0)throw new IOException("Route/revision/judgments chưa hoàn tất.");
-        catalog.Validate(root);
-        bool needsBootstrap=route.Direct.Count>0 || route.Active.Count>0 || route.Required.Contains("91_RECONCILIATION_RECORD.md") || (controls?.Decision?.Expanded.Length??0)>0;
-        foreach(var path in RequiredFullFiles())if(!delivery.Satisfied(path))throw new IOException("Thiếu delivery/ACK: "+path);
-        if(needsBootstrap || route.IssueScopes.Count>0) {
-            if(issueFallback || route.IssueCoverage!="narrow") {
-                if(!delivery.Satisfied(IssueSource.PathName))throw new IOException("Thiếu 92 FULL_FILE ACK.");
-                return;
-            }
-            if(!delivery.IssueSatisfied("","",true))throw new IOException("Thiếu discovery ACK hoặc stale.");
-            foreach(var scope in route.IssueScopes)if(!delivery.IssueSatisfied(scope,IssueRevisionKey))throw new IOException("Thiếu/stale scoped ACK: "+scope);
+        if(invalid || !route.Declared || revision!=Revision || !packageAck || Stage is not (TurnStage.EXECUTING or TurnStage.SUBMITTED or TurnStage.COMPLETE))throw new IOException("Submit/Complete stage, package ACK hoặc revision chưa hợp lệ.");
+        try {
+        operation!.Admit();if(operation.RequiresControlled(route.SourcePlan!.CurrentRequired) && (!controls.Enabled || controls.Classifier!="ACCEPTED"))throw new IOException("Controlled gate chưa hoàn tất.");
+        if(route.SourcePlan!.CurrentRequired){catalog.Validate(root);if(plannerIssueHash!=null && RuntimeResource.Hash(root,IssueSource.PathName)!=plannerIssueHash)throw new IOException("Planner discovery generation đã stale.");}foreach(var id in controls.Decision?.Expanded??[])_=controls.Catalog.Payload(id);
+        foreach(var path in route.Required)if(!delivery.Satisfied(path))throw new IOException("Thiếu FULL_FILE/ACK/freshness: "+path);
+        if(route.SourcePlan!.CurrentRequired && route.IssueCoverage=="narrow" && !issueFallback) {
+            if(!delivery.IssueSatisfied("","",true))throw new IOException("Thiếu discovery ACK.");
+            foreach(var scope in route.IssueScopes)if(!delivery.IssueSatisfied(scope,RevisionKey))throw new IOException("Thiếu issue closure ACK/revision.");
         }
+        }catch(Exception ex){Block(ex.Message);throw;}
     }
     public string Complete(string currentBinding)
     {
-        if(currentBinding!=binding)throw new IOException("Binding đã đổi.");
-        if(accepted && Answer!=null){Validate(route.Revision);return Answer;}
-        if(pendingAnswer==null)throw new IOException("Chưa submit answer được nghiệm thu.");
-        Validate(pendingRevision);validatedRevision=pendingRevision;
-        store.SaveMany(
-            ("turn",turn,new {session,epoch,prompt,revision=pendingRevision,answer=pendingAnswer,status="ACCEPTED"},"SUBMIT_ACCEPT"),
-            ("chat",session,new {id=session,title=conversation.Title,provider=conversation.ProviderId,model=conversation.Model?.Name,log=conversation.Log.Concat(new[]{new Message(Message.Assistant,pendingAnswer)})},"ANSWER_COMMIT"));
-        Answer=pendingAnswer;accepted=true;PublishControls();return Answer;
+        if(currentBinding!=binding || pendingAnswer==null)throw new IOException("Chưa có output hợp lệ hoặc binding đã đổi.");
+        if(accepted && Answer!=null){Validate(Revision);return Answer;}
+        Validate(Revision);validatedRevision=Revision;var answer=pendingAnswer;
+        store.SaveMany(("turn",turn,new {session,status="ACCEPTED",outcome="COMPLETE",answer,revision=Revision},"SUBMIT_ACCEPT"),("chat",session,new {id=session,title=conversation.Title,provider=conversation.ProviderId,model=conversation.Model?.Name,log=conversation.Log.Concat(new[]{new Message(Message.Assistant,answer)})},"ANSWER_COMMIT"));
+        Answer=answer;accepted=true;Stage=TurnStage.COMPLETE;Outcome=TurnOutcome.COMPLETE;Publish();return Answer;
     }
-    void PublishControls()
+    public void Block(string reason){controls.Block(new IOException(reason));Stage=TurnStage.BLOCKED;Outcome=TurnOutcome.BLOCKED;pendingAnswer=null;store.Save("turn",turn,new {session,status="BLOCKED",reason,revision=Revision},"TURN_BLOCKED");Publish();}
+    public void Interrupt(string reason){controls.Block(new IOException(reason));Stage=TurnStage.INTERRUPTED;Outcome=TurnOutcome.INTERRUPTED;pendingAnswer=null;store.Save("turn",turn,new {session,status="INTERRUPTED",reason,revision=Revision},"TURN_INTERRUPTED");Publish();}
+    public void Invalidate(){invalid=true;conversation.Thread=null;store.Save("session",session,new {status="NEEDS_REHYDRATION",generation=generation+1},"CONTEXT_INVALIDATE");Block("Ngữ cảnh không còn liên tục.");}
+    void Publish()
     {
-        if(controls==null)return;
-        var sources=(controls.Decision?.Expanded??[]).Select(id=>new {id,path=controls.Catalog.Resource(id),delivery=delivery.ControlStatus(controls.Catalog.Resource(id)),ack=delivery.ControlStatus(controls.Catalog.Resource(id))=="ACK"}).ToArray();
-        conversation.ControlChanged?.Invoke(controls.Trace(route.Revision,sources));
-        var snapshot=controls.Snapshot(route.Revision,delivery.FrozenEvidence(),controlEvents,Answer,new {turn_id=turn,session,accepted,invalid,required_full_files=RequiredFullFiles(),validated_revision=validatedRevision,revision=route.Revision,binding,thread,generation,requirements=route.Required.Order().ToArray(),catalog_basis=catalog.Basis,issue_coverage=route.IssueCoverage,issue_scopes=route.IssueScopes.Order().ToArray(),issue_fallback=issueFallback});
-        conversation.Evidence=snapshot;conversation.Verification.SetEvidence(snapshot);
-        store.Save("evidence",snapshot.EvidenceSha256,snapshot,"TURN_EVIDENCE_SNAPSHOT");
+        var snapshot=controls.Snapshot(Revision,delivery.FrozenEvidence(),events,Answer,new {turn_id=turn,session,accepted,invalid,required_full_files=route.Required.Order().ToArray(),validated_revision=validatedRevision,revision=Revision,binding,thread,generation,requirements=route.Required.Order().ToArray(),catalog_basis=catalog.Basis,module_projection=catalog.Nodes.Values.Select(n=>new {n.Id,n.Path,n.Domain,available=!catalog.Unavailable.ContainsKey(n.Id)}).ToArray(),module_projection_role="OBSERVED_NAVIGATION_NOT_CANON_AUTHORITY",issue_coverage=route.IssueCoverage,issue_scopes=route.IssueScopes.Order().ToArray(),issue_fallback=issueFallback,stage=Stage.ToString(),outcome=Outcome.ToString(),operation,planner_raw=plannerRaw,planner_issue_hash=plannerIssueHash,planner_observed_issue_hash=plannerObservedIssueHash,prepared_package_gzip_base64=preparedPackage,model_instructions=modelInstructions,module_dependencies=catalog.Nodes.Values.ToDictionary(n=>n.Id,n=>n.Requires),node_dependency_fallbacks=catalog.NodeDependencies,package_id=packageId,package_ack=packageAck});
+        conversation.Evidence=snapshot;conversation.Verification.SetEvidence(snapshot);store.Save("evidence",snapshot.EvidenceSha256,snapshot,"TURN_EVIDENCE_SNAPSHOT");
+        var trace=JsonSerializer.SerializeToNode(controls.Trace(Revision,(controls.Decision?.Expanded??[]).Select(id=>new {id,path=controls.Catalog.Resource(id),delivery=delivery.ControlStatus(controls.Catalog.Resource(id)),ack=delivery.ControlStatus(controls.Catalog.Resource(id))=="ACK"}).ToArray()))!.AsObject();
+        trace["Stage"]=Stage.ToString();trace["Outcome"]=Outcome.ToString();trace["Operation"]=operation?.Kind;trace["Scope"]=operation?.Scope;
+        trace["Authorization"]=JsonSerializer.SerializeToNode(new {canon=operation?.CanonAuthorized??false,history=operation?.HistoryAuthorized??false,model_write=false});
+        conversation.ControlChanged?.Invoke(trace);
+
     }
     public void Dispose()
     {
-        PublishControls();
-        if(!accepted && controls!=null){controls.Block(new IOException("Lượt chưa nghiệm thu."));PublishControls();}
-        if(!accepted){try{store.Save("turn",turn,new {session,epoch,prompt,status="INTERRUPTED"},"TURN_INTERRUPTED");}catch{}}
-        if(!allowCrossTurnReuse){conversation.Delivery=null;conversation.DeliveryThread=null;conversation.DeliveryBinding=null;}
-        /* Delivery retained only when verified in-process continuity is supported; store lives with conversation. */
+        if(!accepted && Stage is not (TurnStage.BLOCKED or TurnStage.INTERRUPTED))Interrupt("Lượt chưa Complete.");
+        conversation.Delivery=null;conversation.DeliveryThread=null;conversation.DeliveryBinding=null;
     }
 }

@@ -269,9 +269,13 @@
          </Border>
          <Expander DockPanel.Dock="Top" Header="Anti-Drift · Control Trace" Margin="0,0,0,6">
           <StackPanel>
+           <TextBlock Text="Operation của lượt"/>
+           <ComboBox x:Name="OperationPicker"/>
+           <TextBlock Text="Operation có kiểm chứng sẽ buộc gate ON." TextWrapping="Wrap"/>
            <CheckBox x:Name="AntiDriftGate" Content="Anti-Drift ON" IsChecked="True"/>
            <TextBlock Text="Control ghim (ID, cách nhau bằng dấu phẩy)"/>
            <TextBox x:Name="ControlPins"/>
+           <CheckBox x:Name="HistoryAccess" Content="Cho phép đọc lịch sử trong scope lượt này"/>
            <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto"><TextBlock x:Name="ControlTrace" TextWrapping="Wrap" Text="Chưa có lượt · Classifier: NOT RUN"/></ScrollViewer>
           </StackPanel>
          </Expander>

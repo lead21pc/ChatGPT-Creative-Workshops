@@ -51,29 +51,22 @@ static class AntiDriftChecks
             var actualSnapshot=on.Snapshot(1,Array.Empty<object>(),Array.Empty<object>(),null);
             Check(actualSnapshot.EvidenceSha256==on.Snapshot(1,Array.Empty<object>(),Array.Empty<object>(),null).EvidenceSha256,"actual turn snapshot stable");
             Check(actualSnapshot.EvidenceSha256!=on.Snapshot(1,Array.Empty<object>(),new[]{"rejection"},null).EvidenceSha256,"actual turn rejection changes identity");
-            foreach(var op in Enum.GetValues<FthOperation>().Where(o=>o!=FthOperation.Discussion))Check(new ControlOptions(false,op,[]).Controlled,"operation forces gate "+op);
+            foreach(var op in Enum.GetValues<FthOperation>().Where(o=>o is not (FthOperation.Discussion or FthOperation.SeedExtraction or FthOperation.PrimitiveDecomposition)))Check(new ControlOptions(false,op,[]).Controlled,"operation forces gate "+op);
             var root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),@"CI Versioning Audit & Changelog\Project Feather Core");
-            var route=new RoutingControl(new RoutingCatalog(root),on);
-            JsonNode Plan(string[] ids,bool cancel=false)=>JsonSerializer.SerializeToNode(new {direct=ids,conditions=new {},basis="fixture",cancel_revision=cancel})!;
-            route.Declare(Plan([]));Check(route.Active.Count==0 && on.Decision!.Expanded.All(id=>route.Required.Contains(catalog.Resource(id))),"route preserves Host control union");
-            Reject(()=>route.Declare(Plan(["TW"])),"primary cannot add control");
-            route.Declare(Plan([],true));Check(route.Required.Contains(catalog.Resource("UNDIE")),"primary cancellation cannot remove pinned control");
+            var plan=new SourcePlan([],[],false,"full",[],"none",[]);
+            var planRaw=JsonSerializer.Serialize(new {modules=Array.Empty<string>(),sources=Array.Empty<string>(),current_required=false,issue_coverage="full",issue_scopes=Array.Empty<string>(),history_need="none",gaps=Array.Empty<string>()});
+            var route=new RoutingControl(new RoutingCatalog(root),on);route.Apply(plan,false);
+            Check(route.Active.Count==0 && on.Decision!.Expanded.All(id=>route.Required.Contains(catalog.Resource(id))),"Host control requirements remain separate from module graph");
+            Reject(()=>route.Declare(new JsonObject()),"primary cannot add control or cancel pin");
+            route.Apply(plan,true);Check(route.Required.Contains(catalog.Resource("UNDIE")),"new Host revision preserves pinned control");
             var dir=Path.Combine(AppContext.BaseDirectory,"..","..","..","obj","m2-"+Guid.NewGuid().ToString("N"));
-            var conversation=new Conversation("M2",model);
-            var binding=Semantic.Binding(root,"fixture",model.Name,"");
-            using(var runtime=new SemanticRuntime(root,conversation,binding,"thread","input",dir,true,on)) {
-                Check(runtime.DispatchTool("fth_route_plan",Plan([])).Success,"runtime accepts source-only plan");
-                Check(!runtime.DispatchTool("fth_submit_answer",JsonSerializer.SerializeToNode(new {revision=1,answer="premature"})!).Success,"controls require real delivery ACK");
-                foreach(var id in on.Decision!.Expanded) {
-                    var chunk=JsonNode.Parse(runtime.DispatchTool("fth_read_source",JsonSerializer.SerializeToNode(new {relative_path=catalog.Resource(id),read_mode="FULL_FILE"})!).Content)!;
-                    while((bool?)chunk["is_last"]!=true)chunk=JsonNode.Parse(runtime.DispatchTool("fth_source_next",new JsonObject {["delivery_id"]=(string)chunk["delivery_id"]!}).Content)!;
-                    Check(runtime.DispatchTool("fth_source_ack",new JsonObject {["delivery_id"]=(string)chunk["delivery_id"]!,["terminal_token"]=(string)chunk["terminal_token"]!}).Success,"control ACK "+id);
-                }
+            var conversation=new Conversation("M2",model);var binding=Semantic.Binding(root,"fixture",model.Name,"");
+            using(var runtime=new SemanticRuntime(root,conversation,binding,"thread","input",dir,on)) {
+                runtime.BeginPlanning(new(FthOperation.Discussion,"input",true,false,false));var package=JsonNode.Parse(runtime.Prepare(plan,planRaw))!;
+                Check(!runtime.DispatchTool("fth_submit_answer",JsonSerializer.SerializeToNode(new {revision=1,answer="premature"})!).Success,"controls require package terminal delivery ACK");
+                Check(runtime.DispatchTool("fth_package_ack",new JsonObject {["package_id"]=(string)package["package_id"]!,["revision"]=1,["terminal_token"]=(string)package["terminal_token"]!}).Success,"Host ACKs every complete control resource through package receipt");
             }
-            var saved=conversation.StateStore!.All("evidence");
-            Check(saved.Length>0,"immutable evidence persisted");
-            Check(saved.Select(n=>JsonNode.Parse((string)n["Json"]!)!).Any(n=>n["delivery_evidence"] is JsonArray a && a.Any(d=>(bool?)d?["Ack"]==true && !string.IsNullOrEmpty((string?)d?["content"]))),"snapshot embeds ACK and actual body independent of mutable path");
-            conversation.StateStore.Dispose();
+            Check(conversation.StateStore!.All("evidence").Length>0,"immutable evidence persisted");conversation.StateStore.Dispose();
             // Qualification contract fixtures: canned output tests mechanics, NOT live accuracy.
             var cases=new[]{("incidental mention","Một ca sĩ Undie được nhắc thoáng qua.",Raw([])),("material applicability","Salon Undie tự cấp quyền bắt giữ người rời hội.",Raw(["UNDIE"],"institutional_interface_material","yes")),("mixed-domain","Hợp đồng Undie tác động đến luật lệ hội.",Raw(["UNDIE"],"economic_mechanism_material","yes")),("uncertain","Quyền can thiệp của salon chưa rõ.",Raw(["UNDIE"],"institutional_interface_material","uncertain")),("negative/exclusion","Chỉ sửa dấu câu văn bản được cung cấp.",Raw([]))};
             foreach(var (name,input,raw) in cases){using var provider=new Fake(raw);var state=new TurnControlState(new(true,FthOperation.Discussion,[]),provider.Id,model.Name,"",input);TurnControlState.Classify(provider,model,"",root,input,state,default).GetAwaiter().GetResult();Check(state.Classifier=="ACCEPTED","qualification contract (canned): "+name);}

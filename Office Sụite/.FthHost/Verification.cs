@@ -39,6 +39,7 @@ static class ExecutionVerifier
             var n=JsonNode.Parse(snapshot.Json)!;
             Check(TurnEvidenceSnapshot.Create(n).EvidenceSha256==snapshot.EvidenceSha256,"snapshot_hash","/evidence/turn_id","Hash phải khớp nguyên snapshot canonical.");
             Check(binding.TurnId.Length>0 && binding.Revision>0 && binding.Provider.Length>0 && binding.Model.Length>0,"identity","/evidence/provider","Đủ turn/revision/provider/model.");
+            Check(n["rejection"]==null,"turn_not_blocked","/evidence/rejection","Lượt blocked không được gắn execution PASS.");
             var catalog=new AntiDriftCatalog();
             Check((string?)n["catalog_hash"]==catalog.Hash && (string?)n["catalog"]==catalog.Json,"package","/evidence/catalog_hash","Catalog của snapshot phải khớp package Host.");
             var gate=(string?)n["gate"];
@@ -46,7 +47,7 @@ static class ExecutionVerifier
             var pins=n["pinned_ids"]!.AsArray().Select(x=>(string)x!).ToArray();
             if(gate=="ON") {
                 var receipt=n["classifier_receipt"];
-                Check((string?)n["classifier_state"]=="ACCEPTED" && (bool?)receipt?["completed"]==true && (string?)receipt?["turn_id"]==binding.TurnId && (string?)receipt?["input_hash"]==AntiDriftCatalog.Digest((string?)n["user_input"]??"") && (string?)receipt?["raw_hash"]==AntiDriftCatalog.Digest((string?)n["classifier_raw"]??"") && (string?)receipt?["provider"]==binding.Provider && (string?)receipt?["actual_model"]==binding.Model && (string?)receipt?["requested_model"]==binding.Model && (string?)receipt?["reasoning"]==binding.Reasoning,"classifier_call","/evidence/classifier_receipt","Receipt call và identity classifier phải được Host xác nhận.");
+                Check((string?)n["classifier_state"]=="ACCEPTED" && (bool?)receipt?["completed"]==true && (string?)receipt?["turn_id"]==binding.TurnId && (string?)receipt?["input_hash"]==AntiDriftCatalog.Digest((string?)n["classifier_input"]??(string?)n["user_input"]??"") && (string?)receipt?["raw_hash"]==AntiDriftCatalog.Digest((string?)n["classifier_raw"]??"") && (string?)receipt?["provider"]==binding.Provider && (string?)receipt?["actual_model"]==binding.Model && (string?)receipt?["requested_model"]==binding.Model && (string?)receipt?["reasoning"]==binding.Reasoning,"classifier_call","/evidence/classifier_receipt","Receipt call và identity classifier phải được Host xác nhận.");
                 ControlDecision decision;
                 try {decision=catalog.Validate((string?)n["classifier_raw"]??"",pins);}
                 catch {Check(false,"classifier_schema","/evidence/classifier_raw","Validator M2 từ chối raw classifier result.");throw;}
@@ -54,12 +55,36 @@ static class ExecutionVerifier
                 Check(JsonNode.DeepEquals(JsonSerializer.SerializeToNode(decision.Selected),n["selected_ids"]) && JsonNode.DeepEquals(JsonSerializer.SerializeToNode(decision.Expanded),n["expanded_controls"]),"expansion","/evidence/expanded_controls","Selected/pinned/dependency closure phải khớp kết quả M2.");
                 Check(pins.All(decision.Expanded.Contains),"pinned","/evidence/pinned_ids","Pin phải nằm trong closure.");
             } else {
-                Check((string?)n["operation"]==nameof(FthOperation.Discussion) && (string?)n["classifier_state"]=="NOT RUN" && n["expanded_controls"]!.AsArray().Count==0,"uncontrolled","/evidence/gate","OFF chỉ xác minh execution không có control; không chứng minh semantic correctness.");
+                Check(Enum.TryParse<FthOperation>((string?)n["operation"],out var offOperation) && !OperationState.RequiresGate(offOperation) && (string?)n["classifier_state"]=="NOT RUN" && n["expanded_controls"]!.AsArray().Count==0,"uncontrolled","/evidence/gate","OFF chỉ xác minh execution không có control; không chứng minh semantic correctness.");
             }
-            Check(n["rejection"]==null,"turn_not_blocked","/evidence/rejection","Lượt blocked không được gắn execution PASS.");
             var host=n["host_execution"]??throw new IOException("Snapshot thiếu receipt invariant Host; không đủ bằng chứng.");
             Check((bool?)host["accepted"]==true && (bool?)host["invalid"]==false && n["rejection"]==null && !string.IsNullOrWhiteSpace((string?)n["final_result"]),"accepted_output","/evidence/host_execution/accepted","Output phải được Host nghiệm thu, không ở trạng thái blocked.");
             Check((string?)host["turn_id"]==binding.TurnId && (string?)host["binding"]==Semantic.Binding(root,binding.Provider,binding.Model,binding.Reasoning) && (int?)host["validated_revision"]==binding.Revision && (int?)host["revision"]==binding.Revision,"revision","/evidence/host_execution/validated_revision","Invariant receipt và route/control revision phải khớp.");
+            if(host["stage"]!=null) {
+                Check((string?)host["stage"]=="COMPLETE" && (string?)host["outcome"]=="COMPLETE" && (bool?)host["package_ack"]==true,"m3_stage","/evidence/host_execution/stage","Host stage/outcome/package phải COMPLETE và ACK.");
+                var op=host["operation"]!.Deserialize<OperationState>()!;op.Admit();
+                SourcePlan plan;
+                try {plan=SourcePlanner.Validate((string)host["planner_raw"]!,new(root),op);}
+                catch {Check(false,"source_planner","/evidence/host_execution/planner_raw","Source plan không còn hợp lệ.");throw;}
+                Check(!op.RequiresControlled(plan.CurrentRequired) || gate=="ON" && (string?)n["classifier_state"]=="ACCEPTED","operation_gate","/evidence/host_execution/operation","Cùng operation/source gate policy với Host.");
+                Check(!plan.CurrentRequired || host["planner_issue_hash"]==null || (string?)host["planner_issue_hash"]==RuntimeResource.Hash(root,IssueSource.PathName),"planner_generation","/evidence/host_execution/planner_issue_hash","Issue coverage phải dùng cùng discovery generation đã planning.");
+                Check(plan.Gaps.Length==0,"source_planner","/evidence/host_execution/planner_raw","Decisive gap không đủ eligibility COMPLETE.");
+                var control=new TurnControlState(new(gate=="ON",op.Operation,pins,op.HistoryAuthorized,op.CanonAuthorized),binding.Provider,binding.Model,binding.Reasoning,(string)n["user_input"]!);
+                if(gate=="ON")control.Accept((string)n["classifier_raw"]!);
+                var expected=new RoutingControl(new(root),control);expected.Apply(plan,false);
+                if((bool?)host["issue_fallback"]==true)expected.Required.Add(IssueSource.PathName);
+                Check(expected.Required.SetEquals(host["required_full_files"]!.AsArray().Select(v=>(string)v!)),"source_requirements","/evidence/host_execution/required_full_files","Dùng cùng Host expansion/requirements; không tin danh sách tự khai trong snapshot.");
+                string packageText;
+                try {packageText=PreparedPackageEvidence.Decode((string?)host["prepared_package_gzip_base64"]??"");}
+                catch {Check(false,"prepared_package_encoding","/evidence/host_execution/prepared_package_gzip_base64","Prepared package bị hỏng hoặc không thể tái dựng.");throw;}
+                var package=JsonNode.Parse(packageText)!;
+                var preparation=n["events"]!.AsArray().LastOrDefault(e=>(string?)e?["tool"]=="HOST_PACKAGE_PREPARE");
+                Check((string?)preparation?["package_hash"]==AntiDriftCatalog.Digest(packageText) && (string?)package["package_id"]==(string?)host["package_id"] && (int?)package["revision"]==binding.Revision,"prepared_package","/evidence/host_execution/prepared_package_gzip_base64","Package bất biến phải khớp hash/id/revision Host đã giao.");
+                var receipt=n["events"]!.AsArray().LastOrDefault(e=>(string?)e?["tool"]=="fth_package_ack" && (bool?)e["success"]==true);
+                var ack=JsonNode.Parse((string?)receipt?["args"]??"{}");
+                Check((string?)ack?["package_id"]==(string?)package["package_id"] && (int?)ack?["revision"]==binding.Revision && (string?)ack?["terminal_token"]==(string?)package["terminal_token"],"package_terminal_ack","/evidence/events","ACK phải do primary trả đúng terminal receipt của package/revision hiện hành.");
+                Check(JsonNode.DeepEquals(package["active_controls"],n["expanded_controls"]) && (string?)package["user_request"]==(string?)n["user_input"],"package_scope","/evidence/host_execution/prepared_package_gzip_base64","Primary nhận đúng request và control set của Host.");
+            }
             var deliveries=n["delivery_evidence"]!.AsArray();
             var required=host["required_full_files"]!.AsArray().Select(x=>(string)x!).Concat(n["expanded_controls"]!.AsArray().Select(x=>catalog.Resource((string)x!))).Distinct().ToArray();
             foreach(var path in required) {
@@ -77,7 +102,7 @@ static class ExecutionVerifier
                 checks.Add(new("delivery_receipt",current?"PASS":"HISTORICAL","/evidence/delivery_evidence/"+d.Index,current?"Receipt hiện hành hợp lệ.":"Receipt lịch sử/stale không chứng minh current read; không thỏa requirement hiện tại."));
             }
             var now=new RoutingCatalog(root);
-            Check(JsonNode.DeepEquals(JsonSerializer.SerializeToNode(now.Basis),host["catalog_basis"]),"source_package_freshness","/evidence/host_execution/catalog_basis","Tái dùng catalog resolution và freshness của M2.");
+            Check(host["planner_raw"] is JsonValue planner && JsonNode.Parse(planner.GetValue<string>())?["current_required"]?.GetValue<bool>()==false || JsonNode.DeepEquals(JsonSerializer.SerializeToNode(now.Basis),host["catalog_basis"]),"source_package_freshness","/evidence/host_execution/catalog_basis","Tái dùng catalog resolution và freshness của M2.");
             var submission=n["events"]!.AsArray().LastOrDefault(e=>(string?)e?["tool"]=="fth_submit_answer" && (bool?)e["success"]==true);
             var args=JsonNode.Parse((string?)submission?["args"]??"{}");
             Check((int?)args?["revision"]==binding.Revision && (string?)args?["answer"]==(string?)n["final_result"],"submission","/evidence/events","Final output phải khớp submit đã qua Host invariant.");

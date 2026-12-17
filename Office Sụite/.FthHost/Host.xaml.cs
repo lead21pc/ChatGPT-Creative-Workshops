@@ -14,6 +14,7 @@ public partial class Host : Window
     [STAThread]
     public static int Main(string[] args)
     {
+        if(args is ["--m3-test"]) return M3Checks.Run();
         if(args is ["--m25-test"]) return VerificationChecks.Run();
         if(args is ["--m2-test"]) return AntiDriftChecks.Run();
         if(args is ["--semantic-live"]) return SemanticChecks.Live().GetAwaiter().GetResult();
@@ -35,6 +36,9 @@ public partial class Host : Window
         else prefs.Language=testLanguage;
         Ui.Initialize(Application.Current,prefs.Language);
         InitializeComponent();
+        foreach(var (value,label) in new[]{(FthOperation.Discussion,"Thảo luận"),(FthOperation.VerifiedCurrentLore,"Tra cứu hiện hành có kiểm chứng"),(FthOperation.FormalAudit,"Kiểm toán chính thức"),(FthOperation.SeedExtraction,"Rút hạt nhân chức năng"),(FthOperation.PrimitiveDecomposition,"Tách thành phần chức năng"),(FthOperation.CandidateComparison,"So sánh phương án"),(FthOperation.Localization,"Áp vào phạm vi hiện hành"),(FthOperation.ImplementationProposal,"Đề xuất triển khai"),(FthOperation.Simulation,"Mô phỏng")})
+            OperationPicker.Items.Add(new ComboBoxItem{Content=label,Tag=value});
+        OperationPicker.SelectedIndex=0;
         readingTimer.Tick+=(_,_)=>Try(UpdateReading);
         syncingProvider=true;
         Providers.ItemsSource=ProviderCatalog.All;

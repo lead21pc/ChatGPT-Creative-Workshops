@@ -1,2 +1,7 @@
 # Preserve byte-level SHA-256 locks across platforms.
 * -text
+.FthHost/SemanticPayloads/*.md text eol=lf
+.FthHost/AntiDriftCatalog.json text eol=lf
+.FthHost/Fixtures/SemanticMigration.json text eol=lf
+.FthHost/ModelPolicy.md text eol=lf
+.FthHost/AuthoringPolicy.md text eol=lf

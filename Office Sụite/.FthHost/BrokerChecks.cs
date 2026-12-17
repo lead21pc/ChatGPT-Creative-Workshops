@@ -34,16 +34,16 @@ static class BrokerChecks
             Check(!(bool)Read("link/sample.md")["success"]!,"Từ chối junction/reparse");
             var nextTrace=new List<string>();var nextBroker=new SourceBroker(next,nextTrace);
             Check((string?)JsonNode.Parse((string)JsonSerializer.SerializeToNode(nextBroker.Read(JsonSerializer.SerializeToNode(new {relative_path="sample.md",read_mode="FULL_FILE"})))!["contentItems"]![0]!["text"]!)?["content"]=="Nguồn root mới" && nextTrace.Count==1,"Broker mới gắn đúng root, trace riêng");
-            foreach(var file in Semantic.Controls){var path=Path.Combine(root,file);Directory.CreateDirectory(Path.GetDirectoryName(path)!);File.WriteAllText(path,"entry");}
+            foreach(var file in new[]{"AGENTS.md"}){var path=Path.Combine(root,file);Directory.CreateDirectory(Path.GetDirectoryName(path)!);File.WriteAllText(path,"entry");}
             var session=new Conversation("thử",null);
             Semantic.Bind(session,root,"codex","m","low"); session.Thread="old";session.Trace.Add("old");
-            foreach(var file in Semantic.Controls){var path=Path.Combine(next,file);Directory.CreateDirectory(Path.GetDirectoryName(path)!);File.WriteAllText(path,"entry");}
+            foreach(var file in new[]{"AGENTS.md"}){var path=Path.Combine(next,file);Directory.CreateDirectory(Path.GetDirectoryName(path)!);File.WriteAllText(path,"entry");}
             Semantic.Bind(session,next,"codex","m","low");
             Check(session.Thread==null && session.Trace.Count==0,"Đổi workspace vô hiệu thread và trace");
             var binding=Semantic.Binding(root,"codex","m","low");
             Check(binding!=Semantic.Binding(root,"codex","m","high"),"Effort đổi binding");
             File.AppendAllText(Path.Combine(root,"AGENTS.md")," đổi");
-            Check(binding!=Semantic.Binding(root,"codex","m","low"),"Controls đổi binding");
+            Check(binding==Semantic.Binding(root,"codex","m","low"),"Retired workspace controls do not affect runtime binding");
             var reply=JsonSerializer.SerializeToNode(new {cwd=root,thread=new {environments=Array.Empty<object>()},runtimeWorkspaceRoots=Array.Empty<string>(),instructionSources=Array.Empty<string>()})!;
             Semantic.Confirm(reply,root);
             reply["runtimeWorkspaceRoots"]=new JsonArray(root);
@@ -52,7 +52,7 @@ static class BrokerChecks
             var real=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),@"CI Versioning Audit & Changelog\Project Feather Core");
             if(Directory.Exists(real)) {
                 var actualTrace=new List<string>();var actualBroker=new SourceBroker(real,actualTrace);
-                foreach(var file in new[]{"AGENTS.md",Semantic.Controls[1],Semantic.Controls[2],"00_AETHERFIRE_CONSOLIDATION_INDEX.md","92_OPEN_ISSUES_CURRENT.md"}) {
+                foreach(var file in new[]{"AGENTS.md","00_AETHERFIRE_CONSOLIDATION_INDEX.md","92_OPEN_ISSUES_CURRENT.md"}) {
                     var actual=JsonSerializer.SerializeToNode(actualBroker.Read(JsonSerializer.SerializeToNode(new {relative_path=file,read_mode="FULL_FILE"})))!;
                     var content=JsonNode.Parse((string)actual["contentItems"]![0]!["text"]!)!;
                     Check((bool)actual["success"]! && (string?)content["content"]==File.ReadAllText(Path.Combine(real,file)),"Host FULL_FILE nguồn thật "+file);

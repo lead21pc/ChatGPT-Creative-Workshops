@@ -18,199 +18,12 @@ static class SemanticChecks
         }catch(Exception e){log.AppendLine(e.ToString());return 1;}
         finally{File.WriteAllText(Path.Combine(AppContext.BaseDirectory,"..","..","..","obj","semantic-live.log"),log.ToString());}
     }
-    static void CopyFthTree(string sourceRoot,string destRoot)
+    static void CopyFthTree(string source,string target)
     {
-        foreach(var dir in Directory.GetDirectories(sourceRoot,"*",SearchOption.AllDirectories)) {
-            var rel=Path.GetRelativePath(sourceRoot,dir);
-            if(rel.Split(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar).Any(p=>p.Equals("Source_Archive",StringComparison.OrdinalIgnoreCase) || p.Equals(".git",StringComparison.OrdinalIgnoreCase) || p.Equals("__pycache__",StringComparison.OrdinalIgnoreCase)))continue;
-            Directory.CreateDirectory(Path.Combine(destRoot,rel));
+        Directory.CreateDirectory(target);
+        foreach(var path in new RoutingCatalog(source).Nodes.Values.Select(n=>n.Path).Concat(new[]{"00_AETHERFIRE_CONSOLIDATION_INDEX.md",IssueSource.PathName,"91_RECONCILIATION_RECORD.md"})) {
+            var file=Path.Combine(target,path);Directory.CreateDirectory(Path.GetDirectoryName(file)!);File.Copy(Semantic.Source(source,path),file);
         }
-        foreach(var file in Directory.GetFiles(sourceRoot,"*",SearchOption.AllDirectories)) {
-            var rel=Path.GetRelativePath(sourceRoot,file);
-            if(rel.Split(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar).Any(p=>p.Equals("Source_Archive",StringComparison.OrdinalIgnoreCase) || p.Equals(".git",StringComparison.OrdinalIgnoreCase) || p.Equals("__pycache__",StringComparison.OrdinalIgnoreCase)))continue;
-            var target=Path.Combine(destRoot,rel);
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.Copy(file,target,true);
-        }
-    }
-    static void ReadAndAck(SemanticRuntime runtime,string path,bool expectReuse=false)
-    {
-        var result=JsonSerializer.SerializeToNode(runtime.Dispatch("fth_read_source",JsonSerializer.SerializeToNode(new {relative_path=path,read_mode="FULL_FILE"})!))!;
-        if((bool?)result["success"]!=true)throw new Exception("fth_read_source thất bại cho "+path+": "+result["contentItems"]?[0]?["text"]);
-        var payload=JsonNode.Parse((string)result["contentItems"]![0]!["text"]!)!;
-        if(expectReuse){if((bool?)payload["reused"]!=true)throw new Exception("Kỳ vọng reused=true cho "+path);return;}
-        if((bool?)payload["reused"]==true)return;
-        while(!(bool)payload["is_last"]!) {
-            result=JsonSerializer.SerializeToNode(runtime.Dispatch("fth_source_next",JsonSerializer.SerializeToNode(new {delivery_id=(string)payload["delivery_id"]!})!))!;
-            if((bool?)result["success"]!=true)throw new Exception("fth_source_next thất bại cho "+path);
-            payload=JsonNode.Parse((string)result["contentItems"]![0]!["text"]!)!;
-        }
-        var ack=JsonSerializer.SerializeToNode(runtime.Dispatch("fth_source_ack",JsonSerializer.SerializeToNode(new {delivery_id=(string)payload["delivery_id"]!,terminal_token=(string)payload["terminal_token"]!})!))!;
-        if((bool?)ack["success"]!=true)throw new Exception("fth_source_ack thất bại cho "+path);
-    }
-    static int RunTransportTests(string root,string dir,StringBuilder log)
-    {
-        void Check(bool v,string name){if(!v)throw new Exception(name);log.AppendLine(name+" PASS");}
-        int passed=0;
-        var model=new ProviderModel("test",["low","high"],"low",true);
-        // 1. Empty raw agentMessage + early notification/tool call before turn/start reply + valid fth_submit_answer
-        {
-            var stateDir=Path.Combine(dir,"transport-ok");
-            var session=new Conversation("Transport OK",model);
-            var incoming=new Queue<string>();
-            var ackedFiles=new List<string>();
-            var sentMessages=new List<JsonNode>();
-            void Push(object obj)=>incoming.Enqueue(JsonSerializer.Serialize(obj));
-            string? pendingDelivery=null;
-            var readingQueue=new Queue<string>(Semantic.Controls.Take(2));
-            string currentFile="";
-            var codex=new Codex(root,
-                async ()=>{
-                    while(incoming.Count==0) await Task.Yield();
-                    return incoming.Dequeue();
-                },
-                line=>{
-                    var msg=JsonNode.Parse(line)!;
-                    sentMessages.Add(msg);
-                    var method=(string?)msg["method"];
-                    var id=(int?)msg["id"];
-                    if(method=="thread/start") {
-                        Push(new {id,result=new {thread=new {id="thr-1",environments=Array.Empty<object>()},cwd=root,runtimeWorkspaceRoots=Array.Empty<string>(),instructionSources=Array.Empty<string>(),sandbox=new {type="readOnly",networkAccess=false},modelProvider="openai",approvalPolicy="never",model="test"}});
-                    } else if(method=="turn/start") {
-                        // Send early tool call and lifecycle notification BEFORE turn/start response
-                        Push(new {id=9001,method="item/tool/call",@params=new {threadId="thr-1",turnId="turn-1",tool="fth_route_plan",arguments=new {direct=Array.Empty<string>(),conditions=new {},basis="transport"}}});
-                        Push(new {method="item/started",@params=new {threadId="thr-1",turnId="turn-1",item=new {id="item-1",type="agentMessage"}}});
-                        Push(new {id,result=new {turn=new {id="turn-1"}}});
-                    } else if(msg["id"]!=null && msg["result"]!=null) {
-                        var rpcId=(int)msg["id"]!;
-                        if((bool?)msg["result"]?["success"]!=true)throw new Exception("Tool call bị từ chối ngoài dự kiến: "+msg.ToJsonString());
-                        var inner=JsonNode.Parse((string)msg["result"]!["contentItems"]![0]!["text"]!)!;
-                        if(rpcId==9001) {
-                            currentFile=readingQueue.Dequeue();
-                            Push(new {id=9002,method="item/tool/call",@params=new {threadId="thr-1",turnId="turn-1",tool="fth_read_source",arguments=new {relative_path=currentFile,read_mode="FULL_FILE"}}});
-                        } else if(inner["delivery_id"]!=null) {
-                            pendingDelivery=(string)inner["delivery_id"]!;
-                            if((bool)inner["is_last"]!)
-                                Push(new {id=9100+ackedFiles.Count,method="item/tool/call",@params=new {threadId="thr-1",turnId="turn-1",tool="fth_source_ack",arguments=new {delivery_id=pendingDelivery,terminal_token=(string)inner["terminal_token"]!}}});
-                            else
-                                Push(new {id=9200+sentMessages.Count,method="item/tool/call",@params=new {threadId="thr-1",turnId="turn-1",tool="fth_source_next",arguments=new {delivery_id=pendingDelivery}}});
-                        } else if((bool?)inner["acked"]==true) {
-                            ackedFiles.Add(currentFile);
-                            if(readingQueue.Count>0) {
-                                currentFile=readingQueue.Dequeue();
-                                Push(new {id=9300+ackedFiles.Count,method="item/tool/call",@params=new {threadId="thr-1",turnId="turn-1",tool="fth_read_source",arguments=new {relative_path=currentFile,read_mode="FULL_FILE"}}});
-                            } else {
-                                Push(new {id=9400,method="item/tool/call",@params=new {threadId="thr-1",turnId="turn-1",tool="fth_submit_answer",arguments=new {revision=1,answer="semantic-only-answer"}}});
-                            }
-                        } else if((bool?)inner["pending"]==true) {
-                            // No raw agentMessage emitted at all!
-                            Push(new {method="turn/completed",@params=new {threadId="thr-1",turn=new {id="turn-1",status="completed"}}});
-                        }
-                    } else if(msg["error"]!=null) {
-                        throw new Exception("Transport nhận error RPC: "+msg.ToJsonString());
-                    }
-                    return Task.CompletedTask;
-                });
-            var answer=codex.Turn("test","low","prompt",false,session,null,stateDir).GetAwaiter().GetResult();
-            Check(answer=="semantic-only-answer","F3+F5B: empty raw agentMessage + early buffered tool call + complete");
-            Check(ackedFiles.Count==2,"F5B: both required controls ACKed through Codex.Turn");
-            var restored=Host.RestoreChats(root,"codex",[model],stateDir);
-            Check(restored.Count==1 && restored[0].Log.Single().Text=="semantic-only-answer","F2: Codex.Turn commits accepted answer to RestoreChats");
-            session.StateStore?.Dispose();
-            passed++;
-        }
-        // 2. Failed turn disposes broker -> marks turn INTERRUPTED in SQLite
-        {
-            var stateDir=Path.Combine(dir,"transport-fail");
-            var session=new Conversation("Transport Fail",model);
-            var incoming=new Queue<string>();
-            void Push(object obj)=>incoming.Enqueue(JsonSerializer.Serialize(obj));
-            var codex=new Codex(root,
-                async ()=>{ while(incoming.Count==0) await Task.Yield(); return incoming.Dequeue(); },
-                line=>{
-                    var msg=JsonNode.Parse(line)!;
-                    var method=(string?)msg["method"];
-                    var id=(int?)msg["id"];
-                    if(method=="thread/start")
-                        Push(new {id,result=new {thread=new {id="thr-fail",environments=Array.Empty<object>()},cwd=root,runtimeWorkspaceRoots=Array.Empty<string>(),instructionSources=Array.Empty<string>(),sandbox=new {type="readOnly",networkAccess=false},modelProvider="openai",approvalPolicy="never",model="test"}});
-                    else if(method=="turn/start") {
-                        Push(new {id,result=new {turn=new {id="turn-fail"}}});
-                        Push(new {method="turn/completed",@params=new {threadId="thr-fail",turn=new {id="turn-fail",status="failed",error="model_err"}}});
-                    }
-                    return Task.CompletedTask;
-                });
-            bool threw=false;
-            try { codex.Turn("test","low","prompt",false,session,null,stateDir).GetAwaiter().GetResult(); }
-            catch(IOException){ threw=true; }
-            Check(threw,"F5A: failed turn throws IOException");
-            var turns=session.StateStore!.All("turn");
-            Check(turns.Length==1 && (string?)turns[0]["status"]=="INTERRUPTED","F5A: failed turn disposes broker and marks INTERRUPTED");
-            Check(Host.RestoreChats(root,"codex",[model],stateDir).Count==0,"F5A: failed turn not restored as chat");
-            session.StateStore?.Dispose();
-            passed++;
-        }
-        // 3. Compaction threadId filtering (other thread ignored; matching thread invalidates)
-        {
-            var stateDir=Path.Combine(dir,"transport-compact-other");
-            var session=new Conversation("Transport Other Compact",model);
-            var incoming=new Queue<string>();
-            void Push(object obj)=>incoming.Enqueue(JsonSerializer.Serialize(obj));
-            var readingQueue=new Queue<string>(Semantic.Controls.Take(2));
-            string currentFile="";
-            var codex=new Codex(root,
-                async ()=>{ while(incoming.Count==0) await Task.Yield(); return incoming.Dequeue(); },
-                line=>{
-                    var msg=JsonNode.Parse(line)!;
-                    var method=(string?)msg["method"];
-                    var id=(int?)msg["id"];
-                    if(method=="thread/start")
-                        Push(new {id,result=new {thread=new {id="thr-keep",environments=Array.Empty<object>()},cwd=root,runtimeWorkspaceRoots=Array.Empty<string>(),instructionSources=Array.Empty<string>(),sandbox=new {type="readOnly",networkAccess=false},modelProvider="openai",approvalPolicy="never",model="test"}});
-                    else if(method=="turn/start") {
-                        Push(new {method="thread/compacted",@params=new {threadId="thr-other",turnId="x"}});
-                        Push(new {id,result=new {turn=new {id="turn-keep"}}});
-                        Push(new {id=9501,method="item/tool/call",@params=new {threadId="thr-keep",turnId="turn-keep",tool="fth_route_plan",arguments=new {direct=Array.Empty<string>(),conditions=new {},basis="other-compact"}}});
-                    } else if(msg["id"]!=null && msg["result"]!=null) {
-                        var rpcId=(int)msg["id"]!;
-                        var inner=JsonNode.Parse((string)msg["result"]!["contentItems"]![0]!["text"]!)!;
-                        if(rpcId==9501){currentFile=readingQueue.Dequeue();Push(new {id=9502,method="item/tool/call",@params=new {threadId="thr-keep",turnId="turn-keep",tool="fth_read_source",arguments=new {relative_path=currentFile,read_mode="FULL_FILE"}}});}
-                        else if(inner["delivery_id"]!=null){var dId=(string)inner["delivery_id"]!;if((bool)inner["is_last"]!)Push(new {id=9510,method="item/tool/call",@params=new {threadId="thr-keep",turnId="turn-keep",tool="fth_source_ack",arguments=new {delivery_id=dId,terminal_token=(string)inner["terminal_token"]!}}});else Push(new {id=9520,method="item/tool/call",@params=new {threadId="thr-keep",turnId="turn-keep",tool="fth_source_next",arguments=new {delivery_id=dId}}});}
-                        else if((bool?)inner["acked"]==true){if(readingQueue.Count>0){currentFile=readingQueue.Dequeue();Push(new {id=9530,method="item/tool/call",@params=new {threadId="thr-keep",turnId="turn-keep",tool="fth_read_source",arguments=new {relative_path=currentFile,read_mode="FULL_FILE"}}});}else Push(new {id=9540,method="item/tool/call",@params=new {threadId="thr-keep",turnId="turn-keep",tool="fth_submit_answer",arguments=new {revision=1,answer="other-thread-unaffected"}}});}
-                        else if((bool?)inner["pending"]==true){Push(new {method="turn/completed",@params=new {threadId="thr-keep",turn=new {id="turn-keep",status="completed"}}});}
-                    }
-                    return Task.CompletedTask;
-                });
-            Check(codex.Turn("test","low","prompt",false,session,null,stateDir).GetAwaiter().GetResult()=="other-thread-unaffected","F10: compaction on different threadId does not invalidate");
-            session.StateStore?.Dispose();
-            passed++;
-        }
-        {
-            var stateDir=Path.Combine(dir,"transport-compact-same");
-            var session=new Conversation("Transport Compact",model);
-            var incoming=new Queue<string>();
-            void Push(object obj)=>incoming.Enqueue(JsonSerializer.Serialize(obj));
-            var codex=new Codex(root,
-                async ()=>{ while(incoming.Count==0) await Task.Yield(); return incoming.Dequeue(); },
-                line=>{
-                    var msg=JsonNode.Parse(line)!;
-                    var method=(string?)msg["method"];
-                    var id=(int?)msg["id"];
-                    if(method=="thread/start")
-                        Push(new {id,result=new {thread=new {id="thr-main",environments=Array.Empty<object>()},cwd=root,runtimeWorkspaceRoots=Array.Empty<string>(),instructionSources=Array.Empty<string>(),sandbox=new {type="readOnly",networkAccess=false},modelProvider="openai",approvalPolicy="never",model="test"}});
-                    else if(method=="turn/start") {
-                        Push(new {method="thread/compacted",@params=new {threadId="thr-main",turnId="turn-c"}});
-                        Push(new {id,result=new {turn=new {id="turn-c"}}});
-                        Push(new {method="turn/completed",@params=new {threadId="thr-main",turn=new {id="turn-c",status="completed"}}});
-                    }
-                    return Task.CompletedTask;
-                });
-            bool blocked=false;
-            try { codex.Turn("test","low","prompt",false,session,null,stateDir).GetAwaiter().GetResult(); }
-            catch(IOException){ blocked=true; }
-            Check(blocked && session.Thread==null,"F10: compaction on matching thread invalidates session");
-            session.StateStore?.Dispose();
-            passed++;
-        }
-        return passed;
     }
     public static int Run()
     {
@@ -218,23 +31,16 @@ static class SemanticChecks
         var log=new StringBuilder();
         try {
             void Check(bool v,string name){if(!v)throw new Exception(name);log.AppendLine(name+" PASS");}
-            void Reject(Action a,string name){try{a();}catch(Exception){Check(true,name);return;}throw new Exception(name);}
-            var root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),@"CI Versioning Audit & Changelog\Project Feather Core");
-            var modelObj=new ProviderModel("test",["low","high"],"low",true);
-            var catalog=new RoutingCatalog(root);Check(catalog.Nodes.Count==25,"Current Router + 17 AFM + 8 overlays");
-            JsonNode Plan(string[] direct,object conditions,bool cancel=false,string[]? requiredSources=null)=>JsonSerializer.SerializeToNode(new {direct,conditions,basis="deterministic",cancel_revision=cancel,required_sources=requiredSources})!;
-            var route=new RoutingControl(catalog);route.Declare(Plan(["UNDIE"],new {}));
-            Check(route.Active.Contains("MCA") && route.Missing.Contains("institutional_interface_material"),"Mandatory closure / missing != false");
-            route.Declare(Plan([],new {institutional_interface_material=true}));Check(route.Active.Contains("WIL") && route.Missing.Contains("economic_mechanism_material"),"Conditional true transitive closure");
-            route.Declare(Plan([],new {economic_mechanism_material=false}));Check(!route.Active.Contains("ECONOMY"),"Conditional false");
-            Reject(()=>route.Declare(Plan(["UNKNOWN"],new {})),"Unknown module rejected");
-            Reject(()=>route.Declare(Plan([],new {unknown=true})),"Unknown condition rejected");
-            Reject(()=>route.Declare(Plan([],new {},false,["Anti-Drift Source/FTH_Anti_Drift_Undie_Professional_Gray_Zone_v1.0.md"])),"F4: overlay in required_sources rejected");
-            Reject(()=>route.Declare(Plan([],new {},false,["13_UNDIE_SYSTEM_CURRENT.md"])),"F4: AFM in required_sources rejected");
-            Reject(()=>new RoutingControl(catalog).Declare(Plan([],new {},true)),"F10: cancel before declare rejected");
-            var before=route.Required.Count;route.Declare(Plan(["AFM-003"],new {}));Check(route.Required.Count>before,"Monotonic requirements");
-            route.Declare(Plan([],new {},true));Check(route.Revision==2 && route.Required.Count==0 && route.Judgments.Count==0 && route.LastEvent=="ROUTE_CANCEL","Explicit cancellation / judgments scoped / ROUTE_CANCEL");
-
+            void Reject(Action a,string name){try{a();}catch{Check(true,name);return;}throw new Exception(name);}
+            var root=M3Checks.Fixture(dir);var catalog=new RoutingCatalog(root);
+            Check(catalog.Nodes.Count==17 && new AntiDriftCatalog().Controls.Count==8,"separate 17-module and 8-control graphs");
+            var operation=new OperationState(FthOperation.Discussion,"fixture",false,false,false);
+            string Plan(string[] modules,string[]? sources=null)=>JsonSerializer.Serialize(new {modules,sources=sources??[],current_required=true,issue_coverage="full",issue_scopes=Array.Empty<string>(),history_need="none",gaps=Array.Empty<string>()});
+            Reject(()=>SourcePlanner.Validate(Plan(["UNKNOWN"]),catalog,operation),"unknown module rejected");
+            Reject(()=>SourcePlanner.Validate(Plan(["UNDIE"]),catalog,operation),"control cannot enter module graph");
+            Reject(()=>SourcePlanner.Validate(Plan([],new[]{"13_UNDIE_SYSTEM_CURRENT.md"}),catalog,operation),"AFM path cannot bypass module expansion");
+            Reject(()=>SourcePlanner.Validate(Plan([],new[]{"@control/UNDIE"}),catalog,operation),"control cannot enter source planner");
+            Reject(()=>new RoutingControl(catalog).Declare(new JsonObject()),"public route declaration retired");
             // F1 + F6 + F8 + 91 actual size tests
             var storeDir=Path.Combine(dir,"store");
             using(var store=new SemanticStateStore(dir,storeDir)) {
@@ -342,156 +148,30 @@ static class SemanticChecks
                 Check(!sd.Satisfied("mutable.md"),"F7: mutation after ACK invalidates Satisfied");
             }
 
-            // F4 runtime bypass & gate tests + F2 Complete() commit vs pending
-            var session=new Conversation("Gate test",modelObj);var binding=Semantic.Bind(session,root,"codex","test","low");
-            using(var runtime=new SemanticRuntime(root,session,binding,"t","test",Path.Combine(dir,"gate"))){
-                Reject(()=>runtime.Complete(binding),"Missing declaration blocks completion");
-                var planned=JsonSerializer.SerializeToNode(runtime.Dispatch("fth_route_plan",Plan(["UNDIE"],new {})))!;
-                Check((bool?)planned["success"]==true,"Route dispatched through runtime");
-                var submitted=JsonSerializer.SerializeToNode(runtime.Dispatch("fth_submit_answer",JsonSerializer.SerializeToNode(new {revision=1,answer="must not publish"})!))!;
-                Check((bool?)submitted["success"]==false && runtime.Answer==null,"Missing conditions / reads blocks publication");
-                runtime.Invalidate();Reject(()=>runtime.Complete(binding),"Invalidated context blocks completion");
-            }
-            session.StateStore?.Dispose();
-
-            var bypassSession=new Conversation("Bypass test",modelObj);var bypassBinding=Semantic.Bind(bypassSession,root,"codex","test","low");
-            using(var runtime=new SemanticRuntime(root,bypassSession,bypassBinding,"bt","bypass",Path.Combine(dir,"bypass"))){
-                runtime.Dispatch("fth_route_plan",Plan([],new {}));
-                var readOverlay=JsonSerializer.SerializeToNode(runtime.Dispatch("fth_read_source",JsonSerializer.SerializeToNode(new {relative_path="Anti-Drift Source/FTH_Anti_Drift_Undie_Professional_Gray_Zone_v1.0.md",read_mode="FULL_FILE"})!))!;
-                var readAfm=JsonSerializer.SerializeToNode(runtime.Dispatch("fth_read_source",JsonSerializer.SerializeToNode(new {relative_path="13_UNDIE_SYSTEM_CURRENT.md",read_mode="FULL_FILE"})!))!;
-                var reqOverlay=JsonSerializer.SerializeToNode(runtime.Dispatch("fth_route_plan",Plan([],new {},false,["Anti-Drift Source/FTH_Anti_Drift_Undie_Professional_Gray_Zone_v1.0.md"])))!;
-                Check((bool?)readOverlay["success"]==false && (bool?)readAfm["success"]==false && (bool?)reqOverlay["success"]==false,"F4: undeclared catalog reads and required_sources bypass blocked");
-                Check(bypassSession.StateStore!.Journal("CONTEXT_INVALIDATE").Length==0,"F10: normal turn start does not emit CONTEXT_INVALIDATE");
-                Check(bypassSession.StateStore!.Journal("TOOL_REJECT").Length>=3,"F10: non-submit tool failures emit TOOL_REJECT");
-            }
-            bypassSession.StateStore?.Dispose();
-
-            // F2 positive + pending/restore + rollback + binding/source/invalidation checks on Complete()
-            var copyRoot=Path.Combine(dir,"fth-copy");
-            CopyFthTree(root,copyRoot);
-            {
-                var sPos=new Conversation("F2 Positive",modelObj);var bPos=Semantic.Bind(sPos,copyRoot,"codex","test","low");
-                var dbDir=Path.Combine(dir,"f2-pos");
-                using(var runtime=new SemanticRuntime(copyRoot,sPos,bPos,"t1","f2",dbDir)) {
-                    runtime.Dispatch("fth_route_plan",Plan(["UNDIE","AFM-003"],new {institutional_interface_material=false,economic_mechanism_material=false,actor_reception_material=false,belief_culture_material=false,mortality_material=false,operational_conflict_material=false}));
-                    foreach(var f in new[]{Semantic.Controls[0],Semantic.Controls[1],Semantic.Controls[2],"00_AETHERFIRE_CONSOLIDATION_INDEX.md","92_OPEN_ISSUES_CURRENT.md","Anti-Drift Source/FTH_Anti_Drift_Modular_Concept_Architecture_v1.2.md","Anti-Drift Source/FTH_Anti_Drift_Undie_Professional_Gray_Zone_v1.0.md","13_UNDIE_SYSTEM_CURRENT.md"})
-                        ReadAndAck(runtime,f);
-                    var sub=JsonSerializer.SerializeToNode(runtime.Dispatch("fth_submit_answer",JsonSerializer.SerializeToNode(new {revision=1,answer="accepted-undie"})!))!;
-                    Check((bool?)sub["success"]==true && runtime.Answer==null,"F2: fth_submit_answer stays PENDING before Complete()");
-                    Check(sPos.StateStore!.All("chat").Length==0,"F2: chat table empty before Complete()");
-                    Check(Host.RestoreChats(copyRoot,"codex",[modelObj],dbDir).Count==0,"F2+F7(9.5): pending submission not restored as Codex answer");
-                    Check(runtime.Complete(bPos)=="accepted-undie","F2+F4: Complete() commits non-empty direct UNDIE+AFM-003");
-                }
-                var restoredPos=Host.RestoreChats(copyRoot,"codex",[modelObj],dbDir);
-                Check(restoredPos.Count==1 && restoredPos[0].Log.Single().Text=="accepted-undie" && restoredPos[0].Thread==null && restoredPos[0].Delivery==null,"F7(9.5): accepted answer restored with fresh context");
-                sPos.StateStore?.Dispose();
-            }
-            foreach(var failMode in new[]{"binding","source","invalidate","sqlfail"}) {
-                var sFail=new Conversation("F2 Fail "+failMode,modelObj);var bFail=Semantic.Bind(sFail,copyRoot,"codex","test","low");
-                var dbDir=Path.Combine(dir,"f2-fail-"+failMode);
-                using(var runtime=new SemanticRuntime(copyRoot,sFail,bFail,"t-"+failMode,"f2",dbDir)) {
-                    runtime.Dispatch("fth_route_plan",Plan([],new {}));
-                    foreach(var f in Semantic.Controls.Take(2))ReadAndAck(runtime,f);
-                    var sub=JsonSerializer.SerializeToNode(runtime.Dispatch("fth_submit_answer",JsonSerializer.SerializeToNode(new {revision=1,answer="must-not-restore"})!))!;
-                    Check((bool?)sub["success"]==true,"F2("+failMode+"): submit pending succeeded");
-                    if(failMode=="binding") {
-                        File.AppendAllText(Path.Combine(copyRoot,"AGENTS.md")," ");
-                        Reject(()=>runtime.Complete(Semantic.Binding(copyRoot,"codex","test","low")),"F2: binding change blocks Complete()");
-                    } else if(failMode=="source") {
-                        File.AppendAllText(Path.Combine(copyRoot,"Project Feather Core CI/FTH_CI_version_v3.5.md")," ");
-                        Reject(()=>runtime.Complete(bFail),"F2: source change blocks Complete()");
-                    } else if(failMode=="invalidate") {
-                        runtime.Invalidate();
-                        Reject(()=>runtime.Complete(bFail),"F2: invalidation blocks Complete()");
-                    } else {
-                        using var dbConn=new Microsoft.Data.Sqlite.SqliteConnection("Data Source="+sFail.StateStore!.Location);dbConn.Open();
-                        using var trig=dbConn.CreateCommand();trig.CommandText="CREATE TRIGGER reject_commit BEFORE INSERT ON journal WHEN NEW.event='ANSWER_COMMIT' BEGIN SELECT RAISE(ABORT,'commit fail'); END";trig.ExecuteNonQuery();
-                        Reject(()=>runtime.Complete(bFail),"F2: SQLite commit failure blocks Complete()");
-                    }
-                }
-                sFail.StateStore?.Dispose();
-                var restored=Host.RestoreChats(copyRoot,"codex",[modelObj],dbDir);
-                Check(restored.Count==0,"F2("+failMode+"): rejected submission NOT restored as Codex answer");
-                CopyFthTree(root,copyRoot);
-            }
-
-            // F7 (9.6): A1 -> A2 -> B multi-turn context reuse and route change
-            {
-                var sReuse=new Conversation("Reuse A1-A2-B",modelObj){Thread="thr-reuse"};
-                var bReuse=Semantic.Bind(sReuse,root,"codex","test","low");
-                var dbDir=Path.Combine(dir,"reuse-a1a2b");
-                using(var turn1=new SemanticRuntime(root,sReuse,bReuse,"thr-reuse","A1",dbDir)) {
-                    turn1.Dispatch("fth_route_plan",Plan(["UNDIE","AFM-003"],new {institutional_interface_material=false,economic_mechanism_material=false,actor_reception_material=false,belief_culture_material=false,mortality_material=false,operational_conflict_material=false}));
-                    foreach(var f in new[]{Semantic.Controls[0],Semantic.Controls[1],Semantic.Controls[2],"00_AETHERFIRE_CONSOLIDATION_INDEX.md","92_OPEN_ISSUES_CURRENT.md","Anti-Drift Source/FTH_Anti_Drift_Modular_Concept_Architecture_v1.2.md","Anti-Drift Source/FTH_Anti_Drift_Undie_Professional_Gray_Zone_v1.0.md","13_UNDIE_SYSTEM_CURRENT.md"})
-                        ReadAndAck(turn1,f);
-                    turn1.Dispatch("fth_submit_answer",JsonSerializer.SerializeToNode(new {revision=1,answer="A1"})!);
-                    Check(turn1.Complete(bReuse)=="A1","F7(9.6) A1 complete");
-                }
-                using(var turn2=new SemanticRuntime(root,sReuse,bReuse,"thr-reuse","A2",dbDir)) {
-                    turn2.Dispatch("fth_route_plan",Plan(["UNDIE","AFM-003"],new {institutional_interface_material=false,economic_mechanism_material=false,actor_reception_material=false,belief_culture_material=false,mortality_material=false,operational_conflict_material=false}));
-                    foreach(var f in new[]{Semantic.Controls[0],Semantic.Controls[1],Semantic.Controls[2],"00_AETHERFIRE_CONSOLIDATION_INDEX.md","92_OPEN_ISSUES_CURRENT.md","Anti-Drift Source/FTH_Anti_Drift_Modular_Concept_Architecture_v1.2.md","Anti-Drift Source/FTH_Anti_Drift_Undie_Professional_Gray_Zone_v1.0.md","13_UNDIE_SYSTEM_CURRENT.md"})
-                        ReadAndAck(turn2,f,expectReuse:true);
-                    turn2.Dispatch("fth_submit_answer",JsonSerializer.SerializeToNode(new {revision=1,answer="A2"})!);
-                    Check(turn2.Complete(bReuse)=="A2","F7(9.6) A2 reuse without duplicate delivery");
-                }
-                using(var turn3=new SemanticRuntime(root,sReuse,bReuse,"thr-reuse","B",dbDir)) {
-                    var bPlan=JsonSerializer.SerializeToNode(turn3.Dispatch("fth_route_plan",Plan(["WIL"],new {})))!;
-                    var bData=JsonNode.Parse((string)bPlan["contentItems"]![0]!["text"]!)!;
-                    var activeArr=bData["active"]!.AsArray().Select(x=>(string)x!).ToArray();
-                    var missingArr=bData["missing_judgments"]!.AsArray().Select(x=>(string)x!).ToArray();
-                    Check(activeArr.SequenceEqual(["WIL"]) && missingArr.Contains("economic_mechanism_material"),"F7(9.6) B: old overlay not active and old judgments do not leak");
-                    turn3.Dispatch("fth_route_plan",Plan([],new {economic_mechanism_material=false}));
-                    foreach(var f in new[]{Semantic.Controls[0],Semantic.Controls[1],Semantic.Controls[2],"00_AETHERFIRE_CONSOLIDATION_INDEX.md","92_OPEN_ISSUES_CURRENT.md"})
-                        ReadAndAck(turn3,f,expectReuse:true);
-                    ReadAndAck(turn3,"Anti-Drift Source/FTH_Anti_Drift_Worldbuilding_Internal_Logic_v1.2.md",expectReuse:false);
-                    turn3.Dispatch("fth_submit_answer",JsonSerializer.SerializeToNode(new {revision=1,answer="B"})!);
-                    Check(turn3.Complete(bReuse)=="B","F7(9.6) B: only new WIL delivered and completed");
-                }
-                sReuse.StateStore?.Dispose();
-            }
-
-            // F3 + F5: Codex.Turn deterministic transport tests
-            Check(RunTransportTests(root,dir,log)==4,"Codex.Turn deterministic transport suite");
+            // Scope delivery primitive and Host package vertical slices retain full/scoped negative coverage.
             IssueDeliveryChecks.Run(root,dir,log);
-
-            // F9: RoutingCatalog negative fixtures
-            {
+            CodexTransportChecks.Run(root,log).GetAwaiter().GetResult();
                 var neg1=Path.Combine(dir,"neg-dep");
                 CopyFthTree(root,neg1);
                 var afm13=Path.Combine(neg1,"13_UNDIE_SYSTEM_CURRENT.md");
                 File.WriteAllText(afm13,File.ReadAllText(afm13).Replace("Load mode: `FULL_FILE`","MODULE_REQUIRES: AFM-001, INVALID-9\n> Load mode: `FULL_FILE`"));
-                Reject(()=>new RoutingCatalog(neg1),"F9: mixed invalid dependency token rejected");
+                Reject(()=>SourcePlanner.Validate(Plan(["AFM-003"]),new RoutingCatalog(neg1),operation),"F9: invalid dependency metadata blocks dependent current work");
 
-                var neg2=Path.Combine(dir,"neg-ver");
-                CopyFthTree(root,neg2);
-                var wil10=Path.Combine(neg2,"Anti-Drift Source","FTH_Anti_Drift_Worldbuilding_Internal_Logic_v1.0.md");
-                var wil100=Path.Combine(neg2,"Anti-Drift Source","FTH_Anti_Drift_Worldbuilding_Internal_Logic_v1.0.0.md");
-                var wil12=Path.Combine(neg2,"Anti-Drift Source","FTH_Anti_Drift_Worldbuilding_Internal_Logic_v1.2.md");
-                File.Delete(wil12);
-                File.WriteAllText(wil10,"# WIL 1.0");
-                File.WriteAllText(wil100,"# WIL 1.0.0");
-                Reject(()=>new RoutingCatalog(neg2),"F9: missing canonical binding rejected");
-                File.Delete(wil100);
-                File.WriteAllText(Path.Combine(neg2,"Anti-Drift Source","FTH_Anti_Drift_Worldbuilding_Internal_Logic_v2.0.md"),"# WIL 2.0\n> Status: CANDIDATE\n");
-                File.WriteAllText(wil12,"# Canonical WIL 1.2");
-                var pickedWil=new RoutingCatalog(neg2).Nodes["WIL"].Path;
-                Check(pickedWil.EndsWith("v1.2.md"),"F9: canonical binding ignores unrelated versions");
-
+                var altered=new AntiDriftCatalog();altered.Controls["WIL"]["payload_sha256"]="wrong";
+                Reject(()=>altered.Payload("WIL"),"canonical catalog/payload mismatch rejected");
                 var neg3=Path.Combine(dir,"neg-cycle");
                 CopyFthTree(root,neg3);
                 var afm01=Path.Combine(neg3,"01_WORLD_INSTITUTIONS_GEOPOLITICS_CURRENT.md");
                 var afm02=Path.Combine(neg3,"11_STATUS_CIVIL_LABOR_CURRENT.md");
                 File.WriteAllText(afm01,File.ReadAllText(afm01).Replace("Load mode: `FULL_FILE`","MODULE_REQUIRES: AFM-002\n> Load mode: `FULL_FILE`"));
                 File.WriteAllText(afm02,File.ReadAllText(afm02).Replace("Load mode: `FULL_FILE`","MODULE_REQUIRES: AFM-001\n> Load mode: `FULL_FILE`"));
-                Reject(()=>new RoutingCatalog(neg3),"F9: hard dependency cycle rejected");
+                Reject(()=>SourcePlanner.Validate(Plan(["AFM-001"]),new RoutingCatalog(neg3),operation),"F9: hard dependency cycle blocks dependent current work");
 
                 var neg4=Path.Combine(dir,"neg-marker");
                 CopyFthTree(root,neg4);
                 var idx00=Path.Combine(neg4,"00_AETHERFIRE_CONSOLIDATION_INDEX.md");
                 File.WriteAllText(idx00,File.ReadAllText(idx00).Replace("<!-- BEGIN GENERATED MODULE CATALOG -->",""));
-                Reject(()=>new RoutingCatalog(neg4),"F9: missing 00 catalog marker rejected");
-            }
-
+                Reject(()=>SourcePlanner.Validate(Plan(["AFM-003"]),new RoutingCatalog(neg4),operation),"F9: missing 00 catalog marker blocks dependent current work");
             // Rollback + reopen + newer schema rejection
             using(var transactional=new SemanticStateStore(dir,Path.Combine(dir,"rollback"))){
                 using var db=new Microsoft.Data.Sqlite.SqliteConnection("Data Source="+transactional.Location);db.Open();

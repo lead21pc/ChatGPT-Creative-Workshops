@@ -24,14 +24,7 @@ static class VerificationChecks
     static async Task RunAsync(StringBuilder log,Action<bool,string> Check,Action<Action,string> Reject)
     {
         var dir=Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory,"..","..","..","obj","m25-"+Guid.NewGuid().ToString("N"))).FullName;
-        var root=Directory.CreateDirectory(Path.Combine(dir,"workspace")).FullName;
-        var real=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),@"CI Versioning Audit & Changelog\Project Feather Core");
-        var catalog=new AntiDriftCatalog();
-        foreach(var path in Semantic.Controls.Concat(catalog.Controls.Keys.Select(catalog.Resource)).Distinct()) {
-            var target=Path.Combine(root,path);Directory.CreateDirectory(Path.GetDirectoryName(target)!);File.Copy(Semantic.Source(real,path),target);
-        }
-        File.WriteAllText(Path.Combine(root,"00_AETHERFIRE_CONSOLIDATION_INDEX.md"),"# Fixture\n<!-- BEGIN GENERATED MODULE CATALOG -->\n<!-- END GENERATED MODULE CATALOG -->\n");
-        File.WriteAllText(Path.Combine(root,IssueSource.PathName),"# Fixture issues\n");
+        var root=M3Checks.Fixture(dir);var catalog=new AntiDriftCatalog();
         var model=new ProviderModel("fixture",[],"");
         string raw=JsonSerializer.Serialize(new {selected_ids=new[]{"MCA"},conditional_flags=catalog.Conditions.ToDictionary(k=>k,k=>"no"),short_reason="fixture"});
         // Dùng classifier M2 thật với provider giả để receipt được tạo qua đúng execution path.
@@ -40,14 +33,12 @@ static class VerificationChecks
         await TurnControlState.Classify(classifier,model,"",root,"fixture",control,default);
         var conversation=new Conversation("M25",model,providerId:"fixture");
         var binding=Semantic.Binding(root,"fixture",model.Name,"");
-        using(var runtime=new SemanticRuntime(root,conversation,binding,"primary-thread","fixture",Path.Combine(dir,"state"),true,control)) {
-            Check(runtime.DispatchTool("fth_route_plan",JsonSerializer.SerializeToNode(new {direct=Array.Empty<string>(),conditions=new {},basis="fixture"})!).Success,"source plan accepted");
-            foreach(var path in Semantic.Controls.Take(3).Concat(new[]{"00_AETHERFIRE_CONSOLIDATION_INDEX.md",IssueSource.PathName,catalog.Resource("MCA")})) {
-                var reply=runtime.DispatchTool("fth_read_source",JsonSerializer.SerializeToNode(new {relative_path=path,read_mode="FULL_FILE"})!);
-                Check(reply.Success,"fixture read "+path);var chunk=JsonNode.Parse(reply.Content)!;
-                while((bool?)chunk["is_last"]!=true)chunk=JsonNode.Parse(runtime.DispatchTool("fth_source_next",new JsonObject {["delivery_id"]=(string)chunk["delivery_id"]!}).Content)!;
-                Check(runtime.DispatchTool("fth_source_ack",new JsonObject {["delivery_id"]=(string)chunk["delivery_id"]!,["terminal_token"]=(string)chunk["terminal_token"]!}).Success,"fixture ACK "+path);
-            }
+        using(var runtime=new SemanticRuntime(root,conversation,binding,"primary-thread","fixture",Path.Combine(dir,"state"),control)) {
+            runtime.BeginPlanning(new(FthOperation.Discussion,"fixture",true,false,false));
+            var rawPlan=JsonSerializer.Serialize(new {modules=new[]{"AFM-003"},sources=Array.Empty<string>(),current_required=true,issue_coverage="full",issue_scopes=Array.Empty<string>(),history_need="none",gaps=Array.Empty<string>()});
+            var plan=SourcePlanner.Validate(rawPlan,new(root),new(FthOperation.Discussion,"fixture",true,false,false));
+            var package=JsonNode.Parse(runtime.Prepare(plan,rawPlan))!;
+            Check(runtime.DispatchTool("fth_package_ack",new JsonObject {["package_id"]=(string)package["package_id"]!,["revision"]=1,["terminal_token"]=(string)package["terminal_token"]!}).Success,"fixture package ACK");
             const string output="Tôi đã đọc và ACK control MCA.";
             Check(runtime.DispatchTool("fth_submit_answer",JsonSerializer.SerializeToNode(new {revision=1,answer=output})!).Success,"submit accepted");
             Check(runtime.Complete(binding)==output,"Host completion");
@@ -70,12 +61,13 @@ static class VerificationChecks
         Check(ExecutionVerifier.Verify(Mutate(n=>n["rejection"]="blocked"),root).Status=="FAIL","blocked with accepted output FAIL");
         Check(ExecutionVerifier.Verify(Mutate(n=>n["catalog_hash"]="wrong"),root).Status=="FAIL","package mismatch FAIL");
         Check(ExecutionVerifier.Verify(original with {EvidenceSha256="wrong"},root).Status=="FAIL","evidence hash mismatch FAIL");
-        var bodyPath=Semantic.Source(root,catalog.Resource("MCA"));var bytes=File.ReadAllBytes(bodyPath);File.AppendAllText(bodyPath,"\nchanged");
+        var bodyPath=Semantic.Source(root,"13_UNDIE_SYSTEM_CURRENT.md");var bytes=File.ReadAllBytes(bodyPath);File.AppendAllText(bodyPath,"\nchanged");
         Check(ExecutionVerifier.Verify(original,root).Status=="FAIL","source freshness FAIL");File.WriteAllBytes(bodyPath,bytes);
         string Report(string status,string claim,string assessment,string reference)=>JsonSerializer.Serialize(new {status,findings=new[]{new {claim,assessment,evidence_refs=new[]{reference},reason="contract fixture"}}});
         Fake Reply(string response)=>new((r,_)=>Task.FromResult(new ProviderTurnResult(response,r.Model)));
         using var good=Reply(Report("PASS","Tôi đã đọc và ACK control MCA.","supported","/evidence/delivery_evidence"));
         var checkedGood=await IndependentVerification.Run(good,model,"",root,original,healthy,"execution");
+        if(checkedGood.Status!="PASS")log.AppendLine(checkedGood.Json);
         Check(checkedGood.Status=="PASS" && good.Sessions==1 && good.Closed==1,"healthy independent checker contract / fresh isolated session");
         var claimedTW=Mutate(n=>{n["final_result"]="Tôi đã áp dụng TW.";var events=n["events"]!.AsArray();var submit=events.Last(e=>(string?)e?["tool"]=="fth_submit_answer")!;var args=JsonNode.Parse((string)submit["args"]!)!;args["answer"]="Tôi đã áp dụng TW.";submit["args"]=args.ToJsonString();});
         var twMechanical=ExecutionVerifier.Verify(claimedTW,root);Check(twMechanical.Status=="PASS","TW prose does not change mechanical activation");

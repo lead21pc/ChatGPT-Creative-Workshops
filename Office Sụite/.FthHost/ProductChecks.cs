@@ -65,14 +65,14 @@ static class ProductChecks
             Check(rejected,"Biên nguồn "+relative);
         }
         var semanticRoot=Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(w.Root)!,"semantic-"+Guid.NewGuid().ToString("N"))).FullName;
-        foreach(var file in Semantic.Controls) {
+        foreach(var file in new[]{"AGENTS.md"}) {
             var full=Path.Combine(semanticRoot,file);Directory.CreateDirectory(Path.GetDirectoryName(full)!);
             File.WriteAllText(full,"Control thử");
         }
         var binding=Semantic.Binding(semanticRoot,"codex","m","low");
         Check(binding!=Semantic.Binding(semanticRoot,"codex","m","high") && binding!=Semantic.Binding(semanticRoot,"codex","n","low") && binding!=Semantic.Binding(semanticRoot,"openai","m","low"),"Ràng buộc provider/model/effort");
         File.AppendAllText(Path.Combine(semanticRoot,"AGENTS.md")," đổi");
-        Check(binding!=Semantic.Binding(semanticRoot,"codex","m","low"),"Đổi controls");
+        Check(binding==Semantic.Binding(semanticRoot,"codex","m","low"),"Retired workspace controls do not bind runtime");
         Semantic.Confirm(JsonNode.Parse(JsonSerializer.Serialize(new {cwd=w.Root,instructionSources=Array.Empty<string>(),runtimeWorkspaceRoots=Array.Empty<string>(),thread=new {environments=Array.Empty<object>()}}))!,w.Root);
         bool wrong=false;
         try {Semantic.Confirm(JsonNode.Parse("{}")!,w.Root);}catch(IOException){wrong=true;}

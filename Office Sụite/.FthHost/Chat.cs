@@ -225,6 +225,7 @@ public partial class Host
         running=cts;
         Busy.Visibility=Visibility.Visible;
         SessionBar.IsEnabled=Again.IsEnabled=false;
+        OperationPicker.IsEnabled=HistoryAccess.IsEnabled=AntiDriftGate.IsEnabled=ControlPins.IsEnabled=ExecutionChecker.IsEnabled=SemanticReview.IsEnabled=false;
         Ui.Bind(Connection,TextBlock.TextProperty,()=>isConnect?Ui.Text("Đang kết nối…"):Ui.Text("Đang xử lý…"));
         Network.IsEnabled=RootButton.IsEnabled=NewButton.IsEnabled=SendButton.IsEnabled=ApplyButton.IsEnabled=false;
         CancelRun.IsEnabled=true;
@@ -255,6 +256,7 @@ public partial class Host
             running=null;
             Busy.Visibility=Visibility.Collapsed;
             SessionBar.IsEnabled=true;Again.IsEnabled=review.After!=null;
+            OperationPicker.IsEnabled=HistoryAccess.IsEnabled=AntiDriftGate.IsEnabled=ControlPins.IsEnabled=ExecutionChecker.IsEnabled=SemanticReview.IsEnabled=true;
             if(client!=null)Ui.Bind(Connection,TextBlock.TextProperty,()=>Ui.Text("Đã kết nối"));
             Network.IsEnabled=RootButton.IsEnabled=NewButton.IsEnabled=SendButton.IsEnabled=ApplyButton.IsEnabled=true;
             CancelRun.IsEnabled=false;
@@ -321,7 +323,7 @@ public partial class Host
         Ui.Bind(Status,TextBlock.TextProperty,()=>Ui.Text("Đổi model mở luồng mới. Các chat trước vẫn có trong danh sách."));
     }
 
-    async Task<string> Ask(string prompt,bool edit,CancellationToken ct=default,Action<string>? stream=null,IReadOnlyList<ProviderMessage>? history=null,FthOperation operation=FthOperation.Discussion)
+    async Task<string> Ask(string prompt,bool edit,CancellationToken ct=default,Action<string>? stream=null,IReadOnlyList<ProviderMessage>? history=null,FthOperation operation=FthOperation.Discussion,bool canonAuthorized=false)
     {
         if(client==null || Models.SelectedItem is not ProviderModel model)
             throw new IOException(Ui.Text("Kết nối provider và chọn model."));
@@ -344,10 +346,10 @@ public partial class Host
             var preflight=new Conversation("Controlled authoring apply",model,providerId:client.Id){ControlChanged=chat?.ControlChanged,VerificationChanged=chat?.VerificationChanged};
             if(chat!=null)chat.Verification=preflight.Verification;
             try {return await Semantic.RunTurnAsync(client,Current.Root,model,level,prompt,false,preflight,ct,stateDirectory:stateDirectoryOverride,
-                controlOptions:new(true,FthOperation.ControlledAuthoringApply,ControlPins.Text.Split(',',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries)),verificationOptions:new(ExecutionChecker.IsChecked==true,SemanticReview.IsChecked==true));}
+                controlOptions:new(true,FthOperation.ControlledAuthoringApply,ControlPins.Text.Split(',',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries),HistoryAccess.IsChecked==true,false),verificationOptions:new(ExecutionChecker.IsChecked==true,SemanticReview.IsChecked==true));}
             finally {if(chat!=null)chat.Evidence=preflight.Evidence;preflight.StateStore?.Dispose();}
         }
-        return await Semantic.RunTurnAsync(client,Current.Root,model,level,prompt,edit,edit?null:chat,ct,stream,stateDirectory:stateDirectoryOverride,history:history,controlOptions:new(AntiDriftGate.IsChecked==true,operation,ControlPins.Text.Split(',',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries)),verificationOptions:new(ExecutionChecker.IsChecked==true,SemanticReview.IsChecked==true));
+        return await Semantic.RunTurnAsync(client,Current.Root,model,level,prompt,edit,edit?null:chat,ct,stream,stateDirectory:stateDirectoryOverride,history:history,controlOptions:new(AntiDriftGate.IsChecked==true,operation,ControlPins.Text.Split(',',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries),HistoryAccess.IsChecked==true,canonAuthorized),verificationOptions:new(ExecutionChecker.IsChecked==true,SemanticReview.IsChecked==true));
     }
 
     async Task Chat(CancellationToken ct=default)
@@ -368,7 +370,8 @@ public partial class Host
         var live=new TextBlock{Foreground=ColorOf("Ink"),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(10)};
         Messages.Children.Add(live);
         try {
-            var result=await Ask(message,false,ct,history:history);
+            var selectedOperation=OperationPicker.SelectedItem is ComboBoxItem {Tag:FthOperation chosen}?chosen:FthOperation.Discussion;
+            var result=await Ask(message,false,ct,history:history,operation:selectedOperation);
             if(client!=server)return;
             AddMessage(Message.Assistant,result);
             Ui.Bind(Status,TextBlock.TextProperty,()=>Ui.Text("Đã nhận phản hồi FTH · nguồn đã đọc không tự cấp thẩm quyền canon."));

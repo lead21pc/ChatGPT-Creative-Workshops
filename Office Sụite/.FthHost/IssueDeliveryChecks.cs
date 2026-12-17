@@ -6,7 +6,7 @@ static class IssueDeliveryChecks
         void Reject(Action action,string label){try{action();}catch(IOException){log.AppendLine("Issue scope "+label+" PASS");return;}throw new Exception("Expected rejection: "+label);}
         JsonNode Node(object value)=>JsonSerializer.SerializeToNode(value)!;
         var root=Directory.CreateDirectory(Path.Combine(temporary,"issue-scopes")).FullName;
-        var files=new RoutingCatalog(sourceRoot).Nodes.Values.Select(n=>n.Path).Concat(Semantic.Controls).Concat(new[]{"00_AETHERFIRE_CONSOLIDATION_INDEX.md",IssueSource.PathName}).Distinct();
+        var files=new RoutingCatalog(sourceRoot).Nodes.Values.Select(n=>n.Path).Concat(new[]{"00_AETHERFIRE_CONSOLIDATION_INDEX.md",IssueSource.PathName}).Distinct();
         foreach(var path in files){var target=Path.Combine(root,path);Directory.CreateDirectory(Path.GetDirectoryName(target)!);File.Copy(Semantic.Source(sourceRoot,path),target);}
         var path92=Semantic.Source(root,IssueSource.PathName);var original=File.ReadAllBytes(path92);
         var source=new IssueSource(root);
@@ -89,45 +89,36 @@ static class IssueDeliveryChecks
         Check(store.All("delivery").Any(n=>(string?)n["Kind"]=="ISSUE_GROUP" && n["closure_addresses"]!=null && n["content_identity"]!=null),"durable evidence only");
 
         // Actual runtime path through route -> discovery -> group -> ACK -> submit -> Complete.
-        var model=new ProviderModel("test",["high"],"high",true);
-        object Invoke(SemanticRuntime runtime,string tool,object args,bool success=true) {
-            var response=Node(runtime.Dispatch(tool,Node(args)));
-            Check((bool?)response["success"]==success,tool+(success?" accepted":" rejected"));
-            return success?JsonNode.Parse((string)response["contentItems"]![0]!["text"]!)!:response;
-        }
-        JsonNode RuntimeAck(SemanticRuntime runtime,string tool,object args) {
-            var a=(JsonNode)Invoke(runtime,tool,args);if((bool?)a["reused"]==true)return a;
-            while(!(bool)a["is_last"]!)a=(JsonNode)Invoke(runtime,"fth_source_next",new {delivery_id=(string)a["delivery_id"]!});
-            Invoke(runtime,"fth_source_ack",new {delivery_id=(string)a["delivery_id"]!,terminal_token=(string)a["terminal_token"]!});
-            return a;
-        }
+        var model=new ProviderModel("test",[],"");
         for(int scenario=0;scenario<12;scenario++) {
-            var conversation=new Conversation("scope runtime",model);
-            using var state=new SemanticStateStore(root,Path.Combine(temporary,"issue-runtime-"+scenario));conversation.StateStore=state;
-            using var runtime=new SemanticRuntime(root,conversation,"binding","thread","deterministic",null);
-            var coverage="narrow";
-            Invoke(runtime,"fth_route_plan",new {direct=new[]{"AFM-003"},conditions=new {},basis="narrow fixture",issue_coverage=coverage,required_issue_scopes=new[]{"group:user-resolution"}});
-            foreach(var path in Semantic.Controls.Take(3).Concat(new[]{"00_AETHERFIRE_CONSOLIDATION_INDEX.md","13_UNDIE_SYSTEM_CURRENT.md"}))RuntimeAck(runtime,"fth_read_source",new {relative_path=path,read_mode="FULL_FILE"});
-            RuntimeAck(runtime,"fth_list_issue_groups",new {});
-            var scopeAck=RuntimeAck(runtime,"fth_read_issue_group",new {address="group:user-resolution"});
-            int revision=1;
-            if(scenario==1)Invoke(runtime,"fth_route_plan",new {direct=Array.Empty<string>(),conditions=new {},basis="expanded",required_issue_scopes=new[]{"group:civil-baseline"}});
-            if(scenario==2) {Invoke(runtime,"fth_route_plan",new {direct=new[]{"AFM-003"},conditions=new {},basis="cancel",cancel_revision=true,issue_coverage="narrow",required_issue_scopes=new[]{"group:user-resolution"}});revision=2;}
+            var conversation=new Conversation("scope runtime",model);using var state=new SemanticStateStore(root,Path.Combine(temporary,"issue-runtime-"+scenario));conversation.StateStore=state;
+            using var runtime=new SemanticRuntime(root,conversation,"binding","thread","fixture");
+            var operation=new OperationState(scenario==4?FthOperation.FormalAudit:FthOperation.Discussion,"fixture",true,false,false);
+            var control=new TurnControlState(new(true,FthOperation.Discussion,[]),"fixture","test","","fixture");
+            var scopes=scenario==1?new[]{"group:user-resolution","group:civil-baseline"}:scenario==6?new[]{"group:unknown"}:new[]{"group:user-resolution"};
+            if(scenario==7)File.WriteAllText(path92,Encoding.UTF8.GetString(original).Replace("<!-- FTH92 END document:92 -->",""),new UTF8Encoding(false));
+            // Formal audit force-ON is covered through Semantic.RunTurnAsync/M3Checks; direct parser fixture uses Discussion.
+            operation=operation with {Operation=FthOperation.Discussion};runtime.BeginPlanning(operation);
+            var planRaw=JsonSerializer.Serialize(new {modules=new[]{"AFM-003"},sources=Array.Empty<string>(),current_required=true,issue_coverage=scenario==4?"full":"narrow",issue_scopes=scopes,history_need="none",gaps=Array.Empty<string>()});
+            var plan=SourcePlanner.Validate(planRaw,new(root),operation);var package=JsonNode.Parse(runtime.Prepare(plan,planRaw))!;
+            JsonNode AckArgs(JsonNode package)=>new JsonObject {["package_id"]=(string)package["package_id"]!,["revision"]=(int)package["revision"]!,["terminal_token"]=(string)package["terminal_token"]!};
             if(scenario==3)File.AppendAllText(path92,"\n");
-            if(scenario==4)Invoke(runtime,"fth_route_plan",new {direct=Array.Empty<string>(),conditions=new {},basis="broad audit",issue_coverage="full"});
-            if(scenario==5)runtime.Invalidate();
-            if(scenario==6)Invoke(runtime,"fth_route_plan",new {direct=Array.Empty<string>(),conditions=new {},basis="explicit full",required_sources=new[]{IssueSource.PathName}});
-            if(scenario==7)Invoke(runtime,"fth_read_issue_group",new {address="group:unknown"},false);
-            if(scenario==8){File.WriteAllText(path92,Encoding.UTF8.GetString(original).Replace("<!-- FTH92 END document:92 -->",""),new UTF8Encoding(false));Invoke(runtime,"fth_list_issue_groups",new {},false);}
-            if(scenario==9){Invoke(runtime,"fth_route_plan",new {direct=new[]{"AFM-003"},conditions=new {},basis="cancel then ACK",cancel_revision=true,issue_coverage="narrow",required_issue_scopes=new[]{"group:user-resolution"}});revision=2;RuntimeAck(runtime,"fth_read_issue_group",new {address="group:user-resolution"});}
-            if(scenario==11){Invoke(runtime,"fth_route_plan",new {direct=new[]{"AFM-003"},conditions=new {},basis="cancel rejects old ACK",cancel_revision=true,issue_coverage="narrow",required_issue_scopes=new[]{"group:user-resolution"}});revision=2;Invoke(runtime,"fth_source_ack",new {delivery_id=(string)scopeAck["delivery_id"]!,terminal_token=(string)scopeAck["terminal_token"]!},false);}
-            if(scenario==10){Invoke(runtime,"fth_submit_answer",new {revision,answer="Pending"});File.AppendAllText(path92,"\n");Reject(()=>runtime.Complete("binding"),"source mutation after pending submit rejected at Complete");}
-            if(scenario==0 || scenario==9){Invoke(runtime,"fth_submit_answer",new {revision,answer="Kết quả fixture"});Check(runtime.Complete("binding")=="Kết quả fixture","vertical slice completed without full 92 revision "+revision);}
-            else {
-                Invoke(runtime,"fth_submit_answer",new {revision,answer="Không được nghiệm thu"},false);
-                if(scenario!=5){RuntimeAck(runtime,"fth_read_source",new {relative_path=IssueSource.PathName,read_mode="FULL_FILE"});Invoke(runtime,"fth_submit_answer",new {revision,answer="Fallback"});Check(runtime.Complete("binding")=="Fallback","explicit FULL_FILE fallback "+scenario);}
+            var ack=runtime.DispatchTool("fth_package_ack",AckArgs(package));
+            if(scenario==3){Check(!ack.Success,"source changed before package ACK rejected");File.WriteAllBytes(path92,original);continue;}
+            Check(ack.Success,"prepared full/scoped terminal package ACK "+scenario);
+            if(scenario==5){runtime.Invalidate();Reject(()=>runtime.Complete("binding"),"invalidated context cannot Complete");File.WriteAllBytes(path92,original);continue;}
+            if(scenario is 2 or 9 or 10 or 11) {
+                Check(runtime.DispatchTool("fth_information_need",Node(new {need="scope expansion"})).Success,"scope information need admitted "+scenario);
+                Check(!runtime.DispatchTool("fth_submit_answer",Node(new {revision=1,answer="must block"})).Success,"reentry cannot publish "+scenario);
+                runtime.BeginPlanning(operation);var next=JsonNode.Parse(runtime.Prepare(plan,planRaw))!;
+                Check(!runtime.DispatchTool("fth_package_ack",AckArgs(package)).Success,"old revision receipt rejected "+scenario);
+                Check(runtime.DispatchTool("fth_package_ack",AckArgs(next)).Success,"new revision ACK "+scenario);
             }
-            File.WriteAllBytes(path92,original);
+            int revision=runtime.Revision;
+            if(scenario==8){Check(runtime.DispatchTool("fth_submit_answer",Node(new {revision,answer="pending"})).Success,"pending is not Complete");File.AppendAllText(path92,"\n");Reject(()=>runtime.Complete("binding"),"source mutation after pending submit rejected");File.WriteAllBytes(path92,original);continue;}
+            if(scenario==11)Check(!runtime.DispatchTool("fth_route_plan",Node(new {direct=new[]{"AFM-003"}})).Success,"primary scope self-routing retired");
+            Check(runtime.DispatchTool("fth_submit_answer",Node(new {revision,answer="fixture"})).Success,"eligible scope submit "+scenario);
+            Check(runtime.Complete("binding")=="fixture","full/scoped healthy completion "+scenario);File.WriteAllBytes(path92,original);
         }
     }
 }

@@ -2,10 +2,6 @@ record SourceRead(string relative_path,string resource_class,string read_mode,bo
 sealed class SourceBroker(string root,List<string> trace)
 {
     public const int MaxBytes=128000;
-    public static object Tool=>new {type="function",name="fth_read_source",
-        description="Đọc nguồn local chính xác FULL_FILE. Không tìm kiếm hoặc thay thế nguồn. Lỗi chặn phần suy luận phụ thuộc.",
-        inputSchema=new {type="object",properties=new {relative_path=new {type="string"},read_mode=new {type="string",@enum=new[]{"FULL_FILE"}}},
-            required=new[]{"relative_path","read_mode"},additionalProperties=false}};
     public object Read(JsonNode? args)
     {
         string relative="",mode="",kind="nguồn local"; int length=0;
@@ -17,10 +13,7 @@ sealed class SourceBroker(string root,List<string> trace)
             relative=Path.GetRelativePath(root,file).Replace('\\','/');
             var ext=Path.GetExtension(file).ToLowerInvariant();
             if(ext is not (".md" or ".yaml" or ".yml" or ".json" or ".txt")) throw new IOException("Không hỗ trợ lớp tệp này.");
-            kind=relative==Semantic.Controls[0]?"AGENTS":relative==Semantic.Controls[1]?"CI":
-                relative==Semantic.Controls[2]?"Router":relative==Semantic.Controls[3]?"Pipeline":
-                relative.StartsWith("Anti-Drift Source/",StringComparison.OrdinalIgnoreCase)?"Anti-Drift":
-                relative is "90_DESIGN_HISTORY_AND_RECONSIDERATIONS.md" or "93_SUPERSEDED_IDEAS.md"?"lịch sử 90/93":"nguồn local";
+            kind=relative is "90_DESIGN_HISTORY_AND_RECONSIDERATIONS.md" or "93_SUPERSEDED_IDEAS.md"?"lịch sử 90/93":"nguồn local";
             using var stream=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.Read);
             if(stream.Length>MaxBytes) throw new IOException("Nguồn vượt giới hạn truyền toàn tệp; không trả nội dung cắt ngắn.");
             using var data=new MemoryStream(); stream.CopyTo(data);
@@ -59,16 +52,13 @@ sealed class SemanticDelivery(string root,SemanticStateStore store,string sessio
     {
         var path=(string?)args["relative_path"]??throw new IOException("Thiếu đường dẫn.");
         if((string?)args["read_mode"]!="FULL_FILE")throw new IOException("Chỉ FULL_FILE.");
-        var file=Semantic.Source(root,path);path=Path.GetRelativePath(root,file).Replace('\\','/');
-        if(Path.GetExtension(file).ToLowerInvariant() is not (".md" or ".yaml" or ".yml" or ".txt" or ".json"))throw new IOException("Lớp nguồn không hợp lệ.");
-        var currentHash=RoutingCatalog.Hash(file);
+        if(!path.StartsWith("@control/",StringComparison.Ordinal))path=Path.GetRelativePath(root,Semantic.Source(root,path)).Replace('\\','/');
+        var bytes=RuntimeResource.Bytes(root,path);var currentHash=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
         var acked=deliveries.Values.LastOrDefault(d=>d.Kind=="FULL_FILE" && d.Path==path && d.Hash==currentHash && d.Ack);
         if(acked!=null)return new {reused=true,source_hash=acked.Hash,state="ACKED_IN_CONTEXT_GENERATION"};
         var inFlight=deliveries.Values.LastOrDefault(d=>d.Kind=="FULL_FILE" && d.Path==path && d.Hash==currentHash && !d.Ack && d.Next<d.Chunks.Length);
         if(inFlight!=null)return Chunk(inFlight);
         foreach(var oldId in deliveries.Where(kv=>kv.Value.Kind=="FULL_FILE" && kv.Value.Path==path && !kv.Value.Ack).Select(kv=>kv.Key).ToArray())deliveries.Remove(oldId);
-        using var stream=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.Read);using var data=new MemoryStream();stream.CopyTo(data);
-        var bytes=data.ToArray();if(stream.Position!=stream.Length)throw new IOException("Chưa tới EOF.");
         var bom=bytes.AsSpan().StartsWith(Encoding.UTF8.Preamble);var text=new UTF8Encoding(false,true).GetString(bytes,bom?3:0,bytes.Length-(bom?3:0));
         if(text.Contains('\0'))throw new IOException("UTF-8 không hợp lệ.");
         return Start(path,Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)),text,"FULL_FILE","","",[],"",bytes.Length);
@@ -95,12 +85,17 @@ sealed class SemanticDelivery(string root,SemanticStateStore store,string sessio
         var closure=source.Closure(address);
         return Start(IssueSource.PathName,source.Hash,closure.Content,"ISSUE_GROUP",address,IssueSource.Contract,closure.Addresses,revisionKey);
     }
+    internal object PreparedIssueGroup(string address,string revisionKey)
+    {
+        var source=new IssueSource(root);var closure=source.Closure(address);
+        return Start(IssueSource.PathName,source.Hash,closure.Content,"ISSUE_GROUP",address,IssueSource.Contract,closure.Addresses,revisionKey);
+    }
     bool Current(Delivery d)=>FrozenContentCurrent(JsonSerializer.SerializeToNode(new {d.Path,d.Hash,d.Kind,d.Scope,d.Contract,d.Identity,d.Closure,d.Bytes,content=string.Concat(d.Chunks)})!,root);
     internal static bool FrozenContentCurrent(JsonNode d,string root)
     {
         try {
             var path=(string)d["Path"]!;var content=(string)d["content"]!;
-            if(RoutingCatalog.Hash(Semantic.Source(root,path))!=(string?)d["Hash"])return false;
+            if(RuntimeResource.Hash(root,path)!=(string?)d["Hash"])return false;
             if((string?)d["Kind"]=="FULL_FILE") {
                 var bytes=Encoding.UTF8.GetBytes(content);
                 if((int?)d["Bytes"]==bytes.Length+3)bytes=Encoding.UTF8.Preamble.ToArray().Concat(bytes).ToArray();
@@ -136,5 +131,5 @@ sealed class SemanticDelivery(string root,SemanticStateStore store,string sessio
         return deliveries.Values.Any(d=>d.Kind=="FULL_FILE" && d.Path==path && d.Next>0)?"loaded":"pending";
     }
     public object FrozenEvidence()=>deliveries.Values.OrderBy(d=>d.Id).Select(d=>new {d.Id,d.Path,d.Hash,d.Token,d.Bytes,content=string.Concat(d.Chunks),chunks=d.Chunks.ToArray(),d.Next,d.Ack,d.AckReceipt,d.Kind,d.Scope,d.Contract,d.Identity,d.Closure,d.RevisionKey,session,epoch,thread,generation}).ToArray();
-    public bool Satisfied(string path)=>deliveries.Values.Any(d=>d.Kind=="FULL_FILE" && d.Path==path && d.Ack && d.Next==d.Chunks.Length && RoutingCatalog.Hash(Semantic.Source(root,path))==d.Hash);
+    public bool Satisfied(string path)=>deliveries.Values.Any(d=>d.Kind=="FULL_FILE" && d.Path==path && d.Ack && d.Next==d.Chunks.Length && RuntimeResource.Hash(root,path)==d.Hash);
 }

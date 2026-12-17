@@ -57,7 +57,7 @@ public partial class Host
         } finally {space=currentSpace;}
         var text="Nội dung tác giả — author content";
         Require(Ui.Text(text)==text,"Content is not translated");
-        try { new Review().AcceptCanon("");Require(false,"Expected validation error"); }
+        try { new Review().AcceptCanon("",true);Require(false,"Expected validation error"); }
         catch(Exception ex) { Require(ex.Message==(english?"Select or enter the content to accept.":"Chọn hoặc nhập phần muốn nhận."),"Localized validation error"); }
         log.AppendLine("Interface / language selection / commands / menus / stable settings / content preservation PASS ("+original+")");
     }
@@ -82,7 +82,7 @@ public partial class Host
         Mode.SelectedIndex=2;UpdateReading();
         var preview=clean.Preview.Document;
         var tabs=Documents.ToArray();
-        review.AcceptCanon("Canon đang giữ");
+        review.AcceptCanon("Canon đang giữ",true);
         var request=review.Apply(clean.Saved,text,0,1);
         review.Preview(request,JsonSerializer.Serialize(new {target=request.Name,basis=request.Source.Hash,replacement="Mới"}),text);
         var rows=ChangeRow.Build(request.Before,review.After!,1);
@@ -279,19 +279,14 @@ public partial class Host
             ]),
             async (req,ct)=>{
                 if(req.OutputSchema?["properties"]?["findings"]!=null)return new ProviderTurnResult(JsonSerializer.Serialize(new {status=(string?)req.OutputSchema["properties"]?["status"]?["enum"]?[0]=="CHECKER_CORRECT"?"CHECKER_CORRECT":"PASS",findings=Array.Empty<object>()}),req.Model);
-                if(req.OutputSchema!=null && !req.Edit)return new ProviderTurnResult(JsonSerializer.Serialize(new {selected_ids=Array.Empty<string>(),conditional_flags=new AntiDriftCatalog().Conditions.ToDictionary(k=>k,k=>"no"),short_reason="UI fixture"}),req.Model);
-                var r1=await req.OnToolCall!(new ToolCall("1","fth_route_plan",JsonSerializer.SerializeToNode(new {direct=Array.Empty<string>(),conditions=new {},basis="ui-test"})!),ct);
-                Require(r1.Success,"UI provider route");
-                foreach(var file in Semantic.Controls.Take(2)) {
-                    var rd=await req.OnToolCall(new ToolCall("r","fth_read_source",JsonSerializer.SerializeToNode(new {relative_path=file,read_mode="FULL_FILE"})!),ct);
-                    var p=JsonNode.Parse(rd.Content)!;
-                    while(!(bool)p["is_last"]!) {
-                        rd=await req.OnToolCall(new ToolCall("n","fth_source_next",JsonSerializer.SerializeToNode(new {delivery_id=(string)p["delivery_id"]!})!),ct);
-                        p=JsonNode.Parse(rd.Content)!;
-                    }
-                    var ack=await req.OnToolCall(new ToolCall("a","fth_source_ack",JsonSerializer.SerializeToNode(new {delivery_id=(string)p["delivery_id"]!,terminal_token=(string)p["terminal_token"]!})!),ct);
-                    Require(ack.Success,"UI provider ack "+file);
+                if(req.OutputSchema?["properties"]?["modules"]!=null) {
+                    var op=(FthOperation)(int)JsonNode.Parse(req.Prompt)!["operation"]!["Operation"]!;
+                    return new ProviderTurnResult(JsonSerializer.Serialize(new {modules=Array.Empty<string>(),sources=Array.Empty<string>(),current_required=op!=FthOperation.Discussion,issue_coverage="full",issue_scopes=Array.Empty<string>(),history_need="none",gaps=Array.Empty<string>()}),req.Model);
                 }
+                if(req.OutputSchema!=null && !req.Edit)return new ProviderTurnResult(JsonSerializer.Serialize(new {selected_ids=Array.Empty<string>(),conditional_flags=new AntiDriftCatalog().Conditions.ToDictionary(k=>k,k=>"no"),short_reason="UI fixture"}),req.Model);
+                var package=JsonNode.Parse(req.Prompt)!;
+                var ack=await req.OnToolCall!(new ToolCall("ack","fth_package_ack",new JsonObject {["package_id"]=(string)package["package_id"]!,["revision"]=(int)package["revision"]!,["terminal_token"]=(string)package["terminal_token"]!}),ct);
+                Require(ack.Success,"UI package ACK");
                 var answer=req.Instructions.Contains("Controlled authoring apply:")?"{\"target\":\"fixture.md\",\"basis\":\"fixture\",\"replacement\":\"controlled\"}":"**ui-provider-ok**";
                 var sub=await req.OnToolCall(new ToolCall("s","fth_submit_answer",JsonSerializer.SerializeToNode(new {revision=1,answer})!),ct);
                 Require(sub.Success,"UI provider submit");
@@ -405,26 +400,14 @@ public partial class Host
             SelectRoot(real);
             log.AppendLine(LocationLabel.Text);
             Workspace.Git(root,"clone","--shared","--no-checkout","--",space!.Repo,root);
-            File.WriteAllText(Path.Combine(root,"00_AETHERFIRE_CONSOLIDATION_INDEX.md"),"Thử nghiệm");
+            File.WriteAllText(Path.Combine(root,"00_AETHERFIRE_CONSOLIDATION_INDEX.md"),"# Fixture\n<!-- BEGIN GENERATED MODULE CATALOG -->\n<!-- END GENERATED MODULE CATALOG -->\n");
             var target=Path.Combine(root,"11_TEST_CURRENT.md");
             var other=Path.Combine(root,"12_TEST_CURRENT.md");
             const string original="Đầu\nMàu cũ\nCuối", canon="Màu lam";
             File.WriteAllText(target,original,Encoding.UTF8);
             File.WriteAllText(other,"Giữ");
-            // The live chat binds all four controls, even for this disposable workspace.
-            // Synthetic controls exercise the host path without copying production FTH semantics.
-            foreach(var (relative,text) in new[]{
-                (Semantic.Controls[0],"# Smoke fixture\nĐây là workspace hư cấu dùng một lần, không phải nguồn FTH production. Đọc Project Feather Core CI/FTH_CI_version_v3.5.md trước khi trả lời.\n"),
-                (Semantic.Controls[1],"# CI của smoke fixture\nChỉ xử lý bài thử màu viên đá và nhắc lại đề xuất trong hội thoại. Không suy diễn canon FTH thật. Nội dung tác giả đưa vào đủ cho bài thử này; không cần đọc lore, Router hoặc Pipeline. Mọi đề xuất chờ tác giả duyệt; không ghi tệp.\n"),
-                (Semantic.Controls[2],"# Router của smoke fixture; không phải Router production\nfixture: stone_color\nsource_policy: author_input_only\n"),
-                (Semantic.Controls[3],"# Pipeline của smoke fixture\nĐề xuất màu bằng văn bản; quyền chấp nhận canon và ghi thuộc tác giả qua Host.\n")
-            }) {
-                var control=Path.Combine(root,relative);
-                Directory.CreateDirectory(Path.GetDirectoryName(control)!);
-                File.WriteAllText(control,text,new UTF8Encoding(false));
-            }
-            Require(!string.IsNullOrEmpty(Semantic.Binding(root,"codex","fixture","low")),"Fixture thiếu bộ controls để bind chat");
-            log.AppendLine("Disposable fixture / four controls / chat binding PASS; không kiểm chứng ngữ nghĩa FTH production");
+            Require(!string.IsNullOrEmpty(Semantic.Binding(root,"codex","fixture","low")),"Binding không cần legacy controls");
+            log.AppendLine("Disposable fixture without legacy runtime controls PASS");
             SelectRoot(root);
             ProductChecks.Run(Current,log);
             VerifyLanguage(log);
@@ -698,7 +681,7 @@ public partial class Host
             else {
                 await AcceptCanonControlled();
                 Require(review.Canon==null,"Canon mutation blocks without connected controlled path");
-                review.AcceptCanon(canon);ClearPreview(); // Kiểm cơ chế review độc lập sau khi đã kiểm UI gate chặn.
+                review.AcceptCanon(canon,true);ClearPreview(); // Kiểm cơ chế review độc lập sau khi đã kiểm UI gate chặn.
             }
             Require(review.Canon==canon && review.Pending==null && CanonAcceptedBadge.Visibility==Visibility.Visible && CanonNotWrittenBadge.Visibility==Visibility.Visible,"Sai canon");
             CheckOriginal();
@@ -715,9 +698,9 @@ public partial class Host
                 Require(rightCollapsed && review.Pending!=null,"Slice 1 collapse right preserves pending");
                 ToggleRightPane();
                 Require(!CanClose(Active!),"Đóng khi pending");
-                review.AcceptCanon("Khác");
+                review.AcceptCanon("Khác",true);
                 Require(review.Pending==null,"Đổi canon");
-                review.AcceptCanon(canon);
+                review.AcceptCanon(canon,true);
                 Begin();
                 OpenFile(other);
                 Require(review.Pending!=null,"Mất pending");
@@ -731,14 +714,14 @@ public partial class Host
                 var r=Begin();
                 Blocked(()=>review.Preview(r,Reply().Replace("11_TEST","12_TEST"),Editor.Text));
                 Blocked(()=>review.Preview(r,Reply().TrimEnd('}')+",\"extra\":\"12_TEST_CURRENT.md\"}",Editor.Text));
-                Blocked(()=>review.AcceptEdit(basis,Editor.Text));
+                Blocked(()=>review.AcceptEdit(basis,Editor.Text,true));
                 Blocked(()=>space!.Target(real+@"\11_TEST_CURRENT.md"));
                 CheckOriginal();
                 log.AppendLine("D PASS");
                 Blocked(()=>review.Apply(basis,Editor.Text+"!",4,6));
                 review.Preview(Begin(),Reply(),Editor.Text);
                 File.AppendAllText(target,"!");
-                Blocked(()=>review.AcceptEdit(basis,Editor.Text));
+                Blocked(()=>review.AcceptEdit(basis,Editor.Text,true));
                 Require(File.ReadAllText(target)==original+"!" && review.Pending==null,"Ghi đè");
                 File.WriteAllText(target,original,Encoding.UTF8);
                 // Preserve pending preview if Regenerate is clicked while disconnected.
@@ -772,7 +755,7 @@ public partial class Host
                 {
                     RejectClick(this,new());
                     Require(review.Canon==canon && review.Pending==null,"Sai khi từ chối");
-                    Blocked(()=>review.AcceptEdit(basis,Editor.Text));
+                    Blocked(()=>review.AcceptEdit(basis,Editor.Text,true));
                     CheckOriginal();
                     log.AppendLine("F PASS");
                 }
@@ -792,7 +775,7 @@ public partial class Host
             var crlfBasis=file!;
             var crlfReq=review.Apply(crlfBasis,Editor.Text,5,6);
             review.Preview(crlfReq,JsonSerializer.Serialize(new {target=Path.GetFileName(crlfFile),basis=crlfBasis.Hash,replacement=canon}),Editor.Text);
-            review.AcceptEdit(crlfBasis,Editor.Text);
+            review.AcceptEdit(crlfBasis,Editor.Text,true);
             Require(File.ReadAllBytes(crlfFile).SequenceEqual(new UTF8Encoding(false).GetBytes("Đầu\r\nMàu lam\r\nCuối")),"CRLF + no-BOM write");
             prefs.Restore=true;
             Preferences.Remember(prefs.Roots,root,5);

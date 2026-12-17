@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 3,
   "conditions": {
     "institutional_interface_material": "Institutional authority, membership, regulation or institutional interfaces materially decide the reasoning.",
     "economic_mechanism_material": "Economic exchange, incentives, contracts, resources or stabilization mechanisms materially decide the reasoning.",
@@ -11,26 +11,28 @@
   "controls": [
     {
       "id": "MCA",
-      "resource": "Anti-Drift Source/FTH_Anti_Drift_Modular_Concept_Architecture_v1.2.md",
-      "payload_reference": "Anti-Drift Source/FTH_Anti_Drift_Modular_Concept_Architecture_v1.2.md",
+      "resource": "@control/MCA",
+      "payload_reference": "SemanticPayloads/MCA.md",
       "include_trigger": "modular concept architecture, actor agency or mechanism/end-point distinctions matter",
       "exclude_trigger": "Incidental mention or label alone; applicability does not materially decide reasoning.",
       "hard_requires": [],
-      "conditional_requires": []
+      "conditional_requires": [],
+      "payload_sha256": "21B1D383788F149E23075A724B338AEA448B4DDE4944C9CD6ADB79365C24D19A"
     },
     {
       "id": "ECONOMY",
-      "resource": "Anti-Drift Source/FTH_Anti_Drift_Interface_Economy_State_Stabilization_v1.1.md",
-      "payload_reference": "Anti-Drift Source/FTH_Anti_Drift_Interface_Economy_State_Stabilization_v1.1.md",
+      "resource": "@control/ECONOMY",
+      "payload_reference": "SemanticPayloads/ECONOMY.md",
       "include_trigger": "economic interface or state stabilization mechanism matters",
       "exclude_trigger": "Incidental mention or label alone; applicability does not materially decide reasoning.",
       "hard_requires": [],
-      "conditional_requires": []
+      "conditional_requires": [],
+      "payload_sha256": "6D7310A875EAE323B50BF663AE484D409BB640A15EB11BC6EB6A6080E3F2A099"
     },
     {
       "id": "WIL",
-      "resource": "Anti-Drift Source/FTH_Anti_Drift_Worldbuilding_Internal_Logic_v1.2.md",
-      "payload_reference": "Anti-Drift Source/FTH_Anti_Drift_Worldbuilding_Internal_Logic_v1.2.md",
+      "resource": "@control/WIL",
+      "payload_reference": "SemanticPayloads/WIL.md",
       "include_trigger": "ecosystem, institution, coherence, change or feedback audit; not closed-interface fact lookup alone",
       "exclude_trigger": "Incidental mention or label alone; applicability does not materially decide reasoning.",
       "hard_requires": [],
@@ -39,21 +41,23 @@
           "when": "economic_mechanism_material",
           "target": "ECONOMY"
         }
-      ]
+      ],
+      "payload_sha256": "6672226AAF5646A2E91BBEE4EC633CEB9D2A1BA58E925892D74DA95452E6CD40"
     },
     {
       "id": "TW",
-      "resource": "Anti-Drift Source/FTH_Anti_Drift_Total_War_RP_v1.1.md",
-      "payload_reference": "Anti-Drift Source/FTH_Anti_Drift_Total_War_RP_v1.1.md",
+      "resource": "@control/TW",
+      "payload_reference": "SemanticPayloads/TW.md",
       "include_trigger": "war, combat, command or an operational conflict interface matters",
       "exclude_trigger": "Incidental mention or label alone; applicability does not materially decide reasoning.",
       "hard_requires": [],
-      "conditional_requires": []
+      "conditional_requires": [],
+      "payload_sha256": "670CBC5D310AA108C6A4C62EBF40E2CDD146D19FEA16C35BFE258F093BD7CE60"
     },
     {
       "id": "ACTOR_RECEPTION",
-      "resource": "Anti-Drift Source/FTH_Anti_Drift_Actor_Reception_Normative_Signals_v1.0.md",
-      "payload_reference": "Anti-Drift Source/FTH_Anti_Drift_Actor_Reception_Normative_Signals_v1.0.md",
+      "resource": "@control/ACTOR_RECEPTION",
+      "payload_reference": "SemanticPayloads/ACTOR_RECEPTION.md",
       "include_trigger": "receipt, appraisal or response to normative signals by actors matters",
       "exclude_trigger": "Incidental mention or label alone; applicability does not materially decide reasoning.",
       "hard_requires": [
@@ -72,12 +76,13 @@
           "when": "economic_mechanism_material",
           "target": "ECONOMY"
         }
-      ]
+      ],
+      "payload_sha256": "BD1588C62A7AE5BFD7FB900618FCEE991041566E58820BAEDC4E9D4AF1166EE4"
     },
     {
       "id": "BELIEF_CULTURE",
-      "resource": "Anti-Drift Source/FTH_Anti_Drift_Belief_Culture_v1.0.md",
-      "payload_reference": "Anti-Drift Source/FTH_Anti_Drift_Belief_Culture_v1.0.md",
+      "resource": "@control/BELIEF_CULTURE",
+      "payload_reference": "SemanticPayloads/BELIEF_CULTURE.md",
       "include_trigger": "doctrine/practice, cultural extent/variation, transmission/change or symbolic recognition materially decides a conclusion; neither a label nor a direct fact lookup alone",
       "exclude_trigger": "Incidental mention or label alone; applicability does not materially decide reasoning.",
       "hard_requires": [],
@@ -98,12 +103,13 @@
           "when": "operational_conflict_material",
           "target": "TW"
         }
-      ]
+      ],
+      "payload_sha256": "7F258E6C9A789F9BE8505DAEFF3C29A05324C16BD02384B158F12A7B6F137009"
     },
     {
       "id": "MORTALITY",
-      "resource": "Anti-Drift Source/FTH_Anti_Drift_Mortality_Relationship_Plot_Immunity_v1.1.md",
-      "payload_reference": "Anti-Drift Source/FTH_Anti_Drift_Mortality_Relationship_Plot_Immunity_v1.1.md",
+      "resource": "@control/MORTALITY",
+      "payload_reference": "SemanticPayloads/MORTALITY.md",
       "include_trigger": "mortality, survival, rescue, sacrifice or relationship-based plot immunity matters",
       "exclude_trigger": "Incidental mention or label alone; applicability does not materially decide reasoning.",
       "hard_requires": [
@@ -114,12 +120,13 @@
           "when": "operational_conflict_material",
           "target": "TW"
         }
-      ]
+      ],
+      "payload_sha256": "402658821433123B94DF56CD35AC6BE8319EFBF1A13F50785E8E33B0D7AA158D"
     },
     {
       "id": "UNDIE",
-      "resource": "Anti-Drift Source/FTH_Anti_Drift_Undie_Professional_Gray_Zone_v1.0.md",
-      "payload_reference": "Anti-Drift Source/FTH_Anti_Drift_Undie_Professional_Gray_Zone_v1.0.md",
+      "resource": "@control/UNDIE",
+      "payload_reference": "SemanticPayloads/UNDIE.md",
       "include_trigger": "Undie affiliation, branches, entry/exit, intermediaries, contracts, gray activity, venues/access, consent, Undi, stigma, resistance/security/intelligence or political consequences materially decide reasoning; not a simple sourced mention",
       "exclude_trigger": "Incidental mention or label alone; applicability does not materially decide reasoning.",
       "hard_requires": [
@@ -150,7 +157,8 @@
           "when": "operational_conflict_material",
           "target": "TW"
         }
-      ]
+      ],
+      "payload_sha256": "6A45BEFDFF806B524A7D8943DAF2BF604CA44BFDDEAA51A70BEFD3F3A8B1FBA0"
     }
   ]
 }

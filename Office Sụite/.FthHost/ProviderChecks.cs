@@ -55,7 +55,7 @@ static class ProviderChecks
         var real=RealFthRoot();
         if(real!=null) return real;
         var root=Directory.CreateDirectory(Path.Combine(dir,"fth-fixture")).FullName;
-        foreach(var file in Semantic.Controls) {
+        foreach(var file in new[]{"AGENTS.md"}) {
             var full=Path.Combine(root,file);
             Directory.CreateDirectory(Path.GetDirectoryName(full)!);
             File.WriteAllText(full,"# Control "+file);
@@ -93,7 +93,7 @@ static class ProviderChecks
 
         var root=PrepareFthFixture(dir);
         var controlsDir=Directory.CreateDirectory(Path.Combine(dir,"controls-copy")).FullName;
-        foreach(var file in Semantic.Controls) {
+        foreach(var file in new[]{"AGENTS.md"}) {
             var full=Path.Combine(controlsDir,file);
             Directory.CreateDirectory(Path.GetDirectoryName(full)!);
             File.WriteAllText(full,"control");
@@ -149,12 +149,12 @@ static class ProviderChecks
             var noStruct=new FakeProvider("fake-nostruct","FakeNoStruct",capsBase with {StructuredOutput=false},
                 _=>Task.FromResult<IReadOnlyList<ProviderModel>>([model]),
                 (_, _)=>Task.FromResult(new ProviderTurnResult("x","m1")));
-            await RejectAsync(()=>Semantic.RunTurnAsync(noStruct,root,model,"low","edit",true,null),"Fail-closed edit blocks missing StructuredOutput");
+            await RejectAsync(()=>TransportTurn(noStruct,root,model,"low","edit",true,null),"Fail-closed edit blocks missing StructuredOutput");
             var modelNoStruct=new ProviderModel("m-ns",[],"",SupportsStructuredOutput:false);
             var capOk=new FakeProvider("fake-mns","FakeMNS",capsBase,
                 _=>Task.FromResult<IReadOnlyList<ProviderModel>>([modelNoStruct]),
                 (_, _)=>Task.FromResult(new ProviderTurnResult("x","m-ns")));
-            await RejectAsync(()=>Semantic.RunTurnAsync(capOk,root,modelNoStruct,"","edit",true,null),"Fail-closed edit blocks model SupportsStructuredOutput=false");
+            await RejectAsync(()=>TransportTurn(capOk,root,modelNoStruct,"","edit",true,null),"Fail-closed edit blocks model SupportsStructuredOutput=false");
         }
 
         // 3. OpenAI Responses HTTP adapter round trip, isolation, mismatch, cancellation, no cross-turn reuse
@@ -197,29 +197,29 @@ static class ProviderChecks
                             output=new object[]{
                                 new {id="rs_bare",type="reasoning",summary=Array.Empty<object>()},
                                 new {id="rs_enc",type="reasoning",summary=Array.Empty<object>(),encrypted_content="enc-blob"},
-                                new {type="function_call",call_id="c1",name="fth_route_plan",arguments="{\"direct\":[],\"conditions\":{},\"basis\":\"ok\"}"}
+                                new {type="function_call",call_id="c1",name="fth_fixture_plan",arguments="{\"direct\":[],\"conditions\":{},\"basis\":\"ok\"}"}
                             }
                         });
                     }
                     if(round==2) {
                         Check(inputArr.Any(x=>(string?)x?["id"]=="rs_enc"),"OpenAI replays encrypted reasoning item");
-                        return JsonResponse(HttpStatusCode.OK,new {model=modelName,status="completed",output=new[]{new {type="function_call",call_id="c2",name="fth_read_source",arguments="{\"relative_path\":\"AGENTS.md\",\"read_mode\":\"FULL_FILE\"}"}}});
+                        return JsonResponse(HttpStatusCode.OK,new {model=modelName,status="completed",output=new[]{new {type="function_call",call_id="c2",name="fth_fixture_read",arguments="{\"relative_path\":\"AGENTS.md\",\"read_mode\":\"FULL_FILE\"}"}}});
                     }
                     if(round==3) {
                         var outNode=JsonNode.Parse((string)inputArr.Last(x=>(string?)x?["type"]=="function_call_output")!["output"]!)!;
                         Check((bool?)outNode["reused"]!=true,"OpenAI turn checks fresh delivery");
                         deliveries.Add((string)outNode["delivery_id"]!);
-                        return JsonResponse(HttpStatusCode.OK,new {model=modelName,status="completed",output=new[]{new {type="function_call",call_id="c3",name="fth_source_ack",arguments=JsonSerializer.Serialize(new {delivery_id=outNode["delivery_id"],terminal_token=outNode["terminal_token"]})}}});
+                        return JsonResponse(HttpStatusCode.OK,new {model=modelName,status="completed",output=new[]{new {type="function_call",call_id="c3",name="fth_fixture_ack",arguments=JsonSerializer.Serialize(new {delivery_id=outNode["delivery_id"],terminal_token=outNode["terminal_token"]})}}});
                     }
                     if(round==4) {
-                        return JsonResponse(HttpStatusCode.OK,new {model=modelName,status="completed",output=new[]{new {type="function_call",call_id="c4",name="fth_read_source",arguments="{\"relative_path\":\"Project Feather Core CI/FTH_CI_version_v3.5.md\",\"read_mode\":\"FULL_FILE\"}"}}});
+                        return JsonResponse(HttpStatusCode.OK,new {model=modelName,status="completed",output=new[]{new {type="function_call",call_id="c4",name="fth_fixture_read",arguments="{\"relative_path\":\"00_AETHERFIRE_CONSOLIDATION_INDEX.md\",\"read_mode\":\"FULL_FILE\"}"}}});
                     }
                     if(round==5) {
                         var outNode=JsonNode.Parse((string)inputArr.Last(x=>(string?)x?["type"]=="function_call_output")!["output"]!)!;
-                        return JsonResponse(HttpStatusCode.OK,new {model=modelName,status="completed",output=new[]{new {type="function_call",call_id="c5",name="fth_source_ack",arguments=JsonSerializer.Serialize(new {delivery_id=outNode["delivery_id"],terminal_token=outNode["terminal_token"]})}}});
+                        return JsonResponse(HttpStatusCode.OK,new {model=modelName,status="completed",output=new[]{new {type="function_call",call_id="c5",name="fth_fixture_ack",arguments=JsonSerializer.Serialize(new {delivery_id=outNode["delivery_id"],terminal_token=outNode["terminal_token"]})}}});
                     }
                     if(round==6) {
-                        return JsonResponse(HttpStatusCode.OK,new {model=modelName,status="completed",output=new[]{new {type="function_call",call_id="c6",name="fth_submit_answer",arguments="{\"revision\":1,\"answer\":\"openai-fth-ok\"}"}}});
+                        return JsonResponse(HttpStatusCode.OK,new {model=modelName,status="completed",output=new[]{new {type="function_call",call_id="c6",name="fth_fixture_submit",arguments="{\"revision\":1,\"answer\":\"openai-fth-ok\"}"}}});
                     }
                     return JsonResponse(HttpStatusCode.OK,new {model=modelName,status="completed",output=new[]{new {type="message",content=new[]{new {type="output_text",text="openai-fth-ok"}}}}});
                 }
@@ -235,25 +235,25 @@ static class ProviderChecks
 
             var stateDir=Path.Combine(dir,"openai-state");
             var conv=new Conversation("OpenAI FTH",plainModel,providerId:"openai");
-            var ans=await Semantic.RunTurnAsync(provider,root,plainModel,"","prompt 1",false,conv,stateDirectory:stateDir);
-            Check(ans=="openai-fth-ok","OpenAI Responses FTH tool loop completes");
+            var ans=await TransportTurn(provider,root,plainModel,"","prompt 1",false,conv,stateDirectory:stateDir);
+            Check(ans=="openai-fth-ok","OpenAI Responses adapter tool loop completes");
             Check((bool)capturedBodies[0]["store"]! ==false && (bool)capturedBodies[0]["stream"]! ==false && capturedBodies[0]["reasoning"]==null,"OpenAI stateless store=false and omits reasoning when unsupported");
             Check(capturedBodies[0]["tools"]!.AsArray().All(t=>(bool?)t!["strict"]==false),"OpenAI sets tools[].strict=false");
             Check(conv.Delivery==null,"OpenAI ContextContinuity=false disables cross-turn reuse");
 
             round=0;
-            await Semantic.RunTurnAsync(provider,root,plainModel,"","prompt 2",false,conv,stateDirectory:stateDir);
+            await TransportTurn(provider,root,plainModel,"","prompt 2",false,conv,stateDirectory:stateDir);
             Check(deliveries.Count==2 && deliveries[0]!=deliveries[1],"OpenAI 2nd turn delivers fresh source without cross-turn ACK reuse");
 
-            var editAns=await Semantic.RunTurnAsync(provider,root,plainModel,"","edit",true,null);
+            var editAns=await TransportTurn(provider,root,plainModel,"","edit",true,null);
             Check(editAns.Contains("\"replacement\"") && capturedBodies[^1]["text"]?["format"]?["strict"]?.GetValue<bool>()==true,"OpenAI Edit mode uses strict json_schema");
 
-            await RejectAsync(()=>Semantic.RunTurnAsync(provider,root,new ProviderModel("mismatch-model",[],""),"","p",false,new Conversation("M",plainModel),stateDirectory:stateDir),"OpenAI rejects actual model mismatch");
-            await RejectAsync(()=>Semantic.RunTurnAsync(provider,root,new ProviderModel("native-tool-model",[],""),"","p",false,new Conversation("N",plainModel),stateDirectory:stateDir),"OpenAI rejects native web_search_call");
+            await RejectAsync(()=>TransportTurn(provider,root,new ProviderModel("mismatch-model",[],""),"","p",false,new Conversation("M",plainModel),stateDirectory:stateDir),"OpenAI rejects actual model mismatch");
+            await RejectAsync(()=>TransportTurn(provider,root,new ProviderModel("native-tool-model",[],""),"","p",false,new Conversation("N",plainModel),stateDirectory:stateDir),"OpenAI rejects native web_search_call");
 
             using var cts=new CancellationTokenSource(50);
             var slowConv=new Conversation("Slow",plainModel,providerId:"openai");
-            await RejectAsync(()=>Semantic.RunTurnAsync(provider,root,new ProviderModel("slow-model",[],""),"","p",false,slowConv,cts.Token,stateDirectory:stateDir),"OpenAI cancellation aborts in-flight HTTP call");
+            await RejectAsync(()=>TransportTurn(provider,root,new ProviderModel("slow-model",[],""),"","p",false,slowConv,cts.Token,stateDirectory:stateDir),"OpenAI cancellation aborts in-flight HTTP call");
             Check(slowConv.StateStore!.All("turn").Any(t=>(string?)t["status"]=="INTERRUPTED"),"OpenAI canceled turn marks INTERRUPTED");
             slowConv.StateStore?.Dispose();
             conv.StateStore?.Dispose();
@@ -311,28 +311,28 @@ static class ProviderChecks
                             model=modelName,stop_reason="tool_use",
                             content=new object[]{
                                 new {type="thinking",thinking="reason",signature="sig-1"},
-                                new {type="tool_use",id="tu_1",name="fth_route_plan",input=new {direct=Array.Empty<string>(),conditions=new {},basis="ok"}}
+                                new {type="tool_use",id="tu_1",name="fth_fixture_plan",input=new {direct=Array.Empty<string>(),conditions=new {},basis="ok"}}
                             }
                         });
                     }
                     if(round==2) {
                         var echoed=msgs[1]!["content"]!.AsArray();
                         Check((string?)echoed[0]!["type"]=="thinking" && (string?)echoed[0]!["signature"]=="sig-1","Anthropic echoes thinking block verbatim");
-                        return JsonResponse(HttpStatusCode.OK,new {model=modelName,stop_reason="tool_use",content=new[]{new {type="tool_use",id="tu_2",name="fth_read_source",input=new {relative_path="AGENTS.md",read_mode="FULL_FILE"}}}});
+                        return JsonResponse(HttpStatusCode.OK,new {model=modelName,stop_reason="tool_use",content=new[]{new {type="tool_use",id="tu_2",name="fth_fixture_read",input=new {relative_path="AGENTS.md",read_mode="FULL_FILE"}}}});
                     }
                     if(round==3) {
                         var outNode=JsonNode.Parse((string)msgs[^1]!["content"]![0]!["content"]!)!;
-                        return JsonResponse(HttpStatusCode.OK,new {model=modelName,stop_reason="tool_use",content=new[]{new {type="tool_use",id="tu_3",name="fth_source_ack",input=new {delivery_id=outNode["delivery_id"],terminal_token=outNode["terminal_token"]}}}});
+                        return JsonResponse(HttpStatusCode.OK,new {model=modelName,stop_reason="tool_use",content=new[]{new {type="tool_use",id="tu_3",name="fth_fixture_ack",input=new {delivery_id=outNode["delivery_id"],terminal_token=outNode["terminal_token"]}}}});
                     }
                     if(round==4) {
-                        return JsonResponse(HttpStatusCode.OK,new {model=modelName,stop_reason="tool_use",content=new[]{new {type="tool_use",id="tu_4",name="fth_read_source",input=new {relative_path="Project Feather Core CI/FTH_CI_version_v3.5.md",read_mode="FULL_FILE"}}}});
+                        return JsonResponse(HttpStatusCode.OK,new {model=modelName,stop_reason="tool_use",content=new[]{new {type="tool_use",id="tu_4",name="fth_fixture_read",input=new {relative_path="00_AETHERFIRE_CONSOLIDATION_INDEX.md",read_mode="FULL_FILE"}}}});
                     }
                     if(round==5) {
                         var outNode=JsonNode.Parse((string)msgs[^1]!["content"]![0]!["content"]!)!;
-                        return JsonResponse(HttpStatusCode.OK,new {model=modelName,stop_reason="tool_use",content=new[]{new {type="tool_use",id="tu_5",name="fth_source_ack",input=new {delivery_id=outNode["delivery_id"],terminal_token=outNode["terminal_token"]}}}});
+                        return JsonResponse(HttpStatusCode.OK,new {model=modelName,stop_reason="tool_use",content=new[]{new {type="tool_use",id="tu_5",name="fth_fixture_ack",input=new {delivery_id=outNode["delivery_id"],terminal_token=outNode["terminal_token"]}}}});
                     }
                     if(round==6) {
-                        return JsonResponse(HttpStatusCode.OK,new {model=modelName,stop_reason="tool_use",content=new[]{new {type="tool_use",id="tu_6",name="fth_submit_answer",input=new {revision=1,answer="anthropic-fth-ok"}}}});
+                        return JsonResponse(HttpStatusCode.OK,new {model=modelName,stop_reason="tool_use",content=new[]{new {type="tool_use",id="tu_6",name="fth_fixture_submit",input=new {revision=1,answer="anthropic-fth-ok"}}}});
                     }
                     return JsonResponse(HttpStatusCode.OK,new {model=modelName,stop_reason="end_turn",content=new[]{new {type="text",text="anthropic-fth-ok"}}});
                 }
@@ -350,25 +350,25 @@ static class ProviderChecks
             var conv=new Conversation("Anthropic FTH",sonnet,providerId:"anthropic");
             conv.Log.Add(new(Message.Assistant,"leading-stale"));
             conv.Log.Add(new("Tác giả","prior failed prompt"));
-            var ans=await Semantic.RunTurnAsync(provider,root,sonnet,"high","current prompt",false,conv,stateDirectory:stateDir);
-            Check(ans=="anthropic-fth-ok" && (string?)capturedBodies[0]["output_config"]?["effort"]=="high","Anthropic FTH tool loop and effort work");
+            var ans=await TransportTurn(provider,root,sonnet,"high","current prompt",false,conv,stateDirectory:stateDir);
+            Check(ans=="anthropic-fth-ok" && (string?)capturedBodies[0]["output_config"]?["effort"]=="high","Anthropic adapter tool loop and effort work");
             Check(conv.Delivery==null,"Anthropic disables cross-turn ACK reuse");
 
-            var editAns=await Semantic.RunTurnAsync(provider,root,sonnet,"low","edit",true,null);
+            var editAns=await TransportTurn(provider,root,sonnet,"low","edit",true,null);
             Check(editAns.Contains("\"replacement\"") && capturedBodies[^1]["output_config"]?["format"]?["type"]?.ToString()=="json_schema","Anthropic Edit mode sets output_config.format");
-            await RejectAsync(()=>Semantic.RunTurnAsync(provider,root,plain,"","edit",true,null),"Anthropic blocks Edit on model without structured_outputs");
+            await RejectAsync(()=>TransportTurn(provider,root,plain,"","edit",true,null),"Anthropic blocks Edit on model without structured_outputs");
 
-            await RejectAsync(()=>Semantic.RunTurnAsync(provider,root,new ProviderModel("mismatch-model",[],""),"","p",false,new Conversation("M",sonnet),stateDirectory:stateDir),"Anthropic rejects model mismatch");
-            await RejectAsync(()=>Semantic.RunTurnAsync(provider,root,new ProviderModel("server-tool-model",[],""),"","p",false,new Conversation("S",sonnet),stateDirectory:stateDir),"Anthropic rejects server_tool_use");
-            await RejectAsync(()=>Semantic.RunTurnAsync(provider,root,new ProviderModel("no-submit-model",[],""),"","p",false,new Conversation("N",sonnet),stateDirectory:stateDir),"Anthropic blocks plain text without fth_submit_answer");
+            await RejectAsync(()=>TransportTurn(provider,root,new ProviderModel("mismatch-model",[],""),"","p",false,new Conversation("M",sonnet),stateDirectory:stateDir),"Anthropic rejects model mismatch");
+            await RejectAsync(()=>TransportTurn(provider,root,new ProviderModel("server-tool-model",[],""),"","p",false,new Conversation("S",sonnet),stateDirectory:stateDir),"Anthropic rejects server_tool_use");
+            await RejectAsync(()=>TransportTurn(provider,root,new ProviderModel("no-submit-model",[],""),"","p",false,new Conversation("N",sonnet),stateDirectory:stateDir),"Anthropic blocks plain text without fth_fixture_submit");
 
             var compactConv=new Conversation("Compact",sonnet,providerId:"anthropic"){DeliveryThread="x"};
-            await RejectAsync(()=>Semantic.RunTurnAsync(provider,root,new ProviderModel("compact-model",[],""),"","p",false,compactConv,stateDirectory:stateDir),"Anthropic invalidates on compaction block");
+            await RejectAsync(()=>TransportTurn(provider,root,new ProviderModel("compact-model",[],""),"","p",false,compactConv,stateDirectory:stateDir),"Anthropic invalidates on compaction block");
             Check(compactConv.StateStore!.Journal("CONTEXT_INVALIDATE").Length==1,"Anthropic compaction emits CONTEXT_INVALIDATE");
             compactConv.StateStore?.Dispose();
 
             using var cts=new CancellationTokenSource(50);
-            await RejectAsync(()=>Semantic.RunTurnAsync(provider,root,new ProviderModel("slow-model",[],""),"","p",false,new Conversation("Slow",sonnet),cts.Token,stateDirectory:stateDir),"Anthropic cancellation works");
+            await RejectAsync(()=>TransportTurn(provider,root,new ProviderModel("slow-model",[],""),"","p",false,new Conversation("Slow",sonnet),cts.Token,stateDirectory:stateDir),"Anthropic cancellation works");
             conv.StateStore?.Dispose();
         }
 
@@ -405,8 +405,8 @@ static class ProviderChecks
                                 role="assistant",content=(string?)null,reasoning_content="thinking trace",
                                 tool_calls=new object[]{
                                     new {id="tc_bad_tool",type="function",function=new {name="bash",arguments="{}"}},
-                                    new {id="tc_bad_json",type="function",function=new {name="fth_route_plan",arguments="{bad-json"}},
-                                    new {id="tc_1",type="function",function=new {name="fth_route_plan",arguments="{\"direct\":[],\"conditions\":{},\"basis\":\"ok\"}"}}
+                                    new {id="tc_bad_json",type="function",function=new {name="fth_fixture_plan",arguments="{bad-json"}},
+                                    new {id="tc_1",type="function",function=new {name="fth_fixture_plan",arguments="{\"direct\":[],\"conditions\":{},\"basis\":\"ok\"}"}}
                                 }
                             }}}
                         }));
@@ -416,21 +416,21 @@ static class ProviderChecks
                         Check((string?)echoed["reasoning_content"]=="thinking trace","Compat echoes reasoning_content verbatim");
                         var toolMsgs=msgs.Where(m=>(string?)m!["role"]=="tool").ToArray();
                         Check(toolMsgs.Length==3 && ((string?)toolMsgs[0]!["content"])!.Contains("không được phép") && ((string?)toolMsgs[1]!["content"])!.Contains("JSON"),"Compat blocks disallowed tool and invalid JSON args cleanly");
-                        return Task.FromResult(JsonResponse(HttpStatusCode.OK,new {model=modelName,choices=new[]{new {finish_reason="tool_calls",message=new {role="assistant",tool_calls=new[]{new {id="tc_2",type="function",function=new {name="fth_read_source",arguments="{\"relative_path\":\"AGENTS.md\",\"read_mode\":\"FULL_FILE\"}"}}}}}}}));
+                        return Task.FromResult(JsonResponse(HttpStatusCode.OK,new {model=modelName,choices=new[]{new {finish_reason="tool_calls",message=new {role="assistant",tool_calls=new[]{new {id="tc_2",type="function",function=new {name="fth_fixture_read",arguments="{\"relative_path\":\"AGENTS.md\",\"read_mode\":\"FULL_FILE\"}"}}}}}}}));
                     }
                     if(round==3) {
                         var outNode=JsonNode.Parse((string)msgs[^1]!["content"]!)!;
-                        return Task.FromResult(JsonResponse(HttpStatusCode.OK,new {model=modelName,choices=new[]{new {finish_reason="tool_calls",message=new {role="assistant",tool_calls=new[]{new {id="tc_3",type="function",function=new {name="fth_source_ack",arguments=JsonSerializer.Serialize(new {delivery_id=outNode["delivery_id"],terminal_token=outNode["terminal_token"]})}}}}}}}));
+                        return Task.FromResult(JsonResponse(HttpStatusCode.OK,new {model=modelName,choices=new[]{new {finish_reason="tool_calls",message=new {role="assistant",tool_calls=new[]{new {id="tc_3",type="function",function=new {name="fth_fixture_ack",arguments=JsonSerializer.Serialize(new {delivery_id=outNode["delivery_id"],terminal_token=outNode["terminal_token"]})}}}}}}}));
                     }
                     if(round==4) {
-                        return Task.FromResult(JsonResponse(HttpStatusCode.OK,new {model=modelName,choices=new[]{new {finish_reason="tool_calls",message=new {role="assistant",tool_calls=new[]{new {id="tc_4",type="function",function=new {name="fth_read_source",arguments="{\"relative_path\":\"Project Feather Core CI/FTH_CI_version_v3.5.md\",\"read_mode\":\"FULL_FILE\"}"}}}}}}}));
+                        return Task.FromResult(JsonResponse(HttpStatusCode.OK,new {model=modelName,choices=new[]{new {finish_reason="tool_calls",message=new {role="assistant",tool_calls=new[]{new {id="tc_4",type="function",function=new {name="fth_fixture_read",arguments="{\"relative_path\":\"00_AETHERFIRE_CONSOLIDATION_INDEX.md\",\"read_mode\":\"FULL_FILE\"}"}}}}}}}));
                     }
                     if(round==5) {
                         var outNode=JsonNode.Parse((string)msgs[^1]!["content"]!)!;
-                        return Task.FromResult(JsonResponse(HttpStatusCode.OK,new {model=modelName,choices=new[]{new {finish_reason="tool_calls",message=new {role="assistant",tool_calls=new[]{new {id="tc_5",type="function",function=new {name="fth_source_ack",arguments=JsonSerializer.Serialize(new {delivery_id=outNode["delivery_id"],terminal_token=outNode["terminal_token"]})}}}}}}}));
+                        return Task.FromResult(JsonResponse(HttpStatusCode.OK,new {model=modelName,choices=new[]{new {finish_reason="tool_calls",message=new {role="assistant",tool_calls=new[]{new {id="tc_5",type="function",function=new {name="fth_fixture_ack",arguments=JsonSerializer.Serialize(new {delivery_id=outNode["delivery_id"],terminal_token=outNode["terminal_token"]})}}}}}}}));
                     }
                     if(round==6) {
-                        return Task.FromResult(JsonResponse(HttpStatusCode.OK,new {model=modelName,choices=new[]{new {finish_reason="tool_calls",message=new {role="assistant",tool_calls=new[]{new {id="tc_6",type="function",function=new {name="fth_submit_answer",arguments="{\"revision\":1,\"answer\":\"compat-fth-ok\"}"}}}}}}}));
+                        return Task.FromResult(JsonResponse(HttpStatusCode.OK,new {model=modelName,choices=new[]{new {finish_reason="tool_calls",message=new {role="assistant",tool_calls=new[]{new {id="tc_6",type="function",function=new {name="fth_fixture_submit",arguments="{\"revision\":1,\"answer\":\"compat-fth-ok\"}"}}}}}}}));
                     }
                     return Task.FromResult(JsonResponse(HttpStatusCode.OK,new {model=modelName,choices=new[]{new {finish_reason="stop",message=new {role="assistant",content="compat-fth-ok"}}}}));
                 }
@@ -454,11 +454,11 @@ static class ProviderChecks
 
             var stateDir=Path.Combine(dir,"compat-state");
             var conv=new Conversation("Alibaba FTH",aliModels[0],providerId:"alibaba");
-            var ans=await Semantic.RunTurnAsync(alibaba,root,aliModels[0],"high","p",false,conv,stateDirectory:stateDir);
-            Check(ans=="compat-fth-ok" && conv.Delivery==null,"Compat FTH tool loop completes without cross-turn reuse");
+            var ans=await TransportTurn(alibaba,root,aliModels[0],"high","p",false,conv,stateDirectory:stateDir);
+            Check(ans=="compat-fth-ok" && conv.Delivery==null,"Compat adapter tool loop completes without cross-turn reuse");
 
-            await RejectAsync(()=>Semantic.RunTurnAsync(alibaba,root,new ProviderModel("mismatch-model",[],""),"","p",false,new Conversation("M",aliModels[0]),stateDirectory:stateDir),"Compat rejects model mismatch");
-            await RejectAsync(()=>Semantic.RunTurnAsync(alibaba,root,new ProviderModel("non-fn-tool",[],""),"","p",false,new Conversation("NF",aliModels[0]),stateDirectory:stateDir),"Compat rejects non-function tool call");
+            await RejectAsync(()=>TransportTurn(alibaba,root,new ProviderModel("mismatch-model",[],""),"","p",false,new Conversation("M",aliModels[0]),stateDirectory:stateDir),"Compat rejects model mismatch");
+            await RejectAsync(()=>TransportTurn(alibaba,root,new ProviderModel("non-fn-tool",[],""),"","p",false,new Conversation("NF",aliModels[0]),stateDirectory:stateDir),"Compat rejects non-function tool call");
             conv.StateStore?.Dispose();
         }
 
@@ -484,7 +484,7 @@ static class ProviderChecks
                 kill:()=>killCalled=true);
             var conv=new Conversation("CodexCancel",new ProviderModel("test",["low"],"low"),providerId:"codex");
             using var cts=new CancellationTokenSource(80);
-            await RejectAsync(()=>Semantic.RunTurnAsync(codex,root,conv.Model!,"low","p",false,conv,cts.Token,stateDirectory:Path.Combine(dir,"codex-cancel")),
+            await RejectAsync(()=>TransportTurn(codex,root,conv.Model!,"low","p",false,conv,cts.Token,stateDirectory:Path.Combine(dir,"codex-cancel")),
                 "CodexCliProvider cancellation aborts turn");
             Check(killCalled && !codex.Alive,"CodexCliProvider cancellation kills transport and marks Alive=false");
             Check(conv.StateStore!.All("turn").Any(t=>(string?)t["status"]=="INTERRUPTED"),"CodexCliProvider canceled turn marks INTERRUPTED");
@@ -503,8 +503,48 @@ static class ProviderChecks
                 (_, _)=>Task.FromResult(new ProviderTurnResult("ok","different-model")));
             var mmConv=new Conversation("MM",m,providerId:"fake-mm");
             await RejectAsync(()=>Semantic.RunTurnAsync(fakeMismatch,root,m,"high","p",false,mmConv,stateDirectory:Path.Combine(dir,"mm-state")),"Actual model mismatch blocked at Semantic boundary");
-            Check(mmConv.StateStore!.All("turn").All(t=>(string?)t["status"]=="INTERRUPTED"),"Mismatch never commits answer");
+            Check(mmConv.StateStore!.All("turn").All(t=>(string?)t["status"]!="ACCEPTED"),"Mismatch never commits answer");
             mmConv.StateStore?.Dispose();
+        }
+    }
+
+    // M1 adapter contract fixtures use neutral tool names; production control-plane eligibility is tested by M3Checks.
+    static async Task<string> TransportTurn(IFthProvider provider,string root,ProviderModel model,string reasoning,string prompt,bool edit,Conversation? session,CancellationToken ct=default,string? stateDirectory=null)
+    {
+        if(edit) {
+            if(provider.Capabilities.MissingForEdit(model).Length>0)throw new IOException("Structured edit capability missing.");
+            var response=await provider.RunTurnAsync(new(null,root,model.Name,reasoning,Semantic.EditInstructions,prompt,[],true,[],Semantic.EditSchema(),null,null,MaxOutputTokens:model.MaxOutputTokens),ct);
+            HttpProviderSupport.RequireActualModel(response.ActualModel,model.Name);return response.Text;
+        }
+        if(provider.Capabilities.MissingForSemantic().Length>0)throw new IOException("Semantic transport capability missing.");
+        if(!provider.Capabilities.ReasoningControl || !model.HasReasoning)reasoning="";
+        session??=new Conversation("transport",model,providerId:provider.Id);session.StateStore??=new(root,stateDirectory);
+        var id=Guid.NewGuid().ToString("N");session.StateStore.Save("turn",id,new {status="IN_PROGRESS"},"TURN_START");
+        var delivery=new SemanticDelivery(root,session.StateStore,"fixture","fixture","fixture",1);string? pending=null;
+        ToolSpec[] tools=[new("fth_fixture_plan","Fixture",new JsonObject{["type"]="object"}),new("fth_fixture_read","Fixture",new JsonObject{["type"]="object"}),new("fth_fixture_ack","Fixture",new JsonObject{["type"]="object"}),new("fth_fixture_submit","Fixture",new JsonObject{["type"]="object"})];
+        try {
+            session.Thread=await provider.CreateSessionAsync(new(root,model.Name,false,"Adapter fixture only",tools),ct);
+            var history=session.Log.Where(m=>m.Role=="Tác giả" || Message.IsAssistant(m.Role)).Select(m=>new ProviderMessage(m.Role=="Tác giả"?"user":"assistant",m.Text)).ToArray();
+            var response=await provider.RunTurnAsync(new(session.Thread,root,model.Name,reasoning,"Adapter fixture only",prompt,history,false,tools,null,
+                (call,_)=>{
+                    try {
+                        object value;
+                        switch(call.Name) {
+                            case "fth_fixture_plan":value=new {revision=1};break;
+                            case "fth_fixture_read":value=delivery.Read(call.Arguments);break;
+                            case "fth_fixture_ack":value=delivery.Ack(call.Arguments);break;
+                            case "fth_fixture_submit":
+                                if(!delivery.Satisfied("AGENTS.md") || !delivery.Satisfied("00_AETHERFIRE_CONSOLIDATION_INDEX.md"))throw new IOException("Missing fixture ACK.");
+                                pending=(string?)call.Arguments["answer"];value=new {pending=true};break;
+                            default:throw new IOException("Công cụ không được phép.");
+                        }
+                        return Task.FromResult(new ToolResult(call.Id,true,JsonSerializer.Serialize(value)));
+                    }catch(Exception ex){return Task.FromResult(new ToolResult(call.Id,false,ex.Message));}
+                },()=>{session.StateStore.Save("session","fixture",new {status="NEEDS_REHYDRATION"},"CONTEXT_INVALIDATE");throw new IOException("Context invalidated");}),ct);
+            HttpProviderSupport.RequireActualModel(response.ActualModel,model.Name);if(pending==null)throw new IOException("Missing accepted fixture submission.");
+            session.StateStore.Save("turn",id,new {status="ACCEPTED"},"SUBMIT_ACCEPT");return pending;
+        }catch {
+            session.StateStore.Save("turn",id,new {status="INTERRUPTED"},"TURN_INTERRUPTED");throw;
         }
     }
 

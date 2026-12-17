@@ -126,7 +126,7 @@ public partial class Host
         tab.View.IsReadOnly=true;string before=tab.View.Text;Type("aa");
         Require(tab.View.Text==before,"FTHkey read-only");tab.View.IsReadOnly=false;
         ReloadFromDisk(tab);await Focus();
-        review.AcceptCanon("Thử");review.Apply(tab.Saved,tab.View.Text,0,1);
+        review.AcceptCanon("Thử",true);review.Apply(tab.Saved,tab.View.Text,0,1);
         tab.View.CaretOffset=tab.View.Document.TextLength;Type("aa");
         Require(review.Pending==null && review.Canon=="Thử","FTHkey Review invalidation");
         review.ClearCanon();ReloadFromDisk(tab);Query.Clear();Input.Clear();Search.Visibility=Visibility.Collapsed;

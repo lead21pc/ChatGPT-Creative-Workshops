@@ -124,9 +124,10 @@ sealed class Review
     public string? After {get;private set;}
     public void Reject() { Pending=null; After=null; }
     public void ClearCanon() { Reject(); Canon=null; }
-    public void AcceptCanon(string text)
+    public void AcceptCanon(string text,bool userAuthorized=false)
     {
         if (string.IsNullOrWhiteSpace(text)) throw new Exception(Ui.Text("Chọn hoặc nhập phần muốn nhận."));
+        if(!userAuthorized)throw new IOException("User chưa cho phép nhận canon.");
         Reject();
         Canon=text;
     }
@@ -151,8 +152,9 @@ sealed class Review
         After=value.ReplaceLineEndings(r.Source.Text.Contains("\r\n")?"\r\n":"\n");
         if (After==r.Before) { Reject(); throw new Exception(Ui.Text("Không có thay đổi.")); }
     }
-    public void AcceptEdit(Basis current,string editor)
+    public void AcceptEdit(Basis current,string editor,bool userAuthorized=false)
     {
+        if(!userAuthorized)throw new IOException("User chưa duyệt ghi bản sửa.");
         var r=Pending;
         var after=After;
         Reject();

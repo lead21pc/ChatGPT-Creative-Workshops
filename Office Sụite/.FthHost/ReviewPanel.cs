@@ -36,9 +36,9 @@ public partial class Host
     {
         var draft=Draft.Text;
         await Run(async ct=>{
-            await Ask(draft,false,ct,operation:FthOperation.CanonMutation);
+            await Ask(draft,false,ct,operation:FthOperation.CanonMutation,canonAuthorized:true);
             if(Draft.Text!=draft)throw new IOException("Bản nháp đã đổi trong khi kiểm tra.");
-            review.AcceptCanon(draft);
+            review.AcceptCanon(draft,true);
             Decisions.Items.Add(new Decision($"Canon #{Decisions.Items.Count} · {DateTime.Now:HH:mm}",draft));
             ClearPreview();
             Ui.Bind(Status,TextBlock.TextProperty,()=>Ui.Text("Đã nhận canon trong phiên. Chưa ghi tệp."));
@@ -128,7 +128,7 @@ public partial class Host
         Tabs.SelectedItem=d;
         var replacement=review.After!;
         int length=replacement.Length;
-        try { review.AcceptEdit(d.Saved,d.View.Text); }
+        try { review.AcceptEdit(d.Saved,d.View.Text,true); }
         catch(Exception ex) { ClearPreview(); SetReviewBlocked(()=>Ui.Text("Không thể ghi · ")+ex.Message); throw; }
         SetReviewBlocked(null);
         comparingDiff=false;
