@@ -12,6 +12,8 @@
 [![FTH Control Pack 0.1.0](https://img.shields.io/badge/FTH_Control_Pack-0.1.0-D89C3D)](https://github.com/lead21pc/ChatGPT-Creative-Workshops/releases/tag/fth-control-pack-v0.1.0)
 [![Central Hub Architecture Pack 0.1.0](https://img.shields.io/badge/Central_Hub_Architecture_Pack-0.1.0-263345)](https://github.com/lead21pc/ChatGPT-Creative-Workshops/releases/tag/central-hub-architecture-pack-v0.1.0)
 
+**Language:** English · [Tiếng Việt](README.vi.md)
+
 [Split-out repos](#split-out--companion-repositories) · [Active tools & workbenches](#active-tools-skills--workbenches) · [Main Projects](#main-projects) · [Install skills](#installing-skills) · [Releases](#packaged-releases) · [Layout](#repository-layout) · [Checks](#local-checks--builds) · [System context](SYSTEM_CONTEXT.md)
 
 **Licensing:** Code, tooling, skills, and technical infrastructure are [MIT](LICENSES/MIT.txt) by default; creative worlds, systems, characters, and lore are proprietary (All Rights Reserved) unless explicitly noted. Standalone repositories and release packages carry their own licenses. See the [licensing policy](LICENSE).
