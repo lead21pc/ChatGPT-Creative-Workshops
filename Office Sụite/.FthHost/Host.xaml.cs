@@ -14,6 +14,7 @@ public partial class Host : Window
     [STAThread]
     public static int Main(string[] args)
     {
+        if(args is ["--m2-test"]) return AntiDriftChecks.Run();
         if(args is ["--semantic-live"]) return SemanticChecks.Live().GetAwaiter().GetResult();
         if(args is ["--semantic-test"]) return SemanticChecks.Run();
         if(args is ["--broker-test"]) return BrokerChecks.Run();

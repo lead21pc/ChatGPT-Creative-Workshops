@@ -121,7 +121,7 @@ sealed class OpenAiResponsesProvider : IFthProvider
                 body["reasoning"] = new JsonObject { ["effort"] = request.Reasoning };
                 body["include"] = new JsonArray("reasoning.encrypted_content");
             }
-            if(request.Edit) {
+            if(request.Edit || request.OutputSchema!=null) {
                 body["tools"] = new JsonArray();
                 body["tool_choice"] = "none";
                 if(request.OutputSchema != null) {

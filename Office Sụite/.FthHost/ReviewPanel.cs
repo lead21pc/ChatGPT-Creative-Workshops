@@ -31,12 +31,19 @@ public partial class Host
         dialog.Show();
     }
     void BackCanon(object s,RoutedEventArgs e)=>PanelTabs.SelectedIndex=1;
-    void CanonClick(object s,RoutedEventArgs e)=>Try(()=>{
-        review.AcceptCanon(Draft.Text);
-        Decisions.Items.Add(new Decision($"Canon #{Decisions.Items.Count} · {DateTime.Now:HH:mm}",Draft.Text));
-        ClearPreview();
-        Ui.Bind(Status,TextBlock.TextProperty,()=>Ui.Text("Đã nhận canon trong phiên. Chưa ghi tệp."));
-    });
+    async void CanonClick(object s,RoutedEventArgs e)=>await AcceptCanonControlled();
+    async Task AcceptCanonControlled()
+    {
+        var draft=Draft.Text;
+        await Run(async ct=>{
+            await Ask(draft,false,ct,operation:FthOperation.CanonMutation);
+            if(Draft.Text!=draft)throw new IOException("Bản nháp đã đổi trong khi kiểm tra.");
+            review.AcceptCanon(draft);
+            Decisions.Items.Add(new Decision($"Canon #{Decisions.Items.Count} · {DateTime.Now:HH:mm}",draft));
+            ClearPreview();
+            Ui.Bind(Status,TextBlock.TextProperty,()=>Ui.Text("Đã nhận canon trong phiên. Chưa ghi tệp."));
+        });
+    }
     void ClearCanon(object s,RoutedEventArgs e)
     {
         review.ClearCanon(); ClearPreview();

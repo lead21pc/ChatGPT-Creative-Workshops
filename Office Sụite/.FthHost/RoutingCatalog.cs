@@ -1,4 +1,3 @@
-using YamlDotNet.RepresentationModel;
 using System.Text.RegularExpressions;
 record RouteNode(string Id,string Path,string[] Requires,Dictionary<string,string> Conditional);
 sealed class RoutingCatalog
@@ -8,49 +7,16 @@ sealed class RoutingCatalog
     public Dictionary<string,string> Basis {get;}=new();
     public static string Hash(string file)=>Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(file)));
     public string? FindNodeIdByPath(string relativePath)=>PathToId.TryGetValue(relativePath.Replace('\\','/'),out var id)?id:null;
-    static int[] ParseVersion(string value)=>value.Split('.').Select(int.Parse).ToArray();
-    static int CompareVersion(int[] a,int[] b)
-    {
-        int len=Math.Max(a.Length,b.Length);
-        for(int i=0;i<len;i++){
-            int av=i<a.Length?a[i]:0;
-            int bv=i<b.Length?b[i]:0;
-            if(av!=bv)return av.CompareTo(bv);
-        }
-        return 0;
-    }
     public RoutingCatalog(string root)
     {
         string Read(string path){var file=Semantic.Source(root,path);Basis[path]=Hash(file);return File.ReadAllText(file);}
-        var yaml=new YamlStream();yaml.Load(new StringReader(Read(Semantic.Controls[2])));
-        var map=(YamlMappingNode)yaml.Documents.Single().RootNode;
-        string Scalar(YamlNode n)=>((YamlScalarNode)n).Value??throw new IOException("Scalar rỗng.");
-        YamlNode Field(YamlMappingNode m,string k)=>m.Children[new YamlScalarNode(k)];
-        string[] List(YamlNode n)=>((YamlSequenceNode)n).Children.Select(Scalar).ToArray();
-        var selection=(YamlMappingNode)Field(map,"control_selection");
-        var controlDir=Scalar(Field(selection,"directory"));
-        if(string.IsNullOrWhiteSpace(controlDir) || controlDir.Contains(':') || controlDir.Contains('\0') || Path.IsPathRooted(controlDir) ||
-            controlDir.Replace('\\','/').Split('/').Any(p=>p.Length==0 || p==".." || p.Equals("Source_Archive",StringComparison.OrdinalIgnoreCase)))
-            throw new IOException("Thư mục control_selection không hợp lệ.");
-        var controlRoot=new Workspace(root,"").Target(Path.Combine(root,controlDir));
-        if(!Directory.Exists(controlRoot))throw new IOException("Thiếu thư mục control_selection.");
-        var excludedStatuses=List(Field(selection,"excluded_statuses"));
-        if(excludedStatuses.Length==0 || excludedStatuses.Any(string.IsNullOrWhiteSpace))throw new IOException("excluded_statuses không hợp lệ.");
-        var statusPattern=@"(?im)^>\s*Status:\s*(?:"+string.Join("|",excludedStatuses.Select(Regex.Escape))+@")\b";
-        foreach(YamlMappingNode row in (YamlSequenceNode)Field(map,"controls")) {
-            var id=Scalar(Field(row,"id"));var stem=Scalar(Field(row,"stem"));
-            if(Path.GetFileName(stem)!=stem)throw new IOException("Stem không hợp lệ.");
-            var candidates=Directory.GetFiles(controlRoot,stem+"_v*.md",SearchOption.TopDirectoryOnly)
-                .Select(f=>(File:f,Match:Regex.Match(Path.GetFileName(f),"^"+Regex.Escape(stem)+@"_v(\d+(?:\.\d+)+)\.md$")))
-                .Where(x=>x.Match.Success && !Regex.IsMatch(string.Join("\n",File.ReadLines(x.File).Take(15)),statusPattern))
-                .Select(x=>(x.File,Version:ParseVersion(x.Match.Groups[1].Value)))
-                .OrderByDescending(x=>x.Version,Comparer<int[]>.Create(CompareVersion)).ToArray();
-            if(candidates.Length==0 || candidates.Count(x=>CompareVersion(x.Version,candidates[0].Version)==0)!=1)throw new IOException("Overlay thiếu hoặc mơ hồ: "+id);
-            var path=Path.GetRelativePath(root,candidates[0].File).Replace('\\','/');Read(path);
-            var conditions=new Dictionary<string,string>();
-            foreach(YamlMappingNode edge in (YamlSequenceNode)Field(row,"conditional_requires"))conditions.Add(Scalar(Field(edge,"when")),Scalar(Field(edge,"target")));
-            var node=new RouteNode(id,path,List(Field(row,"requires")),conditions);
-            Nodes.Add(id,node);PathToId.Add(path,id);
+        Read(Semantic.Controls[2]);
+        // Anti-Drift metadata thuộc catalog embedded; Router chỉ còn runtime/source planning chuyển tiếp.
+        var controls=new AntiDriftCatalog();
+        foreach(var entry in controls.Controls) {
+            var path=controls.Resource(entry.Key);Read(path);
+            var node=new RouteNode(entry.Key,path,AntiDriftCatalog.Hard(entry.Value),AntiDriftCatalog.Edges(entry.Value).ToDictionary(e=>e.Condition,e=>e.Target));
+            Nodes.Add(entry.Key,node);PathToId.Add(path,entry.Key);
         }
         var index=Read("00_AETHERFIRE_CONSOLIDATION_INDEX.md");
         const string beginMarker="<!-- BEGIN GENERATED MODULE CATALOG -->";

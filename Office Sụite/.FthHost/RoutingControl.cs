@@ -1,5 +1,7 @@
-sealed class RoutingControl(RoutingCatalog catalog)
+record SourcePlanInput(string[] ModuleIds,string[] RequiredSources);
+sealed class RoutingControl(RoutingCatalog catalog,TurnControlState? controls=null)
 {
+    public SourcePlanInput? SourcePlan {get;private set;}
     public int Revision {get;private set;}=1;
     public bool Declared {get;private set;}
     public string LastEvent {get;private set;}="ROUTE_DECLARE";
@@ -17,6 +19,12 @@ sealed class RoutingControl(RoutingCatalog catalog)
         if(string.IsNullOrWhiteSpace((string?)args["basis"]))throw new IOException("Thiếu basis.");
         foreach(var id in ids)if(!catalog.Nodes.ContainsKey(id))throw new IOException("Module không rõ: "+id);
         foreach(var v in values)if(!catalog.Nodes.Values.Any(n=>n.Conditional.ContainsKey(v.Key)) || v.Value is not JsonValue j || !j.TryGetValue<bool>(out _))throw new IOException("Condition không rõ hoặc không phải boolean.");
+        if(controls!=null) {
+            if(controls.Enabled && controls.Classifier!="ACCEPTED")throw new IOException("Classifier chưa ACCEPTED.");
+            if(ids.Any(id=>controls.Catalog.Controls.ContainsKey(id)) || values.Count!=0)
+                throw new IOException("Control activation thuộc Host; primary chỉ khai module/source, conditions phải rỗng.");
+            // Source planner không sở hữu control graph hay applicability.
+        }
         var sources=((args["required_sources"] as JsonArray)?.Select(x=>x!.GetValue<string>()).ToArray()??[]).Select(s=>s.Replace('\\','/')).ToArray();
         foreach(var source in sources){
             if(catalog.FindNodeIdByPath(source) is string nodeId)throw new IOException($"Nguồn {source} thuộc catalog node {nodeId}; phải khai báo trong direct để chạy bao đóng phụ thuộc.");
@@ -49,6 +57,8 @@ sealed class RoutingControl(RoutingCatalog catalog)
             var q=new Queue<string>();q.Enqueue(edge.Value);
             while(q.TryDequeue(out var target)){if(!Active.Add(target))continue;grew=true;Required.Add(catalog.Nodes[target].Path);foreach(var dep in catalog.Nodes[target].Requires)q.Enqueue(dep);}
         }}while(grew);
+        if(controls!=null)foreach(var id in controls.Decision?.Expanded??[])Required.Add(controls.Catalog.Resource(id));
+        SourcePlan=new(Direct.Where(id=>id.StartsWith("AFM-",StringComparison.Ordinal)).Order().ToArray(),sources);
         Declared=true;
         return new {revision=Revision,active=Active,required=Required,issue_coverage=IssueCoverage,required_issue_scopes=IssueScopes,missing_judgments=Missing};
     }

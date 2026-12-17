@@ -267,6 +267,14 @@
            </Grid>
           </StackPanel>
          </Border>
+         <Expander DockPanel.Dock="Top" Header="Anti-Drift · Control Trace" Margin="0,0,0,6">
+          <StackPanel>
+           <CheckBox x:Name="AntiDriftGate" Content="Anti-Drift ON" IsChecked="True"/>
+           <TextBlock Text="Control ghim (ID, cách nhau bằng dấu phẩy)"/>
+           <TextBox x:Name="ControlPins"/>
+           <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto"><TextBlock x:Name="ControlTrace" TextWrapping="Wrap" Text="Chưa có lượt · Classifier: NOT RUN"/></ScrollViewer>
+          </StackPanel>
+         </Expander>
          <DockPanel DockPanel.Dock="Top" x:Name="SessionBar" Margin="0,0,0,6">
           <Button Style="{StaticResource CmdButton}" Padding="8,4" MinHeight="26" Margin="4,0,0,0" Content="×" Click="CloseChat" DockPanel.Dock="Right" ToolTip="{DynamicResource Ui66}"/>
           <Button Style="{StaticResource CmdButton}" Padding="8,4" MinHeight="26" Margin="4,0,0,0" Content="{DynamicResource Ui67}" Click="NewChat" x:Name="NewButton" DockPanel.Dock="Right"/>

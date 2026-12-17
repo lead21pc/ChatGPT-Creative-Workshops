@@ -213,7 +213,7 @@ sealed class Codex : IDisposable
                 effort=request.Reasoning,
                 environments=request.Edit?null:Array.Empty<object>(),
                 input=new[]{new {type="text",text=request.Prompt}},
-                outputSchema=request.Edit?request.OutputSchema:null
+                outputSchema=request.OutputSchema
             },ct);
             var id=start["turn"]!["id"]!.ToString();
             brokerTurn=request.Edit?null:id;

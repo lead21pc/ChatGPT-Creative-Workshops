@@ -12,6 +12,8 @@ sealed class SemanticRuntime:IDisposable
     bool invalid,accepted,issueFallback;
     string IssueRevisionKey=>turn+":"+route.Revision;
     readonly Conversation conversation;
+    readonly TurnControlState? controls;
+    readonly List<object> controlEvents=[];
     void RequireIssueFull(string reason)
     {
         issueFallback=true;pendingAnswer=null;pendingRevision=0;Answer=null;
@@ -36,11 +38,11 @@ sealed class SemanticRuntime:IDisposable
     ];
     public static object[] Tools=>ToolSpecs.Select(t=>(object)new {type="function",name=t.Name,description=t.Description,inputSchema=t.InputSchema}).ToArray();
     public string? Answer {get;private set;}
-    public SemanticRuntime(string root,Conversation c,string binding,string thread,string prompt,string? stateDirectory=null,bool allowCrossTurnReuse=true)
+    public SemanticRuntime(string root,Conversation c,string binding,string thread,string prompt,string? stateDirectory=null,bool allowCrossTurnReuse=true,TurnControlState? controls=null)
     {
-        conversation=c;this.prompt=prompt;this.root=root;this.binding=binding;this.thread=thread;this.allowCrossTurnReuse=allowCrossTurnReuse;
-        session=c.SemanticId;epoch=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(binding)));turn=Guid.NewGuid().ToString("N");
-        store=c.StateStore??=new(root,stateDirectory);catalog=new(root);route=new(catalog);
+        this.controls=controls;conversation=c;this.prompt=prompt;this.root=root;this.binding=binding;this.thread=thread;this.allowCrossTurnReuse=allowCrossTurnReuse;
+        session=c.SemanticId;epoch=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(binding)));turn=controls?.TurnId??Guid.NewGuid().ToString("N");
+        store=c.StateStore??=new(root,stateDirectory);catalog=new(root);route=new(catalog,controls);
         var prior=store.Load("session",session);generation=(int?)prior?["generation"]??0;
         // Continuity is deliberately not inferred after a process restart or reconnect, or when provider lacks continuity guarantee.
         bool newGen=!allowCrossTurnReuse || c.Delivery==null || c.DeliveryThread!=thread || c.DeliveryBinding!=binding;
@@ -79,7 +81,10 @@ sealed class SemanticRuntime:IDisposable
                 case "fth_read_source":
                     var rawPath=(string?)args["relative_path"]??throw new IOException("Thiếu đường dẫn.");
                     var canonicalPath=Path.GetRelativePath(root,Semantic.Source(root,rawPath)).Replace('\\','/');
-                    if(catalog.FindNodeIdByPath(canonicalPath) is string nodeId && (!route.Declared || !route.Active.Contains(nodeId)))
+                    if(controls!=null && canonicalPath.StartsWith("Anti-Drift Source/",StringComparison.OrdinalIgnoreCase) && !Semantic.Controls.Contains(canonicalPath) &&
+                        !(controls.Decision?.Expanded??[]).Any(id=>controls.Catalog.Resource(id)==canonicalPath))
+                        throw new IOException("Nguồn control chưa được Host kích hoạt.");
+                    if(catalog.FindNodeIdByPath(canonicalPath) is string nodeId && (!route.Declared || !(controls!=null && controls.Catalog.Controls.ContainsKey(nodeId)?(controls.Decision?.Expanded??[]).Contains(nodeId):route.Active.Contains(nodeId))))
                         throw new IOException($"Nguồn {canonicalPath} ({nodeId}) thuộc catalog; phải khai báo trong fth_route_plan(direct) trước khi đọc.");
                     if(canonicalPath==IssueSource.PathName && route.IssueCoverage=="narrow")RequireIssueFull("Model yêu cầu FULL_FILE tường minh.");
                     result=delivery.Read(args);break;
@@ -94,9 +99,13 @@ sealed class SemanticRuntime:IDisposable
                     result=new {pending=true,revision=rev};break;
                 default:throw new IOException("Công cụ không được phép.");
             }
+            controlEvents.Add(new {tool=name,args=args.ToJsonString(),success=true,result=JsonSerializer.Serialize(result)});
+            PublishControls();
             return new("",true,JsonSerializer.Serialize(result));
         }catch(Exception ex){
             if(name is "fth_list_issue_groups" or "fth_read_issue_group" || name=="fth_submit_answer" && route.IssueCoverage=="narrow")RequireIssueFull(ex.Message);
+            controlEvents.Add(new {tool=name,args=args.ToJsonString(),success=false,error=ex.Message});
+            PublishControls();
             store.Save("rejection",turn,new {tool=name,error=ex.Message},name=="fth_submit_answer"?"SUBMIT_REJECT":"TOOL_REJECT");
             return new("",false,ex.Message+(issueFallback?" Yêu cầu đọc và ACK 92 FULL_FILE; scoped không đủ căn cứ.":""));
         }
@@ -110,7 +119,7 @@ sealed class SemanticRuntime:IDisposable
     {
         if(invalid || !route.Declared || route.Revision!=revision || route.Missing.Length!=0)throw new IOException("Route/revision/judgments chưa hoàn tất.");
         catalog.Validate(root);
-        bool needsBootstrap=route.Direct.Count>0 || route.Active.Count>0 || route.Required.Contains("91_RECONCILIATION_RECORD.md");
+        bool needsBootstrap=route.Direct.Count>0 || route.Active.Count>0 || route.Required.Contains("91_RECONCILIATION_RECORD.md") || (controls?.Decision?.Expanded.Length??0)>0;
         foreach(var path in Semantic.Controls.Take(2).Concat(needsBootstrap?new[]{Semantic.Controls[2],"00_AETHERFIRE_CONSOLIDATION_INDEX.md"}:Array.Empty<string>()).Concat(route.Required))if(!delivery.Satisfied(path))throw new IOException("Thiếu delivery/ACK: "+path);
         if(needsBootstrap || route.IssueScopes.Count>0) {
             if(issueFallback || route.IssueCoverage!="narrow") {
@@ -130,10 +139,20 @@ sealed class SemanticRuntime:IDisposable
         store.SaveMany(
             ("turn",turn,new {session,epoch,prompt,revision=pendingRevision,answer=pendingAnswer,status="ACCEPTED"},"SUBMIT_ACCEPT"),
             ("chat",session,new {id=session,title=conversation.Title,provider=conversation.ProviderId,model=conversation.Model?.Name,log=conversation.Log.Concat(new[]{new Message(Message.Assistant,pendingAnswer)})},"ANSWER_COMMIT"));
-        Answer=pendingAnswer;accepted=true;return Answer;
+        Answer=pendingAnswer;accepted=true;PublishControls();return Answer;
+    }
+    void PublishControls()
+    {
+        if(controls==null)return;
+        var sources=(controls.Decision?.Expanded??[]).Select(id=>new {id,path=controls.Catalog.Resource(id),delivery=delivery.ControlStatus(controls.Catalog.Resource(id)),ack=delivery.ControlStatus(controls.Catalog.Resource(id))=="ACK"}).ToArray();
+        conversation.ControlChanged?.Invoke(controls.Trace(route.Revision,sources));
+        var snapshot=controls.Snapshot(route.Revision,delivery.FrozenEvidence(),controlEvents,Answer);
+        store.Save("evidence",snapshot.EvidenceSha256,snapshot,"TURN_EVIDENCE_SNAPSHOT");
     }
     public void Dispose()
     {
+        PublishControls();
+        if(!accepted && controls!=null){controls.Block(new IOException("Lượt chưa nghiệm thu."));PublishControls();}
         if(!accepted){try{store.Save("turn",turn,new {session,epoch,prompt,status="INTERRUPTED"},"TURN_INTERRUPTED");}catch{}}
         if(!allowCrossTurnReuse){conversation.Delivery=null;conversation.DeliveryThread=null;conversation.DeliveryBinding=null;}
         /* Delivery retained only when verified in-process continuity is supported; store lives with conversation. */

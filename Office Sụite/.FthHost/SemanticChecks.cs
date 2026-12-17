@@ -470,11 +470,12 @@ static class SemanticChecks
                 File.Delete(wil12);
                 File.WriteAllText(wil10,"# WIL 1.0");
                 File.WriteAllText(wil100,"# WIL 1.0.0");
-                Reject(()=>new RoutingCatalog(neg2),"F9: normalized version ambiguity 1.0 vs 1.0.0 rejected");
+                Reject(()=>new RoutingCatalog(neg2),"F9: missing canonical binding rejected");
                 File.Delete(wil100);
                 File.WriteAllText(Path.Combine(neg2,"Anti-Drift Source","FTH_Anti_Drift_Worldbuilding_Internal_Logic_v2.0.md"),"# WIL 2.0\n> Status: CANDIDATE\n");
+                File.WriteAllText(wil12,"# Canonical WIL 1.2");
                 var pickedWil=new RoutingCatalog(neg2).Nodes["WIL"].Path;
-                Check(pickedWil.EndsWith("v1.0.md"),"F9: CANDIDATE overlay excluded");
+                Check(pickedWil.EndsWith("v1.2.md"),"F9: canonical binding ignores unrelated versions");
 
                 var neg3=Path.Combine(dir,"neg-cycle");
                 CopyFthTree(root,neg3);

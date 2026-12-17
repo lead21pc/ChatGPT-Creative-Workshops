@@ -278,6 +278,7 @@ public partial class Host
                 new("model-plain",[],"")
             ]),
             async (req,ct)=>{
+                if(req.OutputSchema!=null && !req.Edit)return new ProviderTurnResult(JsonSerializer.Serialize(new {selected_ids=Array.Empty<string>(),conditional_flags=new AntiDriftCatalog().Conditions.ToDictionary(k=>k,k=>"no"),short_reason="UI fixture"}),req.Model);
                 var r1=await req.OnToolCall!(new ToolCall("1","fth_route_plan",JsonSerializer.SerializeToNode(new {direct=Array.Empty<string>(),conditions=new {},basis="ui-test"})!),ct);
                 Require(r1.Success,"UI provider route");
                 foreach(var file in Semantic.Controls.Take(2)) {
@@ -290,9 +291,10 @@ public partial class Host
                     var ack=await req.OnToolCall(new ToolCall("a","fth_source_ack",JsonSerializer.SerializeToNode(new {delivery_id=(string)p["delivery_id"]!,terminal_token=(string)p["terminal_token"]!})!),ct);
                     Require(ack.Success,"UI provider ack "+file);
                 }
-                var sub=await req.OnToolCall(new ToolCall("s","fth_submit_answer",JsonSerializer.SerializeToNode(new {revision=1,answer="**ui-provider-ok**"})!),ct);
+                var answer=req.Instructions.Contains("Controlled authoring apply:")?"{\"target\":\"fixture.md\",\"basis\":\"fixture\",\"replacement\":\"controlled\"}":"**ui-provider-ok**";
+                var sub=await req.OnToolCall(new ToolCall("s","fth_submit_answer",JsonSerializer.SerializeToNode(new {revision=1,answer})!),ct);
                 Require(sub.Success,"UI provider submit");
-                return new ProviderTurnResult("**ui-provider-ok**",req.Model);
+                return new ProviderTurnResult(answer,req.Model);
             });
         UiFakeProvider MakeB()=>created["b"]=new UiFakeProvider("moonshot","Moonshot",allCaps with {ReasoningControl=false},
             _=>Task.FromResult<IReadOnlyList<ProviderModel>>([new("kimi-k3",[],"",Preferred:true)]),
@@ -328,6 +330,14 @@ public partial class Host
             await Run(Chat);
             Require(chat!.Log.Any(m=>Message.IsAssistant(m.Role) && m.Text=="**ui-provider-ok**"),"Provider A semantic turn succeeds without reasoning");
 
+            AntiDriftGate.IsChecked=false;
+            var controlledEdit=await Ask("Controlled fixture",true);
+            Require((string?)JsonNode.Parse(controlledEdit)?["replacement"]=="controlled","Controlled apply creates JSON in same ACK-gated primary turn");
+            Draft.Text="Canon fixture";
+            AntiDriftGate.IsChecked=false;
+            await AcceptCanonControlled();
+            Require(review.Canon=="Canon fixture" && chat!.ControlState!.Enabled && chat.ControlState.Operation==FthOperation.CanonMutation,"Canon workflow forces gate ON even when toggle OFF");
+            AntiDriftGate.IsChecked=true;
             Providers.SelectedItem=ProviderCatalog.Find("moonshot");
             await WaitIdle();
             Require(created["a"].Disposed && client==created["b"] && Models.Items.Count==1 && ((ProviderModel)Models.SelectedItem!).Name=="kimi-k3","Switching to Provider B disposes A and refreshes models");
@@ -674,7 +684,12 @@ public partial class Host
             Draft.Text+=" nháp";
             Require(review.Canon==null && Accepted.Text=="","Slice 5 Draft edit does not auto-accept canon");
             Draft.Text=canon;
-            CanonClick(this,new());
+            if(live)await AcceptCanonControlled();
+            else {
+                await AcceptCanonControlled();
+                Require(review.Canon==null,"Canon mutation blocks without connected controlled path");
+                review.AcceptCanon(canon);ClearPreview(); // Kiểm cơ chế review độc lập sau khi đã kiểm UI gate chặn.
+            }
             Require(review.Canon==canon && review.Pending==null && CanonAcceptedBadge.Visibility==Visibility.Visible && CanonNotWrittenBadge.Visibility==Visibility.Visible,"Sai canon");
             CheckOriginal();
             log.AppendLine("B PASS");

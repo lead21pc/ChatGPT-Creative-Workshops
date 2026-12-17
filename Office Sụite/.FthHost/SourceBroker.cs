@@ -123,5 +123,11 @@ sealed class SemanticDelivery(string root,SemanticStateStore store,string sessio
         if(!deliveries.TryGetValue((string?)a["delivery_id"]??"",out var d) || (string?)a["terminal_token"]!=d.Token || d.Next!=d.Chunks.Length || (issueRevisionKey!=null && d.Kind=="ISSUE_GROUP" && d.RevisionKey!=issueRevisionKey) || !Current(d))throw new IOException("ACK không hợp lệ.");
         store.Save("delivery",d.Id,Evidence(d,d.Next,true),"SOURCE_ACK");d.Ack=true;return new {acked=true};
     }
+    public string ControlStatus(string path)
+    {
+        try {if(Satisfied(path))return "ACK";}catch(IOException){return "pending";}
+        return deliveries.Values.Any(d=>d.Kind=="FULL_FILE" && d.Path==path && d.Next>0)?"loaded":"pending";
+    }
+    public object FrozenEvidence()=>deliveries.Values.OrderBy(d=>d.Id).Select(d=>new {d.Id,d.Path,d.Hash,d.Token,d.Bytes,content=string.Concat(d.Chunks),chunks=d.Chunks.ToArray(),d.Next,d.Ack,d.Kind,d.Scope,d.RevisionKey,session,epoch,thread,generation}).ToArray();
     public bool Satisfied(string path)=>deliveries.Values.Any(d=>d.Kind=="FULL_FILE" && d.Path==path && d.Ack && d.Next==d.Chunks.Length && RoutingCatalog.Hash(Semantic.Source(root,path))==d.Hash);
 }

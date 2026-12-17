@@ -145,7 +145,7 @@ sealed class AnthropicHttpProvider : IFthProvider
             var outputConfig = new JsonObject();
             if(!string.IsNullOrEmpty(request.Reasoning))
                 outputConfig["effort"] = request.Reasoning;
-            if(request.Edit && request.OutputSchema != null) {
+            if(request.OutputSchema != null) {
                 outputConfig["format"] = new JsonObject {
                     ["type"] = "json_schema",
                     ["schema"] = request.OutputSchema.DeepClone()

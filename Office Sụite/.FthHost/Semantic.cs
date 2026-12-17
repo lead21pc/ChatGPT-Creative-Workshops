@@ -42,12 +42,12 @@ static class Semantic
                 JsonSerializer.Serialize(new {cwdMatches=(string?)reply["cwd"]==root,environments=reply["thread"]?["environments"] is JsonArray e?e.Count:-1,runtimeWorkspaceRoots=reply["runtimeWorkspaceRoots"] is JsonArray r?r.Count:-1,instructionSources=reply["instructionSources"] is JsonArray i?i.Count:-1}));
     }
     public static string Instructions(string root)=>
-        "Bắt buộc khai route qua fth_route_plan(direct gồm ID lore AFM-* và Anti-Drift, conditions boolean, basis). Điều kiện thiếu phải được đánh giá, không mặc định false. Đọc và ACK đầy đủ controls cùng mọi required source. fth_read_source trả chunk đầu; gọi fth_source_next theo delivery_id tới is_last; sau đó fth_source_ack bằng terminal_token cuối. Reuse=true nghĩa ACK còn hợp lệ. Kết thúc bằng fth_submit_answer(revision,answer); text tự do không được nghiệm thu. Nguồn AFM-* và Anti-Drift chỉ khai qua direct (không đưa vào required_sources); chỉ đưa 91, Pipeline và nguồn lịch sử cần thiết vào required_sources. Có thể mở rộng route; hủy revision rõ khi cần bỏ requirement. " +
+        "Bắt buộc khai route qua fth_route_plan(direct chỉ gồm ID lore AFM-*, conditions là object rỗng, basis). Applicability Anti-Drift do classifier riêng đánh giá; primary không sửa conditions. Đọc và ACK đầy đủ controls cùng mọi required source. fth_read_source trả chunk đầu; gọi fth_source_next theo delivery_id tới is_last; sau đó fth_source_ack bằng terminal_token cuối. Reuse=true nghĩa ACK còn hợp lệ. Kết thúc bằng fth_submit_answer(revision,answer); text tự do không được nghiệm thu. Nguồn AFM-* chỉ khai qua direct; nguồn Anti-Drift do Host đưa vào required (không đưa vào required_sources); chỉ đưa 91, Pipeline và nguồn lịch sử cần thiết vào required_sources. Có thể mở rộng route; hủy revision rõ khi cần bỏ requirement. " +
         "92 mặc định FULL_FILE. Chỉ tác vụ hẹp với coverage đủ căn cứ mới khai issue_coverage=narrow và required_issue_scopes là địa chỉ từ discovery. Gọi fth_list_issue_groups, đọc đủ chunk và ACK discovery, rồi fth_read_issue_group(address) cho từng scope khai báo, đọc hết và ACK. ACK scope không thỏa required_sources theo path. Khi mở rộng phạm vi, khai thêm scope và ACK; hủy revision phải đọc/ACK scope cho revision mới. Broad audit, coverage uncertain, parser/closure lỗi hoặc nguồn đổi: issue_coverage=full/uncertain và fth_read_source(92,FULL_FILE). Host chỉ mở các cạnh cấu trúc đã ghi, model tự đánh giá relevance và cần mở thêm khi có phụ thuộc ngữ nghĩa. Không thấy issue không chứng minh đã giải quyết. " +
         "Phiên thảo luận FTH chỉ đọc tại LOCAL_CURRENT_SOURCE = "+root+". " +
         "Dùng fth_read_source(relative_path, read_mode=FULL_FILE) cùng bộ công cụ fth_route_plan/fth_source_next/fth_source_ack/fth_submit_answer. Đầu tiên yêu cầu AGENTS.md đầy đủ và tuân entry tại root này; đọc đầy đủ CI 3.5 trước công việc phụ thuộc FTH. " +
-        "CI quyết định khi nào cần Router 6.0 hoặc Pipeline 1.1; không nạp bootstrap/lore/controls khi chỉ biến đổi đầu vào độc lập. " +
-        "Dùng fth_read_source hoặc các công cụ 92 scoped đúng hợp đồng Router để đọc nguồn cần thiết; không dùng shell, filesystem, ảnh hoặc công cụ native khác. Model tự đánh giá phạm vi, nguồn và điều kiện Anti-Drift. " +
+        "CI quyết định source planning khi cần Router 6.0 hoặc Pipeline 1.1; Host quyết định activation control; không nạp bootstrap/lore/controls khi chỉ biến đổi đầu vào độc lập. " +
+        "Dùng fth_read_source hoặc các công cụ 92 scoped đúng hợp đồng Router để đọc nguồn cần thiết; không dùng shell, filesystem, ảnh hoặc công cụ native khác. Model tự đánh giá phạm vi và nguồn; Host sở hữu Anti-Drift. " +
         "Chỉ đọc trong root đã chọn. Cấm đọc, liệt kê, tìm trong thành phần Source_Archive ở mọi cấp, không phân biệt hoa thường; " +
         "không theo liên kết/junction hoặc thoát root, không dùng bản sao khác, Memory hay nguồn thay thế. " +
         "90/93 chỉ cho nhu cầu lịch sử tường minh theo Router. " +
@@ -68,7 +68,8 @@ static class Semantic
         CancellationToken ct=default,
         Action<string>? stream=null,
         string? stateDirectory=null,
-        IReadOnlyList<ProviderMessage>? history=null)
+        IReadOnlyList<ProviderMessage>? history=null,
+        ControlOptions? controlOptions=null)
     {
         if(provider.Capabilities.ReasoningControl && model.HasReasoning) {
             if(!string.IsNullOrEmpty(reasoning) && !model.ReasoningLevels.Contains(reasoning))
@@ -107,9 +108,29 @@ static class Semantic
         if(missingSemantic.Length>0)
             throw new IOException(Ui.Format("Chế độ ngữ nghĩa FTH bị chặn: thiếu {0}.",string.Join(", ",missingSemantic)));
 
+        var control=new TurnControlState(controlOptions??new(false,FthOperation.Discussion,[]),provider.Id,model.Name,reasoning,prompt);
+        var previousControl=session.ControlState;
+        session.ControlState=control;
+        session.ControlChanged?.Invoke(control.Trace(1,Array.Empty<object>()));
+        try {
+            var classification=TurnControlState.Classify(provider,model,reasoning,root,prompt,control,ct);
+            session.ControlChanged?.Invoke(control.Trace(1,Array.Empty<object>()));
+            await classification;
+            session.ControlChanged?.Invoke(control.Trace(1,(control.Decision?.Expanded??[]).Select(id=>new {id,path=control.Catalog.Resource(id),delivery="pending",ack=false}).ToArray()));
+        }catch {
+            session.StateStore??=new(root,stateDirectory);
+            var failed=control.Snapshot(1,Array.Empty<object>(),Array.Empty<object>(),null);
+            session.StateStore.Save("evidence",failed.EvidenceSha256,failed,"CONTROL_BLOCKED");
+            session.ControlChanged?.Invoke(control.Trace(1,Array.Empty<object>()));
+            throw;
+        }
+        try {
         var binding=Bind(session,root,provider.Id,model.Name,reasoning);
         var tools=SemanticRuntime.ToolSpecs;
-        var instructions=Instructions(root);
+        var instructions=Instructions(root)+"\nM2 Host có thẩm quyền Anti-Drift cao hơn metadata chuyển tiếp CI/Router: không tự activate/deactivate control. fth_route_plan chỉ nhận direct AFM-* và conditions={}. Control do Host yêu cầu: "+JsonSerializer.Serialize(control.Decision?.Expanded??[])+". Khi cần thêm control chỉ nêu nhu cầu; không tuyên bố routing thành công. Gate: "+(control.Enabled?"ON":"OFF / UNCONTROLLED")+".";
+        if(control.Operation==FthOperation.ControlledAuthoringApply)
+            instructions+="\nControlled authoring apply: hoàn tất delivery/ACK trong chính lượt soạn bản sửa. fth_submit_answer.answer phải là chuỗi JSON object đúng ba field target, basis, replacement theo yêu cầu. Không thêm markdown hoặc prose; không ghi tệp. Chỉ dẫn không dùng công cụ trong input không thay thế giao thức Host.";
+        if(previousControl!=null && (previousControl.Enabled!=control.Enabled || JsonSerializer.Serialize(previousControl.Decision)!=JsonSerializer.Serialize(control.Decision) || previousControl.Operation!=control.Operation))session.Thread=null;
         if(session.Thread==null)
             session.Thread=await provider.CreateSessionAsync(new ProviderSessionRequest(root,model.Name,false,instructions,tools),ct);
 
@@ -118,7 +139,7 @@ static class Semantic
             session.Delivery=null;session.DeliveryThread=null;session.DeliveryBinding=null;
         }
 
-        using var runtime=new SemanticRuntime(root,session,binding,session.Thread,prompt,stateDirectory,allowCrossTurnReuse);
+        using var runtime=new SemanticRuntime(root,session,binding,session.Thread,prompt,stateDirectory,allowCrossTurnReuse,control);
         var turnHistory=history??session.Log
             .Where(m=>m.Role=="Tác giả" || Message.IsAssistant(m.Role))
             .Select(m=>new ProviderMessage(m.Role=="Tác giả"?"user":"assistant",m.Text))
@@ -149,8 +170,17 @@ static class Semantic
                 throw new IOException(Ui.Text("Bộ điều khiển FTH đã đổi trong lượt; mở lượt mới để đọc lại căn cứ."));
             }
             return runtime.Complete(currentBinding);
-        } catch(OperationCanceledException) {
-            session.Thread=null;
+        } catch(Exception ex) {
+            control.Block(ex);
+            if(ex is OperationCanceledException)session.Thread=null;
+            throw;
+        }
+        }catch(Exception ex) {
+            control.Block(ex);
+            session.StateStore??=new(root,stateDirectory);
+            var failed=control.Snapshot(1,session.Delivery?.FrozenEvidence()??Array.Empty<object>(),new[]{ex.Message},null);
+            session.StateStore.Save("evidence",failed.EvidenceSha256,failed,"CONTROL_TURN_BLOCKED");
+            session.ControlChanged?.Invoke(control.Trace(1,Array.Empty<object>()));
             throw;
         }
     }

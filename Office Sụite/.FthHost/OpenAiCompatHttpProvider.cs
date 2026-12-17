@@ -109,9 +109,10 @@ sealed class OpenAiCompatHttpProvider : IFthProvider
                 ["messages"] = messages.DeepClone(),
                 ["stream"] = false
             };
+            if(request.MaxOutputTokens is int maxOut and >0)body["max_tokens"]=maxOut;
             if(Capabilities.ReasoningControl && !string.IsNullOrEmpty(request.Reasoning))
                 body["reasoning_effort"] = request.Reasoning;
-            if(request.Edit) {
+            if(request.Edit || request.OutputSchema!=null) {
                 if(request.OutputSchema != null) {
                     body["response_format"] = new JsonObject {
                         ["type"] = "json_schema",

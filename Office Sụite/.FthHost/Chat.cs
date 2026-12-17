@@ -11,6 +11,9 @@ record Message(string Role,string Text)
 
 sealed class Conversation(string title,ProviderModel? model,int? number=null,string? providerId=null,string? providerName=null)
 {
+    public TurnControlState? ControlState;
+    public string ControlTraceJson="Chưa có lượt · Classifier: NOT RUN";
+    public Action<object>? ControlChanged;
     public string? ProviderId=providerId;
     public string? ProviderName=providerName;
     public string Title=>number is int n
@@ -106,6 +109,7 @@ public partial class Host
             switching=true;Models.SelectedItem=chat.Model;UpdateReasoningUi(chat.Model);switching=false;
         }
         Input.Text=chat.Draft;Input.IsUndoEnabled=false;Input.IsUndoEnabled=true;
+        ControlTrace.Text=chat.ControlTraceJson;
         RenderChat();
     }
     void RenderChat()
@@ -313,7 +317,7 @@ public partial class Host
         Ui.Bind(Status,TextBlock.TextProperty,()=>Ui.Text("Đổi model mở luồng mới. Các chat trước vẫn có trong danh sách."));
     }
 
-    Task<string> Ask(string prompt,bool edit,CancellationToken ct=default,Action<string>? stream=null,IReadOnlyList<ProviderMessage>? history=null)
+    async Task<string> Ask(string prompt,bool edit,CancellationToken ct=default,Action<string>? stream=null,IReadOnlyList<ProviderMessage>? history=null,FthOperation operation=FthOperation.Discussion)
     {
         if(client==null || Models.SelectedItem is not ProviderModel model)
             throw new IOException(Ui.Text("Kết nối provider và chọn model."));
@@ -323,7 +327,20 @@ public partial class Host
                 throw new IOException(Ui.Text("Chọn mức suy luận."));
             level=selectedLevel;
         }
-        return Semantic.RunTurnAsync(client,Current.Root,model,level,prompt,edit,edit?null:chat,ct,stream,stateDirectory:stateDirectoryOverride,history:history);
+        if(chat!=null) {
+            var owner=chat;
+            owner.ControlChanged=state=>Dispatcher.Invoke(()=>{
+                owner.ControlTraceJson=JsonSerializer.Serialize(state,new JsonSerializerOptions{WriteIndented=true});
+                if(ReferenceEquals(chat,owner))ControlTrace.Text=owner.ControlTraceJson;
+            });
+        }
+        if(edit) {
+            var preflight=new Conversation("Controlled authoring apply",model,providerId:client.Id){ControlChanged=chat?.ControlChanged};
+            try {return await Semantic.RunTurnAsync(client,Current.Root,model,level,prompt,false,preflight,ct,stateDirectory:stateDirectoryOverride,
+                controlOptions:new(true,FthOperation.ControlledAuthoringApply,ControlPins.Text.Split(',',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries)));}
+            finally {preflight.StateStore?.Dispose();}
+        }
+        return await Semantic.RunTurnAsync(client,Current.Root,model,level,prompt,edit,edit?null:chat,ct,stream,stateDirectory:stateDirectoryOverride,history:history,controlOptions:new(AntiDriftGate.IsChecked==true,operation,ControlPins.Text.Split(',',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries)));
     }
 
     async Task Chat(CancellationToken ct=default)

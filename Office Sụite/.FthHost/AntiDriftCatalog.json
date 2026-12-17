@@ -1,0 +1,156 @@
+{
+  "version": 1,
+  "conditions": {
+    "institutional_interface_material": "Institutional authority, membership, regulation or institutional interfaces materially decide the reasoning.",
+    "economic_mechanism_material": "Economic exchange, incentives, contracts, resources or stabilization mechanisms materially decide the reasoning.",
+    "operational_conflict_material": "Operational conflict, war, combat or command materially decides the reasoning.",
+    "actor_reception_material": "Actor receipt, appraisal or response to normative signals materially decides the reasoning.",
+    "belief_culture_material": "Doctrine/practice, cultural variation, transmission or symbolic recognition materially decides the reasoning.",
+    "mortality_material": "Mortality, survival, rescue, sacrifice or relationship-based plot immunity materially decides the reasoning."
+  },
+  "controls": [
+    {
+      "id": "MCA",
+      "resource": "Anti-Drift Source/FTH_Anti_Drift_Modular_Concept_Architecture_v1.2.md",
+      "payload_reference": "Anti-Drift Source/FTH_Anti_Drift_Modular_Concept_Architecture_v1.2.md",
+      "include_trigger": "modular concept architecture, actor agency or mechanism/end-point distinctions matter",
+      "exclude_trigger": "Incidental mention or label alone; applicability does not materially decide reasoning.",
+      "hard_requires": [],
+      "conditional_requires": []
+    },
+    {
+      "id": "ECONOMY",
+      "resource": "Anti-Drift Source/FTH_Anti_Drift_Interface_Economy_State_Stabilization_v1.1.md",
+      "payload_reference": "Anti-Drift Source/FTH_Anti_Drift_Interface_Economy_State_Stabilization_v1.1.md",
+      "include_trigger": "economic interface or state stabilization mechanism matters",
+      "exclude_trigger": "Incidental mention or label alone; applicability does not materially decide reasoning.",
+      "hard_requires": [],
+      "conditional_requires": []
+    },
+    {
+      "id": "WIL",
+      "resource": "Anti-Drift Source/FTH_Anti_Drift_Worldbuilding_Internal_Logic_v1.2.md",
+      "payload_reference": "Anti-Drift Source/FTH_Anti_Drift_Worldbuilding_Internal_Logic_v1.2.md",
+      "include_trigger": "ecosystem, institution, coherence, change or feedback audit; not closed-interface fact lookup alone",
+      "exclude_trigger": "Incidental mention or label alone; applicability does not materially decide reasoning.",
+      "hard_requires": [],
+      "conditional_requires": [
+        {
+          "when": "economic_mechanism_material",
+          "target": "ECONOMY"
+        }
+      ]
+    },
+    {
+      "id": "TW",
+      "resource": "Anti-Drift Source/FTH_Anti_Drift_Total_War_RP_v1.1.md",
+      "payload_reference": "Anti-Drift Source/FTH_Anti_Drift_Total_War_RP_v1.1.md",
+      "include_trigger": "war, combat, command or an operational conflict interface matters",
+      "exclude_trigger": "Incidental mention or label alone; applicability does not materially decide reasoning.",
+      "hard_requires": [],
+      "conditional_requires": []
+    },
+    {
+      "id": "ACTOR_RECEPTION",
+      "resource": "Anti-Drift Source/FTH_Anti_Drift_Actor_Reception_Normative_Signals_v1.0.md",
+      "payload_reference": "Anti-Drift Source/FTH_Anti_Drift_Actor_Reception_Normative_Signals_v1.0.md",
+      "include_trigger": "receipt, appraisal or response to normative signals by actors matters",
+      "exclude_trigger": "Incidental mention or label alone; applicability does not materially decide reasoning.",
+      "hard_requires": [
+        "MCA"
+      ],
+      "conditional_requires": [
+        {
+          "when": "institutional_interface_material",
+          "target": "WIL"
+        },
+        {
+          "when": "operational_conflict_material",
+          "target": "TW"
+        },
+        {
+          "when": "economic_mechanism_material",
+          "target": "ECONOMY"
+        }
+      ]
+    },
+    {
+      "id": "BELIEF_CULTURE",
+      "resource": "Anti-Drift Source/FTH_Anti_Drift_Belief_Culture_v1.0.md",
+      "payload_reference": "Anti-Drift Source/FTH_Anti_Drift_Belief_Culture_v1.0.md",
+      "include_trigger": "doctrine/practice, cultural extent/variation, transmission/change or symbolic recognition materially decides a conclusion; neither a label nor a direct fact lookup alone",
+      "exclude_trigger": "Incidental mention or label alone; applicability does not materially decide reasoning.",
+      "hard_requires": [],
+      "conditional_requires": [
+        {
+          "when": "actor_reception_material",
+          "target": "ACTOR_RECEPTION"
+        },
+        {
+          "when": "institutional_interface_material",
+          "target": "WIL"
+        },
+        {
+          "when": "economic_mechanism_material",
+          "target": "ECONOMY"
+        },
+        {
+          "when": "operational_conflict_material",
+          "target": "TW"
+        }
+      ]
+    },
+    {
+      "id": "MORTALITY",
+      "resource": "Anti-Drift Source/FTH_Anti_Drift_Mortality_Relationship_Plot_Immunity_v1.1.md",
+      "payload_reference": "Anti-Drift Source/FTH_Anti_Drift_Mortality_Relationship_Plot_Immunity_v1.1.md",
+      "include_trigger": "mortality, survival, rescue, sacrifice or relationship-based plot immunity matters",
+      "exclude_trigger": "Incidental mention or label alone; applicability does not materially decide reasoning.",
+      "hard_requires": [
+        "MCA"
+      ],
+      "conditional_requires": [
+        {
+          "when": "operational_conflict_material",
+          "target": "TW"
+        }
+      ]
+    },
+    {
+      "id": "UNDIE",
+      "resource": "Anti-Drift Source/FTH_Anti_Drift_Undie_Professional_Gray_Zone_v1.0.md",
+      "payload_reference": "Anti-Drift Source/FTH_Anti_Drift_Undie_Professional_Gray_Zone_v1.0.md",
+      "include_trigger": "Undie affiliation, branches, entry/exit, intermediaries, contracts, gray activity, venues/access, consent, Undi, stigma, resistance/security/intelligence or political consequences materially decide reasoning; not a simple sourced mention",
+      "exclude_trigger": "Incidental mention or label alone; applicability does not materially decide reasoning.",
+      "hard_requires": [
+        "MCA"
+      ],
+      "conditional_requires": [
+        {
+          "when": "institutional_interface_material",
+          "target": "WIL"
+        },
+        {
+          "when": "economic_mechanism_material",
+          "target": "ECONOMY"
+        },
+        {
+          "when": "actor_reception_material",
+          "target": "ACTOR_RECEPTION"
+        },
+        {
+          "when": "belief_culture_material",
+          "target": "BELIEF_CULTURE"
+        },
+        {
+          "when": "mortality_material",
+          "target": "MORTALITY"
+        },
+        {
+          "when": "operational_conflict_material",
+          "target": "TW"
+        }
+      ]
+    }
+  ]
+}
