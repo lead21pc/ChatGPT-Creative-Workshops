@@ -1,9 +1,15 @@
 static class Semantic
 {
+    public const string EditInstructions="Chỉ trả lời bằng văn bản, không dùng công cụ, không ghi tệp. Mọi đề xuất đều chờ tác giả duyệt.";
+
     public static readonly string[] Controls=["AGENTS.md",
         "Project Feather Core CI/FTH_CI_version_v3.5.md",
         "Anti-Drift Source/FTH_Anti_Drift_Source_Router_v6.0.yaml",
         "Anti-Drift Source/FTH_Authoring_Pipeline_v1.1.md"];
+
+    public static JsonObject EditSchema()=>JsonNode.Parse("""
+        {"type":"object","properties":{"target":{"type":"string"},"basis":{"type":"string"},"replacement":{"type":"string"}},"required":["target","basis","replacement"],"additionalProperties":false}
+        """)!.AsObject();
 
     public static string Source(string root,string relative)
     {
@@ -12,17 +18,18 @@ static class Semantic
             throw new IOException("Đường nguồn không hợp lệ hoặc thuộc Source_Archive.");
         return new Workspace(root,"").Target(Path.Combine(root,relative));
     }
-    public static string Binding(string root,string model,string effort)
+    public static string Binding(string root,string provider,string model,string effort)
     {
-        var parts=new List<string>{"A3_SOURCE_BROKER_V1",Path.GetFullPath(root),model,effort};
+        if(string.IsNullOrWhiteSpace(provider)) throw new IOException("Thiếu định danh provider.");
+        var parts=new List<string>{"A3_SOURCE_BROKER_V2",provider,Path.GetFullPath(root),model,effort};
         foreach(var file in Controls)
             parts.Add(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(Source(root,file)))));
         return JsonSerializer.Serialize(parts);
     }
-    public static string Bind(Conversation session,string root,string model,string effort)
+    public static string Bind(Conversation session,string root,string provider,string model,string effort)
     {
-        var binding=Binding(root,model,effort);
-        if(session.Binding!=binding) {session.Thread=null;session.Binding=binding;}
+        var binding=Binding(root,provider,model,effort);
+        if(session.Binding!=binding || session.ProviderId!=provider) {session.Thread=null;session.Binding=binding;session.ProviderId=provider;}
         session.Trace.Clear();
         return binding;
     }
@@ -49,4 +56,102 @@ static class Semantic
         "Thiếu nguồn quyết định thì chặn phần phụ thuộc và nêu rõ. " +
         "Cấm ghi tệp, sửa Git, mạng, ứng dụng ngoài, MCP, nâng quyền hoặc gọi thao tác Canon/Apply. " +
         "Phản hồi chỉ là thảo luận/đề xuất, không tự nhận canon hoặc quyền ghi.";
+
+    public static async Task<string> RunTurnAsync(
+        IFthProvider provider,
+        string root,
+        ProviderModel model,
+        string reasoning,
+        string prompt,
+        bool edit,
+        Conversation? session,
+        CancellationToken ct=default,
+        Action<string>? stream=null,
+        string? stateDirectory=null,
+        IReadOnlyList<ProviderMessage>? history=null)
+    {
+        if(provider.Capabilities.ReasoningControl && model.HasReasoning) {
+            if(!string.IsNullOrEmpty(reasoning) && !model.ReasoningLevels.Contains(reasoning))
+                throw new IOException($"Mức suy luận không hợp lệ: {reasoning}");
+        } else {
+            reasoning="";
+        }
+
+        if(edit) {
+            var missingEdit=provider.Capabilities.MissingForEdit(model);
+            if(missingEdit.Length>0)
+                throw new IOException(Ui.Format("Provider không hỗ trợ chế độ sửa có cấu trúc: thiếu {0}.",string.Join(", ",missingEdit)));
+            var editResult=await provider.RunTurnAsync(new ProviderTurnRequest(
+                SessionId:null,
+                Root:root,
+                Model:model.Name,
+                Reasoning:reasoning,
+                Instructions:EditInstructions,
+                Prompt:prompt,
+                History:[],
+                Edit:true,
+                Tools:[],
+                OutputSchema:EditSchema(),
+                OnToolCall:null,
+                OnContextInvalidated:null,
+                OnTextDelta:stream,
+                MaxOutputTokens:model.MaxOutputTokens),ct);
+            HttpProviderSupport.RequireActualModel(editResult.ActualModel,model.Name);
+            if(string.IsNullOrWhiteSpace(editResult.Text))
+                throw new IOException("Provider trả phản hồi rỗng.");
+            return editResult.Text;
+        }
+
+        if(session==null) throw new IOException("Thiếu phiên hội thoại FTH.");
+        var missingSemantic=provider.Capabilities.MissingForSemantic();
+        if(missingSemantic.Length>0)
+            throw new IOException(Ui.Format("Chế độ ngữ nghĩa FTH bị chặn: thiếu {0}.",string.Join(", ",missingSemantic)));
+
+        var binding=Bind(session,root,provider.Id,model.Name,reasoning);
+        var tools=SemanticRuntime.ToolSpecs;
+        var instructions=Instructions(root);
+        if(session.Thread==null)
+            session.Thread=await provider.CreateSessionAsync(new ProviderSessionRequest(root,model.Name,false,instructions,tools),ct);
+
+        bool allowCrossTurnReuse=provider.Capabilities.ContextContinuity;
+        if(!allowCrossTurnReuse) {
+            session.Delivery=null;session.DeliveryThread=null;session.DeliveryBinding=null;
+        }
+
+        using var runtime=new SemanticRuntime(root,session,binding,session.Thread,prompt,stateDirectory,allowCrossTurnReuse);
+        var turnHistory=history??session.Log
+            .Where(m=>m.Role=="Tác giả" || Message.IsAssistant(m.Role))
+            .Select(m=>new ProviderMessage(m.Role=="Tác giả"?"user":"assistant",m.Text))
+            .ToArray();
+        try {
+            var result=await provider.RunTurnAsync(new ProviderTurnRequest(
+                SessionId:session.Thread,
+                Root:root,
+                Model:model.Name,
+                Reasoning:reasoning,
+                Instructions:instructions,
+                Prompt:prompt,
+                History:turnHistory,
+                Edit:false,
+                Tools:tools,
+                OutputSchema:null,
+                OnToolCall:(call,_)=> {
+                    var outcome=runtime.DispatchTool(call.Name,call.Arguments);
+                    return Task.FromResult(outcome with {CallId=call.Id});
+                },
+                OnContextInvalidated:()=>runtime.Invalidate(),
+                OnTextDelta:stream,
+                MaxOutputTokens:model.MaxOutputTokens),ct);
+            HttpProviderSupport.RequireActualModel(result.ActualModel,model.Name);
+            var currentBinding=Binding(root,provider.Id,model.Name,reasoning);
+            if(currentBinding!=binding) {
+                session.Thread=null;
+                throw new IOException(Ui.Text("Bộ điều khiển FTH đã đổi trong lượt; mở lượt mới để đọc lại căn cứ."));
+            }
+            return runtime.Complete(currentBinding);
+        } catch(OperationCanceledException) {
+            session.Thread=null;
+            throw;
+        }
+    }
 }

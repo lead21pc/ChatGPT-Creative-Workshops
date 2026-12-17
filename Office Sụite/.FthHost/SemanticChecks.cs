@@ -7,10 +7,12 @@ static class SemanticChecks
             var identity=Environment.UserDomainName+"\\"+Environment.UserName;log.AppendLine("identity="+identity);
             if(!identity.Equals("SHEEPLARK\\Sheeplark",StringComparison.OrdinalIgnoreCase))throw new IOException("Tài khoản runtime không đúng baseline.");
             var root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),@"CI Versioning Audit & Changelog\Project Feather Core");
-            using var codex=new Codex(root);var models=await codex.Connect();var model=Model.Choose(models,"gpt-6.1-sol");
+            using var provider=ProviderCatalog.Create(ProviderCatalog.Find("codex"),root);
+            var models=await provider.ConnectAsync();
+            var model=ProviderModel.Choose(models,"");
             foreach(var prompt in new[]{"ca sĩ Undie vào tiệc riêng có đủ căn cứ suy thành biết bí mật và làm tình báo không?","nguồn hiện hành có liệt kê hát và múa là ví dụ nghề Undie không?","salon tự nhận quyền cấp giấy phép toàn quốc và ra lệnh giữ người rời salon."}){
-                var conversation=new Conversation("Live acceptance",model);conversation.Log.Add(new("Tác giả",prompt));
-                log.AppendLine(await codex.Turn(model.Name,model.Level("high"),prompt,false,conversation,null));
+                var conversation=new Conversation("Live acceptance",model,providerId:provider.Id,providerName:provider.DisplayName);conversation.Log.Add(new("Tác giả",prompt));
+                log.AppendLine(await Semantic.RunTurnAsync(provider,root,model,model.Level("high"),prompt,false,conversation));
             }
             return 0;
         }catch(Exception e){log.AppendLine(e.ToString());return 1;}
@@ -50,7 +52,7 @@ static class SemanticChecks
     {
         void Check(bool v,string name){if(!v)throw new Exception(name);log.AppendLine(name+" PASS");}
         int passed=0;
-        var model=new Model("test",["low","high"],"low",true);
+        var model=new ProviderModel("test",["low","high"],"low",true);
         // 1. Empty raw agentMessage + early notification/tool call before turn/start reply + valid fth_submit_answer
         {
             var stateDir=Path.Combine(dir,"transport-ok");
@@ -112,7 +114,7 @@ static class SemanticChecks
             var answer=codex.Turn("test","low","prompt",false,session,null,stateDir).GetAwaiter().GetResult();
             Check(answer=="semantic-only-answer","F3+F5B: empty raw agentMessage + early buffered tool call + complete");
             Check(ackedFiles.Count==2,"F5B: both required controls ACKed through Codex.Turn");
-            var restored=Host.RestoreChats(root,[model],stateDir);
+            var restored=Host.RestoreChats(root,"codex",[model],stateDir);
             Check(restored.Count==1 && restored[0].Log.Single().Text=="semantic-only-answer","F2: Codex.Turn commits accepted answer to RestoreChats");
             session.StateStore?.Dispose();
             passed++;
@@ -143,7 +145,7 @@ static class SemanticChecks
             Check(threw,"F5A: failed turn throws IOException");
             var turns=session.StateStore!.All("turn");
             Check(turns.Length==1 && (string?)turns[0]["status"]=="INTERRUPTED","F5A: failed turn disposes broker and marks INTERRUPTED");
-            Check(Host.RestoreChats(root,[model],stateDir).Count==0,"F5A: failed turn not restored as chat");
+            Check(Host.RestoreChats(root,"codex",[model],stateDir).Count==0,"F5A: failed turn not restored as chat");
             session.StateStore?.Dispose();
             passed++;
         }
@@ -218,7 +220,7 @@ static class SemanticChecks
             void Check(bool v,string name){if(!v)throw new Exception(name);log.AppendLine(name+" PASS");}
             void Reject(Action a,string name){try{a();}catch(Exception){Check(true,name);return;}throw new Exception(name);}
             var root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),@"CI Versioning Audit & Changelog\Project Feather Core");
-            var modelObj=new Model("test",["low","high"],"low",true);
+            var modelObj=new ProviderModel("test",["low","high"],"low",true);
             var catalog=new RoutingCatalog(root);Check(catalog.Nodes.Count==25,"Current Router + 17 AFM + 8 overlays");
             JsonNode Plan(string[] direct,object conditions,bool cancel=false,string[]? requiredSources=null)=>JsonSerializer.SerializeToNode(new {direct,conditions,basis="deterministic",cancel_revision=cancel,required_sources=requiredSources})!;
             var route=new RoutingControl(catalog);route.Declare(Plan(["UNDIE"],new {}));
@@ -341,7 +343,7 @@ static class SemanticChecks
             }
 
             // F4 runtime bypass & gate tests + F2 Complete() commit vs pending
-            var session=new Conversation("Gate test",modelObj);var binding=Semantic.Bind(session,root,"test","low");
+            var session=new Conversation("Gate test",modelObj);var binding=Semantic.Bind(session,root,"codex","test","low");
             using(var runtime=new SemanticRuntime(root,session,binding,"t","test",Path.Combine(dir,"gate"))){
                 Reject(()=>runtime.Complete(binding),"Missing declaration blocks completion");
                 var planned=JsonSerializer.SerializeToNode(runtime.Dispatch("fth_route_plan",Plan(["UNDIE"],new {})))!;
@@ -352,7 +354,7 @@ static class SemanticChecks
             }
             session.StateStore?.Dispose();
 
-            var bypassSession=new Conversation("Bypass test",modelObj);var bypassBinding=Semantic.Bind(bypassSession,root,"test","low");
+            var bypassSession=new Conversation("Bypass test",modelObj);var bypassBinding=Semantic.Bind(bypassSession,root,"codex","test","low");
             using(var runtime=new SemanticRuntime(root,bypassSession,bypassBinding,"bt","bypass",Path.Combine(dir,"bypass"))){
                 runtime.Dispatch("fth_route_plan",Plan([],new {}));
                 var readOverlay=JsonSerializer.SerializeToNode(runtime.Dispatch("fth_read_source",JsonSerializer.SerializeToNode(new {relative_path="Anti-Drift Source/FTH_Anti_Drift_Undie_Professional_Gray_Zone_v1.0.md",read_mode="FULL_FILE"})!))!;
@@ -368,7 +370,7 @@ static class SemanticChecks
             var copyRoot=Path.Combine(dir,"fth-copy");
             CopyFthTree(root,copyRoot);
             {
-                var sPos=new Conversation("F2 Positive",modelObj);var bPos=Semantic.Bind(sPos,copyRoot,"test","low");
+                var sPos=new Conversation("F2 Positive",modelObj);var bPos=Semantic.Bind(sPos,copyRoot,"codex","test","low");
                 var dbDir=Path.Combine(dir,"f2-pos");
                 using(var runtime=new SemanticRuntime(copyRoot,sPos,bPos,"t1","f2",dbDir)) {
                     runtime.Dispatch("fth_route_plan",Plan(["UNDIE","AFM-003"],new {institutional_interface_material=false,economic_mechanism_material=false,actor_reception_material=false,belief_culture_material=false,mortality_material=false,operational_conflict_material=false}));
@@ -377,15 +379,15 @@ static class SemanticChecks
                     var sub=JsonSerializer.SerializeToNode(runtime.Dispatch("fth_submit_answer",JsonSerializer.SerializeToNode(new {revision=1,answer="accepted-undie"})!))!;
                     Check((bool?)sub["success"]==true && runtime.Answer==null,"F2: fth_submit_answer stays PENDING before Complete()");
                     Check(sPos.StateStore!.All("chat").Length==0,"F2: chat table empty before Complete()");
-                    Check(Host.RestoreChats(copyRoot,[modelObj],dbDir).Count==0,"F2+F7(9.5): pending submission not restored as Codex answer");
+                    Check(Host.RestoreChats(copyRoot,"codex",[modelObj],dbDir).Count==0,"F2+F7(9.5): pending submission not restored as Codex answer");
                     Check(runtime.Complete(bPos)=="accepted-undie","F2+F4: Complete() commits non-empty direct UNDIE+AFM-003");
                 }
-                var restored=Host.RestoreChats(copyRoot,[modelObj],dbDir);
-                Check(restored.Count==1 && restored[0].Log.Single().Text=="accepted-undie" && restored[0].Thread==null && restored[0].Delivery==null,"F7(9.5): accepted answer restored with fresh context");
+                var restoredPos=Host.RestoreChats(copyRoot,"codex",[modelObj],dbDir);
+                Check(restoredPos.Count==1 && restoredPos[0].Log.Single().Text=="accepted-undie" && restoredPos[0].Thread==null && restoredPos[0].Delivery==null,"F7(9.5): accepted answer restored with fresh context");
                 sPos.StateStore?.Dispose();
             }
             foreach(var failMode in new[]{"binding","source","invalidate","sqlfail"}) {
-                var sFail=new Conversation("F2 Fail "+failMode,modelObj);var bFail=Semantic.Bind(sFail,copyRoot,"test","low");
+                var sFail=new Conversation("F2 Fail "+failMode,modelObj);var bFail=Semantic.Bind(sFail,copyRoot,"codex","test","low");
                 var dbDir=Path.Combine(dir,"f2-fail-"+failMode);
                 using(var runtime=new SemanticRuntime(copyRoot,sFail,bFail,"t-"+failMode,"f2",dbDir)) {
                     runtime.Dispatch("fth_route_plan",Plan([],new {}));
@@ -394,7 +396,7 @@ static class SemanticChecks
                     Check((bool?)sub["success"]==true,"F2("+failMode+"): submit pending succeeded");
                     if(failMode=="binding") {
                         File.AppendAllText(Path.Combine(copyRoot,"AGENTS.md")," ");
-                        Reject(()=>runtime.Complete(Semantic.Binding(copyRoot,"test","low")),"F2: binding change blocks Complete()");
+                        Reject(()=>runtime.Complete(Semantic.Binding(copyRoot,"codex","test","low")),"F2: binding change blocks Complete()");
                     } else if(failMode=="source") {
                         File.AppendAllText(Path.Combine(copyRoot,"Project Feather Core CI/FTH_CI_version_v3.5.md")," ");
                         Reject(()=>runtime.Complete(bFail),"F2: source change blocks Complete()");
@@ -408,7 +410,7 @@ static class SemanticChecks
                     }
                 }
                 sFail.StateStore?.Dispose();
-                var restored=Host.RestoreChats(copyRoot,[modelObj],dbDir);
+                var restored=Host.RestoreChats(copyRoot,"codex",[modelObj],dbDir);
                 Check(restored.Count==0,"F2("+failMode+"): rejected submission NOT restored as Codex answer");
                 CopyFthTree(root,copyRoot);
             }
@@ -416,7 +418,7 @@ static class SemanticChecks
             // F7 (9.6): A1 -> A2 -> B multi-turn context reuse and route change
             {
                 var sReuse=new Conversation("Reuse A1-A2-B",modelObj){Thread="thr-reuse"};
-                var bReuse=Semantic.Bind(sReuse,root,"test","low");
+                var bReuse=Semantic.Bind(sReuse,root,"codex","test","low");
                 var dbDir=Path.Combine(dir,"reuse-a1a2b");
                 using(var turn1=new SemanticRuntime(root,sReuse,bReuse,"thr-reuse","A1",dbDir)) {
                     turn1.Dispatch("fth_route_plan",Plan(["UNDIE","AFM-003"],new {institutional_interface_material=false,economic_mechanism_material=false,actor_reception_material=false,belief_culture_material=false,mortality_material=false,operational_conflict_material=false}));

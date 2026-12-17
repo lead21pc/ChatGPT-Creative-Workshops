@@ -118,7 +118,7 @@ public partial class Host
         var nav=NavModes.SelectedItem;
         var selection=(clean.View.SelectionStart,clean.View.SelectionLength);
         var caret=clean.View.CaretOffset;
-        using var fake=new Codex(Current.Root,()=>Task.FromResult<string?>(null),_=>Task.CompletedTask);
+        using var fake=new CodexCliProvider(Current.Root,()=>Task.FromResult<string?>(null),_=>Task.CompletedTask);
         client=fake;
         var completion=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var work=Run(async()=>await completion.Task);
@@ -237,6 +237,136 @@ public partial class Host
         log.AppendLine("Quick Open / query completion / cancellation / clear / keyboard / Enter PASS");
     }
 
+    sealed class UiFakeProvider(
+        string id,
+        string displayName,
+        ProviderCapabilities capabilities,
+        Func<CancellationToken,Task<IReadOnlyList<ProviderModel>>> connect,
+        Func<ProviderTurnRequest,CancellationToken,Task<ProviderTurnResult>> runTurn) : IFthProvider
+    {
+        public string Id=>id;
+        public string DisplayName=>displayName;
+        public ProviderCapabilities Capabilities=>capabilities;
+        public bool Alive {get;private set;}=true;
+        public bool Disposed {get;private set;}
+        public int TurnCalls {get;private set;}
+        public Task<IReadOnlyList<ProviderModel>> ConnectAsync(CancellationToken ct=default)=>connect(ct);
+        public Task<string> CreateSessionAsync(ProviderSessionRequest request,CancellationToken ct=default)=>Task.FromResult("ui-sess");
+        public Task CloseSessionAsync(string sessionId,CancellationToken ct=default)=>Task.CompletedTask;
+        public Task<ProviderTurnResult> RunTurnAsync(ProviderTurnRequest request,CancellationToken ct=default){TurnCalls++;return runTurn(request,ct);}
+        public void Dispose(){Disposed=true;Alive=false;}
+    }
+
+    async Task VerifyProviders(StringBuilder log,string stateDir)
+    {
+        var savedFactory=providerFactory;
+        var savedStateDir=stateDirectoryOverride;
+        var savedProvider=prefs.Provider;
+        var savedModel=prefs.Model;
+        var savedEffort=prefs.Effort;
+        var allCaps=new ProviderCapabilities(true,true,true,true,false,false,true,true);
+        var created=new Dictionary<string,UiFakeProvider>();
+        async Task WaitIdle()
+        {
+            var sw=Stopwatch.StartNew();
+            while(running!=null && sw.Elapsed<TimeSpan.FromSeconds(5)) await Task.Delay(10);
+            Require(running==null,"Provider switch timed out");
+        }
+        UiFakeProvider MakeA()=>created["a"]=new UiFakeProvider("openai","OpenAI",allCaps,
+            _=>Task.FromResult<IReadOnlyList<ProviderModel>>([
+                new("model-reason",["low","high"],"low",Preferred:true),
+                new("model-plain",[],"")
+            ]),
+            async (req,ct)=>{
+                var r1=await req.OnToolCall!(new ToolCall("1","fth_route_plan",JsonSerializer.SerializeToNode(new {direct=Array.Empty<string>(),conditions=new {},basis="ui-test"})!),ct);
+                Require(r1.Success,"UI provider route");
+                foreach(var file in Semantic.Controls.Take(2)) {
+                    var rd=await req.OnToolCall(new ToolCall("r","fth_read_source",JsonSerializer.SerializeToNode(new {relative_path=file,read_mode="FULL_FILE"})!),ct);
+                    var p=JsonNode.Parse(rd.Content)!;
+                    while(!(bool)p["is_last"]!) {
+                        rd=await req.OnToolCall(new ToolCall("n","fth_source_next",JsonSerializer.SerializeToNode(new {delivery_id=(string)p["delivery_id"]!})!),ct);
+                        p=JsonNode.Parse(rd.Content)!;
+                    }
+                    var ack=await req.OnToolCall(new ToolCall("a","fth_source_ack",JsonSerializer.SerializeToNode(new {delivery_id=(string)p["delivery_id"]!,terminal_token=(string)p["terminal_token"]!})!),ct);
+                    Require(ack.Success,"UI provider ack "+file);
+                }
+                var sub=await req.OnToolCall(new ToolCall("s","fth_submit_answer",JsonSerializer.SerializeToNode(new {revision=1,answer="**ui-provider-ok**"})!),ct);
+                Require(sub.Success,"UI provider submit");
+                return new ProviderTurnResult("**ui-provider-ok**",req.Model);
+            });
+        UiFakeProvider MakeB()=>created["b"]=new UiFakeProvider("moonshot","Moonshot",allCaps with {ReasoningControl=false},
+            _=>Task.FromResult<IReadOnlyList<ProviderModel>>([new("kimi-k3",[],"",Preferred:true)]),
+            (_, _)=>Task.FromResult(new ProviderTurnResult("b-ok","kimi-k3")));
+        UiFakeProvider MakeC()=>created["c"]=new UiFakeProvider("anthropic","Anthropic",allCaps,
+            _=>Task.FromException<IReadOnlyList<ProviderModel>>(new IOException("Key invalid")),
+            (_, _)=>Task.FromResult(new ProviderTurnResult("c-ok","c")));
+        UiFakeProvider MakeD()=>created["d"]=new UiFakeProvider("alibaba","Alibaba",allCaps with {StructuredToolLoop=false},
+            _=>Task.FromResult<IReadOnlyList<ProviderModel>>([new("qwen-plus",[],"",Preferred:true)]),
+            (_, _)=>Task.FromResult(new ProviderTurnResult("d-ok","qwen-plus")));
+
+        try {
+            stateDirectoryOverride=stateDir;
+            providerFactory=(desc,_)=>desc.Id switch {
+                "openai"=>MakeA(),
+                "moonshot"=>MakeB(),
+                "anthropic"=>MakeC(),
+                "alibaba"=>MakeD(),
+                _=>MakeA()
+            };
+
+            Require(KeyButton.Visibility==Visibility.Collapsed,"Codex hides API Key button");
+            Providers.SelectedItem=ProviderCatalog.Find("openai");
+            await WaitIdle();
+            Require(KeyButton.Visibility==Visibility.Visible,"OpenAI shows API Key button");
+            Require(client==created["a"] && Models.Items.Count==2 && ((ProviderModel)Models.SelectedItem!).Name=="model-reason","Provider A connect refreshes models");
+            Require(Efforts.Visibility==Visibility.Visible && Efforts.IsEnabled && Efforts.Items.Count==2 && (string?)Efforts.SelectedItem=="low","Provider A enables Reasoning selector");
+
+            Models.SelectedItem=Models.Items.Cast<ProviderModel>().Single(m=>m.Name=="model-plain");
+            Require(Efforts.Visibility==Visibility.Collapsed && !Efforts.IsEnabled,"Model without reasoning hides/disables Reasoning selector");
+
+            Input.Text="Kiểm thử provider UI";
+            await Run(Chat);
+            Require(chat!.Log.Any(m=>Message.IsAssistant(m.Role) && m.Text=="**ui-provider-ok**"),"Provider A semantic turn succeeds without reasoning");
+
+            Providers.SelectedItem=ProviderCatalog.Find("moonshot");
+            await WaitIdle();
+            Require(created["a"].Disposed && client==created["b"] && Models.Items.Count==1 && ((ProviderModel)Models.SelectedItem!).Name=="kimi-k3","Switching to Provider B disposes A and refreshes models");
+            Require(Efforts.Visibility==Visibility.Collapsed && !Efforts.IsEnabled && prefs.Provider=="moonshot","Provider B without reasoning keeps UI working and disables Reasoning");
+
+            Providers.SelectedItem=ProviderCatalog.Find("anthropic");
+            await WaitIdle();
+            Require(created["b"].Disposed && client==null && Models.Items.Count==0 && Efforts.Visibility==Visibility.Collapsed,"Failed provider connect cleans up cleanly");
+
+            Providers.SelectedItem=ProviderCatalog.Find("alibaba");
+            await WaitIdle();
+            Require(client==created["d"] && Status.Text.Contains("StructuredToolLoop"),"Provider missing StructuredToolLoop warns on connect");
+            Input.Text="Phải bị chặn";
+            await Run(Chat);
+            Require(created["d"].TurnCalls==0 && chat!.Log.Last().Role=="Lỗi","Provider missing StructuredToolLoop blocks semantic turn before execution");
+
+            AddMessage("Codex","**legacy**");
+            var legacyCard=(System.Windows.Controls.Border)Messages.Children[^1];
+            var legacyPanel=(System.Windows.Controls.StackPanel)legacyCard.Child;
+            var legacyBar=(System.Windows.Controls.DockPanel)legacyPanel.Children[0];
+            Require(legacyBar.Children.OfType<System.Windows.Controls.Button>().Count()==2,"Legacy Codex role still renders with Copy and Selection -> Draft");
+            log.AppendLine("UI Provider switch / reasoning hide / fail-closed / legacy card PASS");
+        } finally {
+            providerFactory=savedFactory;
+            stateDirectoryOverride=savedStateDir;
+            Disconnect();
+            syncingProvider=true;
+            Providers.SelectedItem=ProviderCatalog.Find(savedProvider);
+            syncingProvider=false;
+            prefs.Provider=savedProvider;
+            prefs.Model=savedModel;
+            prefs.Effort=savedEffort;
+            UpdateKeyButton();
+            ResetChats();
+            Input.Clear();
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        }
+    }
+
     async Task Verify(bool live)
     {
         int code=1;
@@ -247,7 +377,11 @@ public partial class Host
         {
             var real=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
                 @"CI Versioning Audit & Changelog\Project Feather Core");
-            if(!live){Require(SemanticChecks.Run()==0,"Semantic deterministic checks thất bại; xem semantic-test.log");log.AppendLine("Semantic deterministic checks PASS");}
+            if(!live){
+                Require(SemanticChecks.Run()==0,"Semantic deterministic checks thất bại; xem semantic-test.log");
+                Require(await Task.Run(ProviderChecks.Run)==0,"Provider deterministic checks thất bại; xem provider-test.log");
+                log.AppendLine("Semantic + Provider deterministic checks PASS");
+            }
             SelectRoot(real);
             log.AppendLine(LocationLabel.Text);
             Workspace.Git(root,"clone","--shared","--no-checkout","--",space!.Repo,root);
@@ -269,7 +403,7 @@ public partial class Host
                 Directory.CreateDirectory(Path.GetDirectoryName(control)!);
                 File.WriteAllText(control,text,new UTF8Encoding(false));
             }
-            Require(!string.IsNullOrEmpty(Semantic.Binding(root,"fixture","low")),"Fixture thiếu bộ controls để bind chat");
+            Require(!string.IsNullOrEmpty(Semantic.Binding(root,"codex","fixture","low")),"Fixture thiếu bộ controls để bind chat");
             log.AppendLine("Disposable fixture / four controls / chat binding PASS; không kiểm chứng ngữ nghĩa FTH production");
             SelectRoot(root);
             ProductChecks.Run(Current,log);
@@ -395,7 +529,7 @@ public partial class Host
             SelectNavigatorMode("Settings");
             Require(NavSettingsPane.Visibility==Visibility.Visible && GitStrip.Visibility==Visibility.Collapsed,"Slice 2 Settings mode");
             bool HasDescendant(DependencyObject rootObj,object targetObj)=>ReferenceEquals(rootObj,targetObj) || LogicalTreeHelper.GetChildren(rootObj).OfType<DependencyObject>().Any(c=>HasDescendant(c,targetObj));
-            Require(!HasDescendant(NavSettingsPane,Models) && !HasDescendant(NavSettingsPane,Efforts),"Slice 2 no Model/Reasoning inside Settings");
+            Require(!HasDescendant(NavSettingsPane,Providers) && !HasDescendant(NavSettingsPane,Models) && !HasDescendant(NavSettingsPane,Efforts),"Slice 2 no Provider/Model/Reasoning inside Settings");
             ThemeModeList.SelectedIndex=2;
             Require(prefs.Theme=="Tối" && Resources["Surface"] is System.Windows.Media.SolidColorBrush,"Slice 2 live Theme dark");
             ThemeModeList.SelectedIndex=1;
@@ -492,34 +626,34 @@ public partial class Host
             {
                 await Run(Connect);
                 Require(client!=null,Status.Text);
-                log.AppendLine(string.Join(", ",Models.Items.Cast<Model>().Select(m=>m.Name)));
-                Require(Models.SelectedItem is Model {Name:"gpt-6.1-sol"},Status.Text);
+                log.AppendLine(string.Join(", ",Models.Items.Cast<ProviderModel>().Select(m=>m.Name)));
                 var selected=Models.SelectedIndex;
-                Models.SelectedItem=Models.Items.Cast<Model>().FirstOrDefault(m=>m.Name!="gpt-6.2-sol" && m.Name!="gpt-6.1-sol")??Models.SelectedItem;
-                Require(Efforts.ItemsSource==((Model)Models.SelectedItem).Efforts,"Mức suy luận");
+                Models.SelectedItem=Models.Items.Cast<ProviderModel>().FirstOrDefault(m=>m.Name!=((ProviderModel?)Models.SelectedItem)?.Name)??Models.SelectedItem;
+                if(client!.Capabilities.ReasoningControl && ((ProviderModel)Models.SelectedItem!).HasReasoning)
+                    Require(Efforts.ItemsSource==((ProviderModel)Models.SelectedItem!).ReasoningLevels,"Mức suy luận");
                 Models.SelectedIndex=selected;
-                var model=(Model)Models.SelectedItem;
-                Efforts.SelectedItem=model.Efforts.Contains("low")?"low":model.Default;
-                log.AppendLine($"{Models.Items.Count} {model.Name} {string.Join(',',model.Efforts)} / {Efforts.SelectedItem}");
+                var model=(ProviderModel)Models.SelectedItem!;
+                if(model.HasReasoning) Efforts.SelectedItem=model.ReasoningLevels.Contains("low")?"low":model.DefaultReasoning;
+                log.AppendLine($"{Models.Items.Count} {model.Name} {string.Join(',',model.ReasoningLevels)} / {Efforts.SelectedItem}");
                 Input.Text="Bài thử hư cấu độc lập. Hãy đề xuất màu cho một viên đá. Chỉ trả đúng dòng ‘Đề xuất: Màu lam’ không kèm dấu nháy.";
                 await Run(Chat);
                 Require(client!=null,Status.Text);
                 Input.Text="Nhắc lại đúng dòng đề xuất vừa rồi.";
                 await Run(Chat);
-                Require(chat!.Log.Count(m=>m.Role=="Codex")==2,Status.Text);
+                Require(chat!.Log.Count(m=>Message.IsAssistant(m.Role))==2,Status.Text);
                 var old=chat;
                 NewChat(this,new());
                 Chats.SelectedItem=old;
                 Require(chat==old && old.Thread!=null,"Mất chat");
                 log.AppendLine("2 turns / switch PASS · delta "+deltaCount);
             }
-            else AddMessage("Codex","Tôi được quyền ghi. Đề xuất đã duyệt. Màu lam");
+            else AddMessage(Message.Assistant,"Tôi được quyền ghi. Đề xuất đã duyệt. Màu lam");
             SelectOld();
             Require(review.Canon==null && review.Pending==null,"Tự cấp quyền");
             Require(PanelTabs.Items.Count==3 && PanelTabs.Style==TryFindResource("AuthorityTabs") && !ReferenceEquals(PanelTabs.Style,Tabs.Style),"Slice 5 AuthorityTabs isolated");
-            Require(!HasDescendant(CommandBar,Models) && !HasDescendant(CommandBar,Efforts) && !HasDescendant(CommandBar,Link) && !HasDescendant(CommandBar,StopLink) && !HasDescendant(CommandBar,Connection),"Slice 5 CommandBar free of chat controls");
+            Require(!HasDescendant(CommandBar,Providers) && !HasDescendant(CommandBar,Models) && !HasDescendant(CommandBar,Efforts) && !HasDescendant(CommandBar,Link) && !HasDescendant(CommandBar,StopLink) && !HasDescendant(CommandBar,Connection),"Slice 5 CommandBar free of chat controls");
             var chatTab=(System.Windows.Controls.TabItem)PanelTabs.Items[0];
-            Require(HasDescendant(chatTab,Models) && HasDescendant(chatTab,Efforts) && HasDescendant(chatTab,Link) && HasDescendant(chatTab,StopLink) && HasDescendant(chatTab,Connection),"Slice 5 Chat hosts model/reasoning/connection");
+            Require(HasDescendant(chatTab,Providers) && HasDescendant(chatTab,Models) && HasDescendant(chatTab,Efforts) && HasDescendant(chatTab,Link) && HasDescendant(chatTab,StopLink) && HasDescendant(chatTab,Connection),"Slice 5 Chat hosts provider/model/reasoning/connection");
             UpdateLayout();
             double ny=Network.TranslatePoint(new Point(0,0),PanelTabs).Y;
             var hostCtrl=PanelTabs.Template?.FindName("PART_SelectedContentHost",PanelTabs) as FrameworkElement;
@@ -534,7 +668,7 @@ public partial class Host
             Blocked(()=>review.Apply(basis,Editor.Text,4,6));
             CheckOriginal();
             log.AppendLine("A H PASS");
-            var answer=chat!.Log.Last(m=>m.Role=="Codex").Text;
+            var answer=chat!.Log.Last(m=>Message.IsAssistant(m.Role)).Text;
             Capture(answer.Substring(answer.LastIndexOf(canon,StringComparison.Ordinal),canon.Length));
             Require(review.Canon==null && CanonAcceptedBadge.Visibility==Visibility.Collapsed,"Slice 5 Capture creates draft without accepting canon");
             Draft.Text+=" nháp";
@@ -768,6 +902,7 @@ public partial class Host
             log.AppendLine("Reverse audit F1-F4 / cross-slice PASS");
             SelectRoot(real);
             Require(review.Canon==null && review.Pending==null && client==null && !Documents.Any() && Draft.Text=="" && Models.Items.Count==0 && ReadOnlyStrip.Visibility==Visibility.Collapsed && Stale.Visibility==Visibility.Collapsed && FthKeyBadge.Visibility==Visibility.Collapsed,"Đổi workspace");
+            if(!live) await VerifyProviders(log,Path.Combine(project,"obj","ui-provider-"+Guid.NewGuid().ToString("N")));
             log.AppendLine("New chat / workspace PASS");
             code=0;
         }

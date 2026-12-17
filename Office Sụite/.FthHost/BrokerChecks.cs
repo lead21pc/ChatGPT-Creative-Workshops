@@ -36,14 +36,14 @@ static class BrokerChecks
             Check((string?)JsonNode.Parse((string)JsonSerializer.SerializeToNode(nextBroker.Read(JsonSerializer.SerializeToNode(new {relative_path="sample.md",read_mode="FULL_FILE"})))!["contentItems"]![0]!["text"]!)?["content"]=="Nguồn root mới" && nextTrace.Count==1,"Broker mới gắn đúng root, trace riêng");
             foreach(var file in Semantic.Controls){var path=Path.Combine(root,file);Directory.CreateDirectory(Path.GetDirectoryName(path)!);File.WriteAllText(path,"entry");}
             var session=new Conversation("thử",null);
-            Semantic.Bind(session,root,"m","low"); session.Thread="old";session.Trace.Add("old");
+            Semantic.Bind(session,root,"codex","m","low"); session.Thread="old";session.Trace.Add("old");
             foreach(var file in Semantic.Controls){var path=Path.Combine(next,file);Directory.CreateDirectory(Path.GetDirectoryName(path)!);File.WriteAllText(path,"entry");}
-            Semantic.Bind(session,next,"m","low");
+            Semantic.Bind(session,next,"codex","m","low");
             Check(session.Thread==null && session.Trace.Count==0,"Đổi workspace vô hiệu thread và trace");
-            var binding=Semantic.Binding(root,"m","low");
-            Check(binding!=Semantic.Binding(root,"m","high"),"Effort đổi binding");
+            var binding=Semantic.Binding(root,"codex","m","low");
+            Check(binding!=Semantic.Binding(root,"codex","m","high"),"Effort đổi binding");
             File.AppendAllText(Path.Combine(root,"AGENTS.md")," đổi");
-            Check(binding!=Semantic.Binding(root,"m","low"),"Controls đổi binding");
+            Check(binding!=Semantic.Binding(root,"codex","m","low"),"Controls đổi binding");
             var reply=JsonSerializer.SerializeToNode(new {cwd=root,thread=new {environments=Array.Empty<object>()},runtimeWorkspaceRoots=Array.Empty<string>(),instructionSources=Array.Empty<string>()})!;
             Semantic.Confirm(reply,root);
             reply["runtimeWorkspaceRoots"]=new JsonArray(root);

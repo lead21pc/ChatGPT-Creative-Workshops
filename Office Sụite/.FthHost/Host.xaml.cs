@@ -7,7 +7,7 @@ public partial class Host : Window
     Workspace? space;
     Review review=new();
     bool comparingDiff;
-    Codex? client;
+    IFthProvider? client;
     CancellationTokenSource? running;
 
 
@@ -17,6 +17,8 @@ public partial class Host : Window
         if(args is ["--semantic-live"]) return SemanticChecks.Live().GetAwaiter().GetResult();
         if(args is ["--semantic-test"]) return SemanticChecks.Run();
         if(args is ["--broker-test"]) return BrokerChecks.Run();
+        if(args is ["--provider-test"]) return ProviderChecks.Run();
+        if(args.Length>=1 && args[0]=="--provider-live") return ProviderChecks.Live(args.Skip(1).ToArray()).GetAwaiter().GetResult();
         var app=new Application();
         var host=new Host(args is ["--test"] or ["--test-en"] or ["--smoke"] or ["--fthkey-probe"],args is ["--test-en"]?"en":"vi");
         if(args is ["--test"] or ["--test-en"] or ["--smoke"]) host.ContentRendered+=async (_,_)=>await host.Verify(args[0]=="--smoke");
@@ -32,7 +34,12 @@ public partial class Host : Window
         Ui.Initialize(Application.Current,prefs.Language);
         InitializeComponent();
         readingTimer.Tick+=(_,_)=>Try(UpdateReading);
-        Efforts.SelectionChanged+=(_,_)=>{if(Efforts.SelectedItem is string level)prefs.Effort=level;};
+        syncingProvider=true;
+        Providers.ItemsSource=ProviderCatalog.All;
+        Providers.SelectedItem=ProviderCatalog.Find(prefs.Provider);
+        syncingProvider=false;
+        UpdateKeyButton();
+        Efforts.SelectionChanged+=(_,_)=>{if(!syncingModel && Efforts.SelectedItem is string level)prefs.Effort=level;};
         Tabs.PreviewMouseWheel+=TabHeaderWheel;
         Tabs.SizeChanged+=(_,_)=>{if(Active!=null)Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded,()=>Active?.BringIntoView());};
         Shell.SizeChanged+=(_,_)=>ClampSidePanes();
@@ -53,7 +60,7 @@ public partial class Host : Window
         Closed+=(_,_)=>{readingTimer.Stop();try{filtering?.Cancel();}catch(ObjectDisposedException){}filtering=null;try{workspaceSearching?.Cancel();}catch(ObjectDisposedException){}workspaceSearching=null;Disconnect();};
         var timer=new System.Windows.Threading.DispatcherTimer {Interval=TimeSpan.FromSeconds(2)};
         timer.Tick+=(_,_)=>{
-            if(running==null && client is {Alive:false}) {Disconnect();Ui.Bind(Status,TextBlock.TextProperty,()=>Ui.Text("Codex đã dừng. Kết nối lại để tiếp tục."));}
+            if(running==null && client is {Alive:false}) {Disconnect();Ui.Bind(Status,TextBlock.TextProperty,()=>Ui.Text("Nhà cung cấp đã dừng. Kết nối lại để tiếp tục."));}
         };
         timer.Start();
         Closed+=(_,_)=>timer.Stop();

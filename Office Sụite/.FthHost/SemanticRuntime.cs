@@ -2,6 +2,7 @@ sealed class SemanticRuntime:IDisposable
 {
     readonly string root,binding,session,epoch,thread,turn,prompt;
     readonly int generation;
+    readonly bool allowCrossTurnReuse;
     readonly SemanticStateStore store;
     readonly RoutingCatalog catalog;
     readonly RoutingControl route;
@@ -16,24 +17,33 @@ sealed class SemanticRuntime:IDisposable
         issueFallback=true;pendingAnswer=null;pendingRevision=0;Answer=null;
         store.Save("requirement",turn+":"+route.Revision+":92-full-fallback",new {session,epoch,route.Revision,source=IssueSource.PathName,reason},"ISSUE_FULL_FALLBACK");
     }
-    public static object Tool(string name,object properties,string[] required)=>new {type="function",name,description="Giao thức FTH; phải hoàn thành trước câu trả lời.",inputSchema=new {type="object",properties,required,additionalProperties=false}};
-    public static object[] Tools=>[
-        SourceBroker.Tool,
-        Tool("fth_route_plan",new {direct=new {type="array",items=new {type="string"}},conditions=new {type="object",additionalProperties=new {type="boolean"}},basis=new {type="string"},cancel_revision=new {type="boolean"},required_sources=new {type="array",items=new {type="string"}},required_issue_scopes=new {type="array",items=new {type="string"}},issue_coverage=new {type="string",@enum=new[]{"narrow","full","uncertain"}}},["direct","conditions","basis"]),
-        Tool("fth_list_issue_groups",new {},[]),
-        Tool("fth_read_issue_group",new {address=new {type="string"}},["address"]),
-        Tool("fth_source_next",new {delivery_id=new {type="string"}},["delivery_id"]),
-        Tool("fth_source_ack",new {delivery_id=new {type="string"},terminal_token=new {type="string"}},["delivery_id","terminal_token"]),
-        Tool("fth_submit_answer",new {revision=new {type="integer"},answer=new {type="string"}},["revision","answer"])
+    static ToolSpec Spec(string name,object properties,string[] required)=>new(
+        name,
+        "Giao thức FTH; phải hoàn thành trước câu trả lời.",
+        JsonSerializer.SerializeToNode(new {type="object",properties,required,additionalProperties=false})!.AsObject());
+    static ToolSpec SourceReadSpec()=>new(
+        "fth_read_source",
+        "Đọc nguồn local chính xác FULL_FILE. Không tìm kiếm hoặc thay thế nguồn. Lỗi chặn phần suy luận phụ thuộc.",
+        JsonSerializer.SerializeToNode(new {type="object",properties=new {relative_path=new {type="string"},read_mode=new {type="string",@enum=new[]{"FULL_FILE"}}},required=new[]{"relative_path","read_mode"},additionalProperties=false})!.AsObject());
+    public static ToolSpec[] ToolSpecs=>[
+        SourceReadSpec(),
+        Spec("fth_route_plan",new {direct=new {type="array",items=new {type="string"}},conditions=new {type="object",additionalProperties=new {type="boolean"}},basis=new {type="string"},cancel_revision=new {type="boolean"},required_sources=new {type="array",items=new {type="string"}},required_issue_scopes=new {type="array",items=new {type="string"}},issue_coverage=new {type="string",@enum=new[]{"narrow","full","uncertain"}}},["direct","conditions","basis"]),
+        Spec("fth_list_issue_groups",new {},[]),
+        Spec("fth_read_issue_group",new {address=new {type="string"}},["address"]),
+        Spec("fth_source_next",new {delivery_id=new {type="string"}},["delivery_id"]),
+        Spec("fth_source_ack",new {delivery_id=new {type="string"},terminal_token=new {type="string"}},["delivery_id","terminal_token"]),
+        Spec("fth_submit_answer",new {revision=new {type="integer"},answer=new {type="string"}},["revision","answer"])
     ];
+    public static object[] Tools=>ToolSpecs.Select(t=>(object)new {type="function",name=t.Name,description=t.Description,inputSchema=t.InputSchema}).ToArray();
     public string? Answer {get;private set;}
-    public SemanticRuntime(string root,Conversation c,string binding,string thread,string prompt,string? stateDirectory=null)
+    public SemanticRuntime(string root,Conversation c,string binding,string thread,string prompt,string? stateDirectory=null,bool allowCrossTurnReuse=true)
     {
-        conversation=c;this.prompt=prompt;this.root=root;this.binding=binding;this.thread=thread;session=c.SemanticId;epoch=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(binding)));turn=Guid.NewGuid().ToString("N");
+        conversation=c;this.prompt=prompt;this.root=root;this.binding=binding;this.thread=thread;this.allowCrossTurnReuse=allowCrossTurnReuse;
+        session=c.SemanticId;epoch=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(binding)));turn=Guid.NewGuid().ToString("N");
         store=c.StateStore??=new(root,stateDirectory);catalog=new(root);route=new(catalog);
         var prior=store.Load("session",session);generation=(int?)prior?["generation"]??0;
-        // Continuity is deliberately not inferred after a process restart or reconnect.
-        bool newGen=c.Delivery==null || c.DeliveryThread!=thread || c.DeliveryBinding!=binding;
+        // Continuity is deliberately not inferred after a process restart or reconnect, or when provider lacks continuity guarantee.
+        bool newGen=!allowCrossTurnReuse || c.Delivery==null || c.DeliveryThread!=thread || c.DeliveryBinding!=binding;
         if(newGen){generation++;c.Delivery=new(root,store,session,epoch,thread,generation);c.DeliveryThread=thread;c.DeliveryBinding=binding;}
         delivery=c.Delivery!;
         store.SaveMany(
@@ -46,7 +56,7 @@ sealed class SemanticRuntime:IDisposable
         conversation.Delivery=null;conversation.DeliveryThread=null;conversation.DeliveryBinding=null;conversation.Thread=null;
         store.Save("session",session,new {root,binding,epoch,thread,generation=generation+1,status="NEEDS_REHYDRATION"},"CONTEXT_INVALIDATE");
     }
-    public object Dispatch(string name,JsonNode args)
+    public ToolResult DispatchTool(string name,JsonNode args)
     {
         try {
             if(accepted)throw new IOException("Answer đã commit; không sửa route sau nghiệm thu.");
@@ -84,10 +94,17 @@ sealed class SemanticRuntime:IDisposable
                     result=new {pending=true,revision=rev};break;
                 default:throw new IOException("Công cụ không được phép.");
             }
-            return new {success=true,contentItems=new[]{new {type="inputText",text=JsonSerializer.Serialize(result)}}};
+            return new("",true,JsonSerializer.Serialize(result));
         }catch(Exception ex){
             if(name is "fth_list_issue_groups" or "fth_read_issue_group" || name=="fth_submit_answer" && route.IssueCoverage=="narrow")RequireIssueFull(ex.Message);
-            store.Save("rejection",turn,new {tool=name,error=ex.Message},name=="fth_submit_answer"?"SUBMIT_REJECT":"TOOL_REJECT");return new {success=false,contentItems=new[]{new {type="inputText",text=ex.Message+(issueFallback?" Yêu cầu đọc và ACK 92 FULL_FILE; scoped không đủ căn cứ.":"")}}};}
+            store.Save("rejection",turn,new {tool=name,error=ex.Message},name=="fth_submit_answer"?"SUBMIT_REJECT":"TOOL_REJECT");
+            return new("",false,ex.Message+(issueFallback?" Yêu cầu đọc và ACK 92 FULL_FILE; scoped không đủ căn cứ.":""));
+        }
+    }
+    public object Dispatch(string name,JsonNode args)
+    {
+        var r=DispatchTool(name,args);
+        return new {success=r.Success,contentItems=new[]{new {type="inputText",text=r.Content}}};
     }
     void Validate(int revision)
     {
@@ -112,8 +129,13 @@ sealed class SemanticRuntime:IDisposable
         Validate(pendingRevision);
         store.SaveMany(
             ("turn",turn,new {session,epoch,prompt,revision=pendingRevision,answer=pendingAnswer,status="ACCEPTED"},"SUBMIT_ACCEPT"),
-            ("chat",session,new {id=session,title=conversation.Title,model=conversation.Model?.Name,log=conversation.Log.Concat(new[]{new Message("Codex",pendingAnswer)})},"ANSWER_COMMIT"));
+            ("chat",session,new {id=session,title=conversation.Title,provider=conversation.ProviderId,model=conversation.Model?.Name,log=conversation.Log.Concat(new[]{new Message(Message.Assistant,pendingAnswer)})},"ANSWER_COMMIT"));
         Answer=pendingAnswer;accepted=true;return Answer;
     }
-    public void Dispose(){if(!accepted){try{store.Save("turn",turn,new {session,epoch,prompt,status="INTERRUPTED"},"TURN_INTERRUPTED");}catch{}}/* Delivery retained for verified in-process continuity; store lives with it. */}
+    public void Dispose()
+    {
+        if(!accepted){try{store.Save("turn",turn,new {session,epoch,prompt,status="INTERRUPTED"},"TURN_INTERRUPTED");}catch{}}
+        if(!allowCrossTurnReuse){conversation.Delivery=null;conversation.DeliveryThread=null;conversation.DeliveryBinding=null;}
+        /* Delivery retained only when verified in-process continuity is supported; store lives with conversation. */
+    }
 }

@@ -196,7 +196,7 @@ public partial class Host
         new("Mở tệp   Ctrl+O",Command:()=>OpenClick(this,new())),new("Lưu   Ctrl+S",Command:()=>SaveClick(this,new())),
         new("Lưu hết",Command:()=>SaveAll(this,new())),new("Tìm / thay",Command:()=>ShowFind(this,new())),
         new("Tìm trong workspace",Command:()=>GlobalClick(this,new())),new("Chat mới",Command:()=>{if(running==null)NewChat(this,new());}),
-        new("Kết nối Codex",Command:()=>ConnectClick(this,new())),new("Đổi giao diện",Command:()=>{prefs.Theme=Themes[(Array.IndexOf(Themes,prefs.Theme)+1)%3];Theme();SaveSession();}),
+        new("Kết nối provider",Command:()=>ConnectClick(this,new())),new("Đổi giao diện",Command:()=>{prefs.Theme=Themes[(Array.IndexOf(Themes,prefs.Theme)+1)%3];Theme();SaveSession();}),
         new("Tới dòng",Command:()=>{ShowFind(this,new());Line.Focus();}),new("Nạp lại tài liệu",Command:()=>Reload(this,new()))];
     async void FilterChanged(object s,TextChangedEventArgs? e)
     {

@@ -1,27 +1,3 @@
-record Model(string Name,string[] Efforts,string Default,bool Preferred)
-{
-    public string Level(string preferred)=>Efforts.Contains(preferred)?preferred:Efforts.Contains(Default)?Default:Efforts[0];
-    public static Model Choose(List<Model> models,string preferred)=>models.FirstOrDefault(m=>m.Name==preferred)??
-        models.FirstOrDefault(m=>m.Name=="gpt-6.1-sol")??models.FirstOrDefault(m=>m.Preferred)??models[0];
-    public static List<Model> ParseModels(JsonArray? data)
-    {
-        List<Model> models=[];
-        if(data==null) return models;
-        foreach(var item in data)
-        {
-            if(item is not JsonObject m) continue;
-            if((bool?)m["hidden"]==true) continue;
-            if(m["model"]?.ToString() is not string name || string.IsNullOrWhiteSpace(name)) continue;
-            if(m["supportedReasoningEfforts"] is not JsonArray effortArray) continue;
-            var efforts=effortArray.Select(e=>e?["reasoningEffort"]?.ToString()).Where(s=>!string.IsNullOrWhiteSpace(s)).Select(s=>s!).ToArray();
-            if(efforts.Length==0) continue;
-            string fallback=(string?)m["defaultReasoningEffort"]??efforts[0];
-            models.Add(new(name,efforts,fallback,(bool?)m["isDefault"]==true));
-        }
-        return models;
-    }
-}
-
 sealed class Codex : IDisposable
 {
     readonly Process? process;
@@ -30,8 +6,11 @@ sealed class Codex : IDisposable
     readonly Action killProcess;
     readonly Func<bool> isAlive;
     readonly Queue<JsonNode> pendingEvents=new();
+    readonly Dictionary<string,string> threadModels=new(StringComparer.Ordinal);
     int serial;
-    SemanticRuntime? broker;
+    bool killed;
+    Func<ToolCall,CancellationToken,Task<ToolResult>>? onToolCall;
+    Action? onContextInvalidated;
     string? brokerThread,brokerTurn;
 
     readonly string root;
@@ -51,31 +30,50 @@ sealed class Codex : IDisposable
         process.BeginErrorReadLine();
         readLine=()=>process.StandardOutput.ReadLineAsync();
         writeLine=line=>process.StandardInput.WriteLineAsync(line);
-        killProcess=()=>{ try{ if(!process.HasExited) process.Kill(true); }catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){} };
+        killProcess=()=>{ killed=true; try{ if(!process.HasExited) process.Kill(true); }catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){} };
         isAlive=()=>!process.HasExited;
     }
     internal Codex(string root,Func<Task<string?>> readLine,Func<string,Task> writeLine,Action? kill=null,Func<bool>? alive=null)
     {
         this.root=root;this.readLine=readLine;this.writeLine=writeLine;
-        killProcess=kill??(()=>{});isAlive=alive??(()=>true);
+        killProcess=()=>{ killed=true; kill?.Invoke(); };
+        isAlive=alive??(()=>true);
     }
     string lastError="";
 
-    public bool Alive=>isAlive();
+    public bool Alive=>!killed && isAlive();
     public void Dispose()
     {
         if(process==null)return;
-        try { if (Alive) process.Kill(true); }
+        try { if (isAlive()) process.Kill(true); }
         catch(InvalidOperationException) {}
         catch(System.ComponentModel.Win32Exception) { process.StandardInput.Close(); }
-        finally { process.Dispose(); }
+        finally { killed=true; process.Dispose(); }
     }
-    Task Send(object message)=>writeLine(JsonSerializer.Serialize(message));
-    async Task<JsonNode> ReadIncoming()
+    Task Send(object message,CancellationToken ct=default)=>writeLine(JsonSerializer.Serialize(message)).WaitAsync(ct);
+
+    async Task SendToolOutcome(JsonNode? rpcId,ToolCall call,CancellationToken ct)
+    {
+        if(onToolCall==null) {
+            await Send(new {id=rpcId,error=new {code=-32601,message="Không cho phép công cụ hoặc cấp quyền."}},ct);
+            return;
+        }
+        var outcome=await onToolCall(call,ct);
+        await Send(new {
+            id=rpcId,
+            result=new {
+                success=outcome.Success,
+                contentItems=new[]{new {type="inputText",text=outcome.Content}}
+            }
+        },ct);
+    }
+
+    async Task<JsonNode> ReadIncoming(CancellationToken ct=default)
     {
         while(true)
         {
-            var line=await readLine() ?? throw new IOException(Ui.Text("Codex đã dừng. ")+lastError);
+            ct.ThrowIfCancellationRequested();
+            var line=await readLine().WaitAsync(ct) ?? throw new IOException(Ui.Text("Codex đã dừng. ")+lastError);
             if(string.IsNullOrWhiteSpace(line)) continue;
             JsonNode? msg;
             try { msg=JsonNode.Parse(line); }
@@ -83,121 +81,157 @@ sealed class Codex : IDisposable
             if(msg is not JsonObject) throw new IOException(Ui.Text("Codex trả thông điệp không hợp lệ. ")+lastError);
             var msgThread=(string?)msg["params"]?["threadId"];
             if(((string?)msg["method"] is "thread/compacted" or "thread/contextCompacted" || ((string?)msg["params"]?["item"]?["type"])=="contextCompaction") &&
-               broker!=null && (msgThread==null || msgThread==brokerThread))
-                broker.Invalidate();
+               onContextInvalidated!=null && (msgThread==null || msgThread==brokerThread))
+                onContextInvalidated();
             if(msg["id"]!=null && msg["method"]!=null)
             {
-                if((string?)msg["method"]=="item/tool/call" && broker!=null &&
+                if((string?)msg["method"]=="item/tool/call" && onToolCall!=null &&
                    msgThread==brokerThread &&
-                   ((string?)msg["params"]?["tool"])?.StartsWith("fth_")==true && msg["params"]?["namespace"]==null)
+                   ((string?)msg["params"]?["tool"])?.StartsWith("fth_",StringComparison.Ordinal)==true && msg["params"]?["namespace"]==null)
                 {
                     if(brokerTurn==null) return msg;
                     if((string?)msg["params"]?["turnId"]==brokerTurn) {
-                        await Send(new {id=msg["id"],result=broker.Dispatch((string)msg["params"]!["tool"]!,msg["params"]?["arguments"]??new JsonObject())});
+                        var call=new ToolCall(msg["id"]!.ToString(),(string)msg["params"]!["tool"]!,msg["params"]?["arguments"]??new JsonObject());
+                        await SendToolOutcome(msg["id"],call,ct);
                         continue;
                     }
                 }
-                await Send(new {id=msg["id"],error=new {code=-32601,message="Không cho phép công cụ hoặc cấp quyền."}});
+                await Send(new {id=msg["id"],error=new {code=-32601,message="Không cho phép công cụ hoặc cấp quyền."}},ct);
                 continue;
             }
             return msg;
         }
     }
-    async Task<JsonNode> NextEvent()
+    async Task<JsonNode> NextEvent(CancellationToken ct=default)
     {
         while(true)
         {
-            var msg=pendingEvents.Count>0?pendingEvents.Dequeue():await ReadIncoming();
+            ct.ThrowIfCancellationRequested();
+            var msg=pendingEvents.Count>0?pendingEvents.Dequeue():await ReadIncoming(ct);
             if(msg["id"]!=null && msg["method"]!=null)
             {
-                if((string?)msg["method"]=="item/tool/call" && broker!=null &&
+                if((string?)msg["method"]=="item/tool/call" && onToolCall!=null &&
                    (string?)msg["params"]?["threadId"]==brokerThread &&
                    brokerTurn!=null && (string?)msg["params"]?["turnId"]==brokerTurn &&
-                   ((string?)msg["params"]?["tool"])?.StartsWith("fth_")==true && msg["params"]?["namespace"]==null)
+                   ((string?)msg["params"]?["tool"])?.StartsWith("fth_",StringComparison.Ordinal)==true && msg["params"]?["namespace"]==null)
                 {
-                    await Send(new {id=msg["id"],result=broker.Dispatch((string)msg["params"]!["tool"]!,msg["params"]?["arguments"]??new JsonObject())});
+                    var call=new ToolCall(msg["id"]!.ToString(),(string)msg["params"]!["tool"]!,msg["params"]?["arguments"]??new JsonObject());
+                    await SendToolOutcome(msg["id"],call,ct);
                     continue;
                 }
-                await Send(new {id=msg["id"],error=new {code=-32601,message="Không cho phép công cụ hoặc cấp quyền."}});
+                await Send(new {id=msg["id"],error=new {code=-32601,message="Không cho phép công cụ hoặc cấp quyền."}},ct);
                 continue;
             }
             return msg;
         }
     }
-    async Task<JsonNode> Call(string method,object args)
+    async Task<JsonNode> Call(string method,object args,CancellationToken ct=default)
     {
         int id=++serial;
-        await Send(new {method,id,@params=args});
-        while(true)
-        {
-            var reply=await ReadIncoming();
-            if(reply["method"]!=null || (int?)reply["id"]!=id){pendingEvents.Enqueue(reply);continue;}
-            if(reply["error"]!=null) throw new IOException(reply["error"]!.ToString());
-            return reply["result"]!;
+        try {
+            await Send(new {method,id,@params=args},ct);
+            while(true)
+            {
+                var reply=await ReadIncoming(ct);
+                if(reply["method"]!=null || (int?)reply["id"]!=id){pendingEvents.Enqueue(reply);continue;}
+                if(reply["error"]!=null) throw new IOException(reply["error"]!.ToString());
+                return reply["result"]!;
+            }
+        } catch(OperationCanceledException) {
+            killProcess();
+            throw;
         }
     }
-    public async Task<List<Model>> Connect()
+
+    public async Task<IReadOnlyList<ProviderModel>> Connect(CancellationToken ct=default)
     {
-        await Call("initialize",new {clientInfo=new {name="fth_host",version="0.1.0"},capabilities=new {experimentalApi=true}});
-        await Send(new {method="initialized"});
-        var account=await Call("account/read",new {refreshToken=false});
+        await Call("initialize",new {clientInfo=new {name="fth_host",version="0.1.0"},capabilities=new {experimentalApi=true}},ct);
+        await Send(new {method="initialized"},ct);
+        var account=await Call("account/read",new {refreshToken=false},ct);
         if((string?)account["account"]?["type"]!="chatgpt") throw new IOException(Ui.Text("Cần đăng nhập Codex bằng ChatGPT."));
-        List<Model> models=[];
+        List<ProviderModel> models=[];
         string? cursor=null;
         do
         {
-            var page=await Call("model/list",new {cursor});
-            models.AddRange(Model.ParseModels(page["data"] as JsonArray));
+            var page=await Call("model/list",new {cursor},ct);
+            models.AddRange(CodexCliProvider.ParseModels(page["data"] as JsonArray));
             cursor=(string?)page["nextCursor"];
         } while(cursor!=null);
         if(models.Count==0) throw new IOException(Ui.Text("Không có model hỗ trợ chọn mức suy luận."));
         return models;
     }
 
-    public async Task<string> Turn(string model,string effort,string prompt,bool edit,Conversation? session,Action<string>? stream,string? stateDirectory=null)
+    public async Task<string> CreateSessionAsync(ProviderSessionRequest request,CancellationToken ct=default)
     {
-        string? binding=edit?null:Semantic.Bind(session!,root,model,effort);
-        string? thread=edit?null:session?.Thread;
-        if(thread==null)
-        {
-            var t=await Call("thread/start",new {model, modelProvider="openai", cwd=root, ephemeral=true,
-                sandbox="read-only",approvalPolicy="never",
-                environments=edit?null:Array.Empty<object>(),dynamicTools=edit?null:SemanticRuntime.Tools,
-                config=edit?null:new Dictionary<string,object>{["tool_output_token_limit"]=1000000,["web_search"]="disabled"},
-                developerInstructions=edit?"Chỉ trả lời bằng văn bản, không dùng công cụ, không ghi tệp. Mọi đề xuất đều chờ tác giả duyệt.":Semantic.Instructions(root)});
-            if((string?)t["sandbox"]?["type"]!="readOnly" || (bool?)t["sandbox"]?["networkAccess"]!=false ||
-               (string?)t["modelProvider"]!="openai" || (string?)t["approvalPolicy"]!="never")
-                throw new IOException(Ui.Text("Codex không xác nhận phiên OpenAI chỉ đọc, không mạng và không cấp quyền."));
-            if((string?)t["model"]!=model) throw new IOException(Ui.Format("Model thực tế khác lựa chọn · {0}",(string?)t["model"]??""));
-            if(!edit) Semantic.Confirm(t,root);
-            thread=t["thread"]!["id"]!.ToString();
-            if(!edit) session!.Thread=thread;
-        }
-        broker=edit?null:new SemanticRuntime(root,session!,binding!,thread,prompt,stateDirectory);
-        brokerThread=edit?null:thread;brokerTurn=null;
+        object[]? dynamicTools=request.Edit?null:request.Tools.Select(t=>(object)new {
+            type="function",name=t.Name,description=t.Description,inputSchema=t.InputSchema
+        }).ToArray();
+        var t=await Call("thread/start",new {
+            model=request.Model,
+            modelProvider="openai",
+            cwd=request.Root,
+            ephemeral=true,
+            sandbox="read-only",
+            approvalPolicy="never",
+            environments=request.Edit?null:Array.Empty<object>(),
+            dynamicTools,
+            config=request.Edit?null:new Dictionary<string,object>{["tool_output_token_limit"]=1000000,["web_search"]="disabled"},
+            developerInstructions=request.Instructions
+        },ct);
+        if((string?)t["sandbox"]?["type"]!="readOnly" || (bool?)t["sandbox"]?["networkAccess"]!=false ||
+           (string?)t["modelProvider"]!="openai" || (string?)t["approvalPolicy"]!="never")
+            throw new IOException(Ui.Text("Codex không xác nhận phiên OpenAI chỉ đọc, không mạng và không cấp quyền."));
+        var actualModel=(string?)t["model"]??"";
+        if(actualModel!=request.Model) throw new IOException(Ui.Format("Model thực tế khác lựa chọn · {0}",actualModel));
+        if(!request.Edit) Semantic.Confirm(t,request.Root);
+        var thread=t["thread"]!["id"]!.ToString();
+        threadModels[thread]=actualModel;
+        return thread;
+    }
+
+    public Task CloseSessionAsync(string sessionId,CancellationToken ct=default)
+    {
+        threadModels.Remove(sessionId);
+        return Task.CompletedTask;
+    }
+
+    public async Task<ProviderTurnResult> RunTurnAsync(ProviderTurnRequest request,CancellationToken ct=default)
+    {
+        var thread=request.Edit
+            ?await CreateSessionAsync(new ProviderSessionRequest(request.Root,request.Model,true,request.Instructions,[]),ct)
+            :request.SessionId??throw new IOException("Phiên Codex chưa được khởi tạo.");
+        var actualModel=threadModels.GetValueOrDefault(thread,request.Model);
+
+        onToolCall=request.Edit?null:request.OnToolCall;
+        onContextInvalidated=request.Edit?null:request.OnContextInvalidated;
+        brokerThread=request.Edit?null:thread;
+        brokerTurn=null;
         try {
-            var field=new {type="string"};
-            var schema=new {type="object",properties=new {target=field,basis=field,replacement=field},
-                required=new[]{"target","basis","replacement"},additionalProperties=false};
-            var start=await Call("turn/start",new {threadId=thread,model,effort,environments=edit?null:Array.Empty<object>(),
-                input=new[]{new {type="text",text=prompt}},outputSchema=edit?schema:null});
+            var start=await Call("turn/start",new {
+                threadId=thread,
+                model=request.Model,
+                effort=request.Reasoning,
+                environments=request.Edit?null:Array.Empty<object>(),
+                input=new[]{new {type="text",text=request.Prompt}},
+                outputSchema=request.Edit?request.OutputSchema:null
+            },ct);
             var id=start["turn"]!["id"]!.ToString();
-            brokerTurn=edit?null:id;
+            brokerTurn=request.Edit?null:id;
             string answer="", error="";
             var streamed=new StringBuilder();
             while(true)
             {
-                var msg=await NextEvent();
+                var msg=await NextEvent(ct);
                 var p=msg["params"];
                 if ((string?)p?["threadId"]!=thread) continue;
-                if(!edit && (string?)msg["method"]=="item/started" &&
+                if(!request.Edit && (string?)msg["method"]=="item/started" &&
                    (string?)p?["item"]?["type"] is "commandExecution" or "fileChange") {
-                    session!.Thread=null;killProcess();
+                    killProcess();
                     throw new IOException(Ui.Text("Phiên broker phát sinh công cụ native; đã dừng kết nối."));
                 }
                 switch((string?)msg["method"])
                 {
-                    case "item/agentMessage/delta" when !edit && ((string?)p?["turnId"])==id:
+                    case "item/agentMessage/delta" when !request.Edit && ((string?)p?["turnId"])==id:
                         if((string?)p?["delta"] is string delta){streamed.Append(delta);}
                         break;
                     case "error": error=p?["error"]?.ToString()??""; break;
@@ -208,22 +242,88 @@ sealed class Codex : IDisposable
                         if(string.IsNullOrWhiteSpace(answer) && streamed.Length>0) answer=streamed.ToString();
                         if((string?)turn["status"]!="completed")
                             throw new IOException($"Codex {turn["status"]} {turn["error"]} {error}");
-                        if(edit) {
-                            if(string.IsNullOrWhiteSpace(answer))
-                                throw new IOException($"Codex {turn["status"]} {turn["error"]} {error}");
-                            return answer;
-                        }
-                        var currentBinding=Semantic.Binding(root,model,effort);
-                        if(currentBinding!=binding) {
-                            session!.Thread=null;
-                            throw new IOException(Ui.Text("Bộ điều khiển FTH đã đổi trong lượt; mở lượt mới để đọc lại căn cứ."));
-                        }
-                        return broker!.Complete(currentBinding);
+                        return new ProviderTurnResult(answer,actualModel);
                 }
             }
+        } catch(OperationCanceledException) {
+            killProcess();
+            throw;
+        } finally {
+            onToolCall=null;onContextInvalidated=null;brokerThread=brokerTurn=null;
         }
-        finally {
-            broker?.Dispose();broker=null;brokerThread=brokerTurn=null;
+    }
+
+    public async Task<string> Turn(string model,string effort,string prompt,bool edit,Conversation? session,Action<string>? stream,string? stateDirectory=null,CancellationToken ct=default)
+    {
+        using var adapter=new CodexCliProvider(this,ownsClient:false);
+        var modelInfo=new ProviderModel(model,string.IsNullOrEmpty(effort)?[]:[effort],effort);
+        return await Semantic.RunTurnAsync(adapter,root,modelInfo,effort,prompt,edit,session,ct,stream,stateDirectory);
+    }
+}
+
+sealed class CodexCliProvider : IFthProvider
+{
+    readonly Codex codex;
+    readonly bool ownsClient;
+
+    public string Id => "codex";
+    public string DisplayName => "Codex";
+    public ProviderCapabilities Capabilities { get; } = new(
+        StructuredToolLoop: true,
+        ToolIsolation: true,
+        ActualModelIdentity: true,
+        Cancellation: true,
+        ContextContinuity: true,
+        StructuredOutput: true,
+        ModelDiscovery: true,
+        ReasoningControl: true);
+
+    public bool Alive => codex.Alive;
+
+    public CodexCliProvider(string root) : this(new Codex(root), ownsClient: true) { }
+
+    internal CodexCliProvider(Codex codex, bool ownsClient = true)
+    {
+        this.codex = codex;
+        this.ownsClient = ownsClient;
+    }
+
+    internal CodexCliProvider(string root, Func<Task<string?>> readLine, Func<string, Task> writeLine, Action? kill = null, Func<bool>? alive = null)
+        : this(new Codex(root, readLine, writeLine, kill, alive), ownsClient: true)
+    {
+    }
+
+    public Task<IReadOnlyList<ProviderModel>> ConnectAsync(CancellationToken ct = default) => codex.Connect(ct);
+
+    public Task<string> CreateSessionAsync(ProviderSessionRequest request, CancellationToken ct = default) =>
+        codex.CreateSessionAsync(request, ct);
+
+    public Task CloseSessionAsync(string sessionId, CancellationToken ct = default) =>
+        codex.CloseSessionAsync(sessionId, ct);
+
+    public Task<ProviderTurnResult> RunTurnAsync(ProviderTurnRequest request, CancellationToken ct = default) =>
+        codex.RunTurnAsync(request, ct);
+
+    public void Dispose()
+    {
+        if(ownsClient) codex.Dispose();
+    }
+
+    public static List<ProviderModel> ParseModels(JsonArray? data)
+    {
+        List<ProviderModel> models=[];
+        if(data==null) return models;
+        foreach(var item in data)
+        {
+            if(item is not JsonObject m) continue;
+            if((bool?)m["hidden"]==true) continue;
+            if(m["model"]?.ToString() is not string name || string.IsNullOrWhiteSpace(name)) continue;
+            if(m["supportedReasoningEfforts"] is not JsonArray effortArray) continue;
+            var efforts=effortArray.Select(e=>e?["reasoningEffort"]?.ToString()).Where(s=>!string.IsNullOrWhiteSpace(s)).Select(s=>s!).ToArray();
+            if(efforts.Length==0) continue;
+            string fallback=(string?)m["defaultReasoningEffort"]??efforts[0];
+            models.Add(new(name,efforts,fallback,(bool?)m["isDefault"]==true));
         }
+        return models;
     }
 }

@@ -12,7 +12,7 @@ public partial class Host
         Decisions.Items.Clear();
         Decisions.Items.Add(new Decision("Lịch sử canon trong phiên",""));
         Decisions.SelectedIndex=0;
-        Ui.Bind(Proposal,TextBlock.TextProperty,()=>Ui.Text("Chọn trong phản hồi Codex hoặc nhập nháp bên dưới."));
+        Ui.Bind(Proposal,TextBlock.TextProperty,()=>Ui.Text("Chọn trong phản hồi trợ lý hoặc nhập nháp bên dưới."));
     }
     void ReadDecision(object s,RoutedEventArgs e)
     {
@@ -63,13 +63,13 @@ public partial class Host
     async Task RegenerateCurrent()
     {
         if(review.Pending is not {} request || running!=null)return;
-        if(client==null){Ui.Bind(Status,TextBlock.TextProperty,()=>Ui.Text("Kết nối Codex trước."));return;}
-        await Run(async ()=>{
+        if(client==null){Ui.Bind(Status,TextBlock.TextProperty,()=>Ui.Text("Kết nối provider trước."));return;}
+        await Run(async ct=>{
             var tab=Documents.Single(d=>d.Saved==request.Source);
             Tabs.SelectedItem=tab;
             Editor.Select(request.Start,request.Count);
             ClearPreview();
-            await Prepare();
+            await Prepare(ct);
         });
     }
     void ShowEditSummary(Request r,ChangeRow[] rows,bool written=false)
@@ -77,15 +77,15 @@ public partial class Host
         int first=Row(r.Start),last=Row(r.Start+r.Count-1);
         Ui.Bind(DiffLabel,TextBlock.TextProperty,()=>Ui.Format("{0} · dòng {1}–{2} · UTF-16 [{3}, {4})\n− Trước {5}   + Sau {6}",r.Name,first,last,r.Start,r.Start+r.Count,rows.Count(x=>x.Sign=="-"),rows.Count(x=>x.Sign=="+"))+(written?Ui.Text(" · Đã ghi"):""));
     }
-    async Task Prepare()
+    async Task Prepare(CancellationToken ct=default)
     {
         var d=Active!;
-        if(client==null) throw new IOException(Ui.Text("Kết nối Codex trước."));
+        if(client==null) throw new IOException(Ui.Text("Kết nối provider trước."));
         var r=review.Apply(d.Saved,Editor.Text,Editor.SelectionStart,Editor.SelectionLength);
         comparingDiff=false;
         UpdateState();
         try {
-            var json=await Ask(r.Prompt,true);
+            var json=await Ask(r.Prompt,true,ct);
             if(!ReferenceEquals(review.Pending,r) || running?.IsCancellationRequested==true) return;
             Tabs.SelectedItem=d;
             review.Preview(r,json,d.View.Text);

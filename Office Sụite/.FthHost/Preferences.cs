@@ -8,7 +8,8 @@ sealed class Preferences
     public string Language {get;set;}="vi";
     public string Theme {get;set;}="Hệ thống";
     public string Measure {get;set;}="Chuẩn";
-    public string Model {get;set;}="gpt-6.1-sol";
+    public string Provider {get;set;}="";
+    public string Model {get;set;}="";
     public string Effort {get;set;}="";
     public bool Restore {get;set;}=true;
     public bool Wrap {get;set;}=true;
@@ -24,8 +25,11 @@ sealed class Preferences
     {
         try {
             var p=JsonSerializer.Deserialize<Preferences>(File.ReadAllText(path));
-            if(p is {Theme:not null,Roots:not null,Recent:not null,Open:not null,Model:not null,Effort:not null,Size:>=11 and <=32}
+            if(p is {Theme:not null,Roots:not null,Recent:not null,Open:not null,Size:>=11 and <=32}
                 && p.Roots.Concat(p.Recent).Concat(p.Open).All(x=>!string.IsNullOrEmpty(x))) {
+                p.Provider??="";
+                p.Model??="";
+                p.Effort??="";
                 if(p.Language is not ("vi" or "en")) p.Language="vi";
                 if(p.Theme is not ("Hệ thống" or "Sáng" or "Tối")) p.Theme="Hệ thống";
                 if(p.Measure is not ("Hẹp" or "Chuẩn" or "Rộng" or "Toàn trang")) p.Measure="Chuẩn";

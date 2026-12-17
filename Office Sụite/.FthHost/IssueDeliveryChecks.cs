@@ -89,7 +89,7 @@ static class IssueDeliveryChecks
         Check(store.All("delivery").Any(n=>(string?)n["Kind"]=="ISSUE_GROUP" && n["closure_addresses"]!=null && n["content_identity"]!=null),"durable evidence only");
 
         // Actual runtime path through route -> discovery -> group -> ACK -> submit -> Complete.
-        var model=new Model("test",["high"],"high",true);
+        var model=new ProviderModel("test",["high"],"high",true);
         object Invoke(SemanticRuntime runtime,string tool,object args,bool success=true) {
             var response=Node(runtime.Dispatch(tool,Node(args)));
             Check((bool?)response["success"]==success,tool+(success?" accepted":" rejected"));

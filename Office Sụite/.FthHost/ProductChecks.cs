@@ -50,10 +50,15 @@ static class ProductChecks
         Check(diff.Length==3 && diff[1].Sign=="-" && diff[2].Sign=="+","Diff");
         var uniDiff=ChangeRow.Build("Dòng 1\r\nTiếng Việt cũ\r\n\r\nDòng 4","Dòng 1\r\nTiếng Việt mới\r\nThêm\r\nDòng 4",1);
         Check(uniDiff.Any(x=>x.Sign=="-" && x.Text.Contains("Tiếng Việt cũ")) && uniDiff.Any(x=>x.Sign=="+" && x.Text.Contains("Thêm")),"Diff unicode/CRLF");
-        var model=new Model("test",["low","high"],"high",true);
-        Check(Model.Choose([model],"unknown")==model && model.Level("low")=="low" && model.Level("x")=="high","Model");
-        var parsedModels=Model.ParseModels(JsonNode.Parse("[{\"model\":\"m1\",\"supportedReasoningEfforts\":[{\"reasoningEffort\":\"low\"}]},{\"model\":\"m2\",\"hidden\":true,\"supportedReasoningEfforts\":[{\"reasoningEffort\":\"high\"}]},{\"model\":\"bad\"}]")!.AsArray());
-        Check(parsedModels.Count==1 && parsedModels[0].Name=="m1" && parsedModels[0].Default=="low","ParseModels");
+        var model=new ProviderModel("test",["low","high"],"high",true);
+        Check(ProviderModel.Choose([model],"unknown")==model && model.Level("low")=="low" && model.Level("x")=="high","Model");
+        var noReasoning=new ProviderModel("plain",[],"",true);
+        Check(!noReasoning.HasReasoning && noReasoning.Level("high")=="","Model không có suy luận");
+        var parsedModels=CodexCliProvider.ParseModels(JsonNode.Parse("[{\"model\":\"m1\",\"supportedReasoningEfforts\":[{\"reasoningEffort\":\"low\"}]},{\"model\":\"m2\",\"hidden\":true,\"supportedReasoningEfforts\":[{\"reasoningEffort\":\"high\"}]},{\"model\":\"bad\"}]")!.AsArray());
+        Check(parsedModels.Count==1 && parsedModels[0].Name=="m1" && parsedModels[0].DefaultReasoning=="low","ParseModels");
+        File.WriteAllText(path,"{\"Theme\":\"Sáng\",\"Size\":16}");
+        var legacyPref=Preferences.Read(path);
+        Check(legacyPref.Provider=="" && legacyPref.Model=="","Legacy preferences do not hardcode provider/model");
         foreach(var relative in new[]{"../outside.md","Source_Archive/notes.md","a/sOuRcE_aRcHiVe/x.md","missing.md"}) {
             bool rejected=false;
             try {Semantic.Source(w.Root,relative);} catch(IOException){rejected=true;} catch(UnauthorizedAccessException){rejected=true;}
@@ -64,10 +69,10 @@ static class ProductChecks
             var full=Path.Combine(semanticRoot,file);Directory.CreateDirectory(Path.GetDirectoryName(full)!);
             File.WriteAllText(full,"Control thử");
         }
-        var binding=Semantic.Binding(semanticRoot,"m","low");
-        Check(binding!=Semantic.Binding(semanticRoot,"m","high") && binding!=Semantic.Binding(semanticRoot,"n","low"),"Ràng buộc model/effort");
+        var binding=Semantic.Binding(semanticRoot,"codex","m","low");
+        Check(binding!=Semantic.Binding(semanticRoot,"codex","m","high") && binding!=Semantic.Binding(semanticRoot,"codex","n","low") && binding!=Semantic.Binding(semanticRoot,"openai","m","low"),"Ràng buộc provider/model/effort");
         File.AppendAllText(Path.Combine(semanticRoot,"AGENTS.md")," đổi");
-        Check(binding!=Semantic.Binding(semanticRoot,"m","low"),"Đổi controls");
+        Check(binding!=Semantic.Binding(semanticRoot,"codex","m","low"),"Đổi controls");
         Semantic.Confirm(JsonNode.Parse(JsonSerializer.Serialize(new {cwd=w.Root,instructionSources=Array.Empty<string>(),runtimeWorkspaceRoots=Array.Empty<string>(),thread=new {environments=Array.Empty<object>()}}))!,w.Root);
         bool wrong=false;
         try {Semantic.Confirm(JsonNode.Parse("{}")!,w.Root);}catch(IOException){wrong=true;}
