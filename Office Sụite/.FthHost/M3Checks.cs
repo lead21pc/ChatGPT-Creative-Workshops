@@ -2,7 +2,7 @@ sealed class CutoverFixtureProvider : IFthProvider
 {
     public string Id=>"fixture";public string DisplayName=>Id;public bool Alive=>true;
     public ProviderCapabilities Capabilities=>new(true,true,true,true,false,true,false,false);
-    public string[] Selected=[];public bool Current;public string[] Modules=[];public string Coverage="full";public string[] Scopes=[];public string History="none";public string[] Gaps=[];
+    public string[] Selected=[];public bool Current;public string[] Modules=[];public string[] Sources=[];public string Coverage="full";public string[] Scopes=[];public string History="none";public string[] Gaps=[];
     public bool Reenter,ProbeRetired,ProbeEarlySubmit,AlwaysReenter;public Exception? PrimaryFailure;public Action? PlanningHook;public int PrimaryCalls,ClassifierCalls,PlannerCalls;public string Output="fixture answer";
     public readonly List<ProviderTurnRequest> Requests=[];
     public Task<IReadOnlyList<ProviderModel>> ConnectAsync(CancellationToken ct=default)=>Task.FromResult<IReadOnlyList<ProviderModel>>([new("fixture",[],"")]);
@@ -12,7 +12,7 @@ sealed class CutoverFixtureProvider : IFthProvider
     {
         Requests.Add(r);
         if(r.OutputSchema?["properties"]?["selected_ids"]!=null){ClassifierCalls++;return new(JsonSerializer.Serialize(new {selected_ids=Selected,conditional_flags=new AntiDriftCatalog().Conditions.ToDictionary(k=>k,k=>"no"),short_reason="fixture"}),r.Model);}
-        if(r.OutputSchema?["properties"]?["modules"]!=null){PlannerCalls++;PlanningHook?.Invoke();return new(JsonSerializer.Serialize(new {modules=Modules,sources=Array.Empty<string>(),current_required=Current,issue_coverage=Coverage,issue_scopes=Scopes,history_need=History,gaps=Gaps}),r.Model);}
+        if(r.OutputSchema?["properties"]?["modules"]!=null){PlannerCalls++;PlanningHook?.Invoke();return new(JsonSerializer.Serialize(new {modules=Modules,sources=Sources,current_required=Current,issue_coverage=Coverage,issue_scopes=Scopes,history_need=History,gaps=Gaps}),r.Model);}
         if(r.OutputSchema?["properties"]?["findings"]!=null)return new("{\"status\":\"PASS\",\"findings\":[]}",r.Model);
         PrimaryCalls++;r.OnTextDelta?.Invoke("unaccepted dependent prose");if(PrimaryFailure!=null)throw PrimaryFailure;var p=JsonNode.Parse(r.Prompt)!;
         async Task<ToolResult> Call(string tool,object args)=>await r.OnToolCall!(new("fixture",tool,JsonSerializer.SerializeToNode(args)!),ct);
@@ -59,6 +59,22 @@ static class M3Checks
         Check(provider.Requests.Where(r=>r.Tools.Count>0).All(r=>r.Tools.All(t=>t.Name is "fth_package_ack" or "fth_information_need" or "fth_submit_answer")),"one public tool path: no self route or source protocol");
         Check((string?)JsonNode.Parse(c.Evidence!.Json)?["host_execution"]?["outcome"]=="COMPLETE","Host outcome COMPLETE");
         c.StateStore?.Dispose();
+        using var civil=new CutoverFixtureProvider{Current=true,Modules=["AFM-002"],Sources=["91_RECONCILIATION_RECORD.md"],Selected=["MCA","WIL"]};
+        var civilChat=new Conversation("Civil source needs",model,providerId:civil.Id);
+        Check(await Semantic.RunTurnAsync(civil,root,model,"","Civil hiện hành có cưỡng chế mặc định không?",false,civilChat,stateDirectory:Path.Combine(directory,"civil-source-needs"),controlOptions:new(true,FthOperation.VerifiedCurrentLore,[]))==civil.Output,"selected unread Civil and reconciliation sources load before primary instead of blocking as gaps");
+        var civilEvidence=JsonNode.Parse(civilChat.Evidence!.Json)!;
+        var civilPackage=JsonNode.Parse(civil.Requests.Single(r=>r.Tools.Count>0).Prompt)!;
+        Check(new[]{"11_STATUS_CIVIL_LABOR_CURRENT.md","91_RECONCILIATION_RECORD.md"}.All(path=>civilPackage["sources"]!.AsArray().Any(s=>(string?)s?["source_id"]==path)) &&
+            (bool?)civilEvidence["host_execution"]?["package_ack"]==true && civilChat.Verification.Deterministic?.Status=="PASS","Civil source-needs healthy case has actual package, ACK and verified COMPLETE");civilChat.StateStore?.Dispose();
+        var reconciliationPath=Semantic.Source(root,"91_RECONCILIATION_RECORD.md");var reconciliationBytes=File.ReadAllBytes(reconciliationPath);
+        try {
+            File.Delete(reconciliationPath);
+            var missingReconciliation=new Conversation("missing reconciliation",model,providerId:civil.Id);int primaryBefore=civil.PrimaryCalls;
+            try {
+                await RejectAsync(()=>Semantic.RunTurnAsync(civil,root,model,"","Civil current query",false,missingReconciliation,stateDirectory:Path.Combine(directory,"civil-missing-source"),controlOptions:new(true,FthOperation.VerifiedCurrentLore,[])),"selected source with no planner gap still blocks when Host cannot load it");
+                Check(civil.PrimaryCalls==primaryBefore && (string?)JsonNode.Parse(missingReconciliation.Evidence!.Json)?["host_execution"]?["outcome"]=="BLOCKED","missing required reconciliation cannot reach primary or COMPLETE");
+            }finally{missingReconciliation.StateStore?.Dispose();}
+        }finally{File.WriteAllBytes(reconciliationPath,reconciliationBytes);}
         using var inputOnly=new CutoverFixtureProvider();var simple=new Conversation("input only",model,providerId:inputOnly.Id);
         Check(await Semantic.RunTurnAsync(inputOnly,root,model,"","Đổi cách diễn đạt câu được cung cấp.",false,simple,stateDirectory:Path.Combine(directory,"simple"))==inputOnly.Output,"input-only healthy case not overblocked");
         Check(inputOnly.ClassifierCalls==0 && simple.Verification.Deterministic?.Status=="PASS","OFF remains uncontrolled, planner still bounded");simple.StateStore?.Dispose();
