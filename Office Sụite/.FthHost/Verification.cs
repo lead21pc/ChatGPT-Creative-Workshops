@@ -128,6 +128,9 @@ static class ExecutionVerifier
 }
 static class IndependentVerification
 {
+    internal const int MaxInputCharacters=2000000;
+    // JSON thuần gửi API, không render HTML. Giữ Unicode đọc được và mọi giá trị của snapshot.
+    static readonly JsonSerializerOptions InputJson=new() {Encoder=System.Text.Encodings.Web.JavaScriptEncoder.Create(System.Text.Unicode.UnicodeRanges.All)};
     public static bool NeedsSemantic(string operation,bool requested)=>requested || operation is nameof(FthOperation.FormalAudit) or nameof(FthOperation.ControlledAuthoringApply) or nameof(FthOperation.CanonMutation);
     static JsonObject Schema(bool meta)=>JsonSerializer.SerializeToNode(new {
         type="object",additionalProperties=false,required=new[]{"status","findings"},properties=new {
@@ -184,7 +187,7 @@ static class IndependentVerification
         try {
             if(!provider.Capabilities.ToolIsolation || !provider.Capabilities.ActualModelIdentity || !provider.Capabilities.Cancellation)throw new IOException("Provider thiếu isolation/identity/cancellation cho checker.");
             var bundle=JsonSerializer.SerializeToNode(new {evidence=JsonNode.Parse(original.Json),deterministic=JsonNode.Parse(deterministic.Json),final_primary_output=(string?)JsonNode.Parse(original.Json)!["final_result"],checker_report=checker==null?null:JsonNode.Parse(checker.Json)})!;
-            var prompt=bundle.ToJsonString();if(prompt.Length>500000)throw new IOException("Evidence vượt giới hạn checker; không cắt evidence.");
+            var prompt=bundle.ToJsonString(InputJson);if(prompt.Length>MaxInputCharacters)throw new IOException($"Evidence vượt giới hạn checker ({prompt.Length}/{MaxInputCharacters} ký tự); không cắt evidence.");
             var task=mode switch {
                 "execution"=>"Trích các execution claim thật trong final_primary_output, giữ nguyên câu trích trong claim. Map claim tới evidence. Phát hiện lời nói đã kiểm/đọc/áp dụng/xác minh khi trace không chứng minh, kể cả control không active hoặc nguồn thiếu ACK. Không biến đề xuất, phủ định hay ví dụ được trích thành claim đã thực hiện. PASS chỉ xác nhận execution claims, không xác nhận canon/semantic correctness.",
                 "semantic"=>"Chỉ review semantic: applicability bị bỏ sót, owner quyết định thiếu, UNKNOWN bị biến thành phủ định, access bị suy thành intelligence, kết luận rộng hơn evidence. Không tự đọc lore ngoài snapshot. Thiếu nguồn để kết luận thì INCONCLUSIVE; giữ healthy case, không bịa lỗi. Có thể dùng văn bản nguồn đã embedded trong immutable snapshot.",

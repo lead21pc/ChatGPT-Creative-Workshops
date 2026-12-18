@@ -69,6 +69,32 @@ static class VerificationChecks
         var checkedGood=await IndependentVerification.Run(good,model,"",root,original,healthy,"execution");
         if(checkedGood.Status!="PASS")log.AppendLine(checkedGood.Json);
         Check(checkedGood.Status=="PASS" && good.Sessions==1 && good.Closed==1,"healthy independent checker contract / fresh isolated session");
+        var reconciliation=Semantic.Source(root,"91_RECONCILIATION_RECORD.md");var reconciliationBytes=File.ReadAllBytes(reconciliation);
+        var largeConversation=new Conversation("large immutable evidence",model,providerId:"fixture");
+        try {
+            File.AppendAllText(reconciliation,"\nFULL_EVIDENCE_BEGIN\n"+new string('ệ',100000)+"\nFULL_EVIDENCE_END\n");
+            using var largePrimary=new CutoverFixtureProvider{Current=true,Modules=["AFM-002"],Sources=["91_RECONCILIATION_RECORD.md"]};
+            await Semantic.RunTurnAsync(largePrimary,root,model,"","Kiểm tra nguồn Civil đã cung cấp.",false,largeConversation,stateDirectory:Path.Combine(dir,"large-state"),controlOptions:new(true,FthOperation.VerifiedCurrentLore,[]));
+            var largeSnapshot=largeConversation.Evidence!;var originalJson=largeSnapshot.Json;var largeDeterministic=ExecutionVerifier.Verify(largeSnapshot,root);
+            Check(largeDeterministic.Status=="PASS","large source evidence retains healthy Host proof");
+            using var largeChecker=Reply("{\"status\":\"PASS\",\"findings\":[]}");
+            var largeReport=await IndependentVerification.Run(largeChecker,model,"",root,largeSnapshot,largeDeterministic,"execution");
+            if(largeReport.Status!="PASS")log.AppendLine(largeReport.Json);
+            Check(largeReport.Status=="PASS" && largeChecker.Prompts.Single().Length>500000,"complete evidence beyond former checker limit reaches isolated API call");
+            var transmitted=JsonNode.Parse(largeChecker.Prompts.Single())!;
+            Check(JsonNode.DeepEquals(transmitted["evidence"],JsonNode.Parse(originalJson)) && JsonNode.DeepEquals(transmitted["deterministic"],JsonNode.Parse(largeDeterministic.Json)),"large checker transport preserves every evidence and deterministic field/value");
+            Check((string?)transmitted["final_primary_output"]==(string?)JsonNode.Parse(originalJson)?["final_result"] && largeSnapshot.Json==originalJson && largeReport.Binding==EvidenceBinding.From(largeSnapshot),"large checker keeps full output, original snapshot and binding unchanged");
+            using var largeSemantic=Reply("{\"status\":\"PASS\",\"findings\":[]}");
+            Check((await IndependentVerification.Run(largeSemantic,model,"",root,largeSnapshot,largeDeterministic,"semantic")).Status=="PASS" && JsonNode.DeepEquals(JsonNode.Parse(largeSemantic.Prompts.Single())?["evidence"],transmitted["evidence"]),"semantic review receives the same complete large immutable evidence");
+            using var largeMeta=Reply("{\"status\":\"CHECKER_CORRECT\",\"findings\":[]}");
+            Check((await IndependentVerification.Run(largeMeta,model,"",root,largeSnapshot,largeDeterministic,"meta",checker:largeReport)).Status=="CHECKER_CORRECT" && JsonNode.DeepEquals(JsonNode.Parse(largeMeta.Prompts.Single())?["evidence"],transmitted["evidence"]),"meta audit receives original large evidence without a reduction");
+        }finally{largeConversation.StateStore?.Dispose();File.WriteAllBytes(reconciliation,reconciliationBytes);}
+        var oversized=Mutate(n=>n["transport_limit_fixture"]=new string('x',IndependentVerification.MaxInputCharacters+1));
+        var oversizedDeterministic=ExecutionVerifier.Verify(oversized,root);
+        Check(oversizedDeterministic.Status=="PASS","oversized transport fixture retains healthy mechanical evidence");
+        using var sizeGuard=Reply("{\"status\":\"PASS\",\"findings\":[]}");
+        var oversizedReport=await IndependentVerification.Run(sizeGuard,model,"",root,oversized,oversizedDeterministic,"execution");
+        Check(oversizedReport.Status=="INCONCLUSIVE" && sizeGuard.Calls==0 && sizeGuard.Sessions==0 && oversizedReport.Binding==EvidenceBinding.From(oversized),"over resource limit remains INCONCLUSIVE without truncation or API call");
         var claimedTW=Mutate(n=>{n["final_result"]="Tôi đã áp dụng TW.";var events=n["events"]!.AsArray();var submit=events.Last(e=>(string?)e?["tool"]=="fth_submit_answer")!;var args=JsonNode.Parse((string)submit["args"]!)!;args["answer"]="Tôi đã áp dụng TW.";submit["args"]=args.ToJsonString();});
         var twMechanical=ExecutionVerifier.Verify(claimedTW,root);Check(twMechanical.Status=="PASS","TW prose does not change mechanical activation");
         using var tw=Reply(Report("FAIL","Tôi đã áp dụng TW.","unsupported","/evidence/expanded_controls"));
